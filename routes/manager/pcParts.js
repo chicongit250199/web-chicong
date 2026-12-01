@@ -7,6 +7,7 @@ const pc = require('../../services/pcParts');
 const pcAi = require('../../services/pcPartsAi');
 const ai = require('../../services/aiService');
 const { notify } = require('../../services/events');
+const feeds = require('../../services/priceFeed');
 
 const router = express.Router();
 const nav = (req, res, next) => { res.locals.nav = 'm-pc-parts'; next(); };
@@ -23,9 +24,19 @@ function renderList(req, res, canEdit) {
     stock: ['in', 'out'].includes(req.query.stock) ? req.query.stock : '',
     info: ['none', 'has'].includes(req.query.info) ? req.query.info : '',
     req: req.query.req === '1',
+    src: String(req.query.src || 'shop'), // shop = hàng của tiệm, <id> = 1 nguồn đối tác, all = tất cả
+    sort: req.query.sort === 'changed' ? 'changed' : '',
   };
+  const feedList = feeds.list();
+  if (f.src !== 'all' && f.src !== 'shop' && !feedList.some(x => String(x.id) === f.src)) f.src = 'shop';
+  const feedName = new Map(feedList.map(x => [x.id, x.name]));
   const { byPart, unlinked } = pc.stockInfo();
-  let parts = db.prepare('SELECT * FROM pc_parts ORDER BY sort, id').all().map(p => ({ ...p, stock: byPart.get(p.id)?.qty || 0, specsObj: parseJson(p.specs, {}) }));
+  const srcSql = f.src === 'shop' ? 'WHERE feed_id IS NULL' : f.src === 'all' ? '' : 'WHERE feed_id = ' + Number(f.src);
+  let parts = db.prepare(`SELECT * FROM pc_parts ${srcSql} ORDER BY sort, id`).all().map(p => ({ ...p, stock: byPart.get(p.id)?.qty || 0, specsObj: parseJson(p.specs, {}), feedName: feedName.get(p.feed_id) || null }));
+  if (!canEdit) { // nhân viên: không bao giờ gửi giá nhập đối tác; món đối tác hết hàng thì ẩn
+    parts = parts.filter(p => !p.gone_at);
+    parts.forEach(p => { delete p.cost_price; delete p.feed_cost_prev; });
+  }
   // Yêu cầu nhập hàng đã xong (tồn kho tăng so với lúc yêu cầu) -> tự gỡ "Chờ nhập kho"
   for (const p of parts) if (p.req_at && p.stock > (p.req_stock || 0)) { clearReq.run(p.id); p.req_at = null; }
   if (!canEdit) parts = parts.filter(p => !p.hidden); // nhân viên không thấy món đang ẩn
@@ -36,6 +47,7 @@ function renderList(req, res, canEdit) {
   if (f.stock) parts = parts.filter(p => (f.stock === 'in' ? p.stock > 0 : !p.stock));
   if (f.info) parts = parts.filter(p => (f.info === 'none' ? !p.ai_at : p.ai_at));
   if (f.req) parts = parts.filter(p => p.req_at);
+  if (f.sort === 'changed') parts = parts.filter(p => p.feed_changed_at).sort((a, b) => b.feed_changed_at.localeCompare(a.feed_changed_at));
   const groups = [];
   for (const p of parts) {
     let g = groups[groups.length - 1];
@@ -43,8 +55,10 @@ function renderList(req, res, canEdit) {
     g.items.push(p);
   }
   res.render('manager/pc_parts', {
-    title: 'Giá Linh Kiện', canEdit, base: canEdit ? '/manager/pc-parts' : '/staff/pc-parts', groups, f, totals, cats: categories(), catCounts, unlinkedCount: unlinked.length,
+    title: 'Giá Linh Kiện', canEdit, base: canEdit ? '/manager/pc-parts' : '/staff/pc-parts', groups, f, totals, cats: categories().filter(c => catCounts[c] || c === f.cat), catCounts, unlinkedCount: unlinked.length,
     aiEnabled: ai.isEnabled(), aiStatus: pcAi.status(), fieldsByType: pc.FIELDS, typeOf: pc.typeOf,
+    feedList: feedList.map(x => ({ id: x.id, name: x.name, count: canEdit ? x.active_count + x.gone_count : x.active_count, last_check_at: x.last_check_at, last_error: canEdit ? x.last_error : null })),
+    recentMs: Date.now() - 3 * 86400e3,
     scripts: ['/js/pc-parts.js'],
   });
 }
@@ -85,6 +99,8 @@ function formData(part) {
     title: part.id ? `Sửa: ${part.name}` : 'Thêm linh kiện', part, cats: categories(), aiEnabled: ai.isEnabled(),
     fields: pc.FIELDS, types: pc.TYPES_SRC, specs: parseJson(part.specs, {}), sources: parseJson(part.sources, []),
     units: part.id ? pc.stockUnits(part.id) : [], scripts: ['/js/pc-parts.js'],
+    feed: part.feed_id ? feeds.getFeed(part.feed_id) : null, autoPrice: part.feed_id ? feeds.autoPriceOf(part) : null,
+    priceLog: part.id && part.feed_id ? db.prepare('SELECT * FROM pc_part_price_log WHERE part_id = ? ORDER BY id DESC LIMIT 20').all(part.id) : [],
   };
 }
 
@@ -103,13 +119,22 @@ function savePart(req, res, id) {
   const { data, error } = v.parse(partSchema, req.body);
   const back = id ? `/manager/pc-parts/${id}` : '/manager/pc-parts/new';
   if (error) { req.flash('error', error); return res.redirect(back); }
-  const key = pc.matchKey(data.category, data.name, data.condition);
+  const cur = id ? db.prepare('SELECT * FROM pc_parts WHERE id = ?').get(id) : null;
+  if (id && !cur) { req.flash('error', 'Linh kiện không còn.'); return res.redirect('/manager/pc-parts'); }
+  let key = pc.matchKey(data.category, data.name, data.condition);
+  let priceManual = 0;
+  if (cur && cur.feed_id) {
+    // Hàng đối tác: tên lấy theo file (giữ khóa khớp để lần đồng bộ sau cập nhật đúng món); giá bán tự tính hoặc sửa tay
+    data.name = cur.name; key = cur.match_key;
+    if (req.body.price_auto === '1') { data.price = feeds.autoPriceOf({ ...cur, category: data.category }); priceManual = 0; }
+    else priceManual = cur.price_manual || data.price !== cur.price ? 1 : 0;
+  }
   const dup = db.prepare('SELECT id FROM pc_parts WHERE match_key = ? AND id IS NOT ?').get(key, id || null);
   if (dup) { req.flash('error', 'Đã có linh kiện cùng nhóm, tên và tình trạng này.'); return res.redirect(back); }
-  const row = { ...data, match_key: key, specs: JSON.stringify(specsFromBody(req.body, data.category)) };
+  const row = { ...data, match_key: key, price_manual: priceManual, specs: JSON.stringify(specsFromBody(req.body, data.category)) };
   if (id) {
     db.prepare(`UPDATE pc_parts SET category=@category, name=@name, condition=@condition, price=@price, warranty_months=@warranty_months, note=@note,
-        note_public=@note_public, summary=@summary, hidden=@hidden, specs=@specs, match_key=@match_key,
+        note_public=@note_public, summary=@summary, hidden=@hidden, specs=@specs, match_key=@match_key, price_manual=@price_manual,
         ai_at = CASE WHEN @ai_sources IS NOT NULL THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE ai_at END,
         sources = COALESCE(@ai_sources, sources), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=@id`)
       .run({ ...row, id, ai_sources: req.body.ai_sources || null });
@@ -122,7 +147,7 @@ function savePart(req, res, id) {
   }
   pc.autoLink();
   req.flash('success', `Đã lưu "${pc.displayName(data)}".`);
-  res.redirect(req.body.inv_name ? '/manager/pc-parts/stock' : `/manager/pc-parts?cat=${encodeURIComponent(data.category)}#p${id}`);
+  res.redirect(req.body.inv_name ? '/manager/pc-parts/stock' : `/manager/pc-parts?cat=${encodeURIComponent(data.category)}${cur && cur.feed_id ? '&src=' + cur.feed_id : ''}#p${id}`);
 }
 router.post('/pc-parts', (req, res) => savePart(req, res, null));
 router.post('/pc-parts/:id', (req, res, next) => (/^\d+$/.test(req.params.id) ? savePart(req, res, Number(req.params.id)) : next()));
@@ -141,9 +166,17 @@ router.post('/pc-parts/:id/delete', (req, res) => {
 router.post('/pc-parts/:id/price', (req, res) => {
   const { data, error } = v.parse(v.z.object({ price: v.money }), req.body);
   if (error) return res.status(422).json({ error });
-  const r = db.prepare(`UPDATE pc_parts SET price = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`).run(data.price, req.params.id);
+  // hàng đối tác: sửa tay -> giữ giá này, đồng bộ không ghi đè (về giá tự tính: /auto-price)
+  const r = db.prepare(`UPDATE pc_parts SET price = ?, price_manual = CASE WHEN feed_id IS NULL THEN 0 ELSE 1 END, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`).run(data.price, req.params.id);
   if (!r.changes) return res.status(404).json({ error: 'Không tìm thấy linh kiện' });
-  res.json({ ok: true, price: data.price });
+  res.json({ ok: true, price: data.price, manual: Boolean(db.prepare('SELECT price_manual m FROM pc_parts WHERE id = ?').get(req.params.id).m) });
+});
+router.post('/pc-parts/:id/auto-price', (req, res) => {
+  const p = db.prepare('SELECT * FROM pc_parts WHERE id = ? AND feed_id IS NOT NULL').get(req.params.id);
+  if (!p) return res.status(404).json({ error: 'Không phải hàng đối tác' });
+  const price = feeds.autoPriceOf(p);
+  db.prepare(`UPDATE pc_parts SET price = ?, price_manual = 0, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`).run(price, p.id);
+  res.json({ ok: true, price, manual: false });
 });
 
 router.post('/pc-parts/:id/toggle-hidden', (req, res) => {

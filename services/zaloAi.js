@@ -17,7 +17,8 @@ function isOn() { return ai.isEnabled() && settings.get('zalo_ai') !== '0'; }
 function setOn(on) { settings.set({ zalo_ai: on ? '1' : '0' }); }
 
 // ---------- tiện ích ----------
-const flat = t => ' ' + (db.vn(t) || '').replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+const tm = require('./textMatch');
+const flat = tm.norm; // bỏ dấu + gộp cách viết dung lượng (512g = 512GB, 1t = 1TB, m.2 = m2)
 const terms = s => [...new Set(flat(s).trim().split(' ').filter(Boolean))];
 const hit = (ws, hay) => ws.every(w => hay.includes(' ' + w) || (/\d/.test(w) && hay.includes(w)));
 const money = n => (n == null ? null : fmt.money(n));
@@ -60,7 +61,8 @@ const q = {
     FROM inventory_items WHERE status = 'in_stock' GROUP BY name, condition, tech_price, retail_price ORDER BY name`),
   sold: db.prepare(`SELECT name, serial, condition, retail_price, sold_date, customer_name, customer_phone FROM inventory_items
     WHERE status = 'sold' AND (@from IS NULL OR sold_date >= @from) AND (@to IS NULL OR sold_date <= @to) ORDER BY sold_date DESC, id DESC LIMIT 3000`),
-  parts: db.prepare('SELECT id, category, name, condition, price, warranty_months, note_public FROM pc_parts WHERE hidden = 0 ORDER BY category, sort, id'),
+  parts: db.prepare(`SELECT p.id, p.category, p.name, p.condition, p.price, p.cost_price, p.warranty_months, p.note_public, p.feed_id, f.name AS feed_name
+    FROM pc_parts p LEFT JOIN price_feeds f ON f.id = p.feed_id WHERE p.hidden = 0 AND p.gone_at IS NULL ORDER BY p.feed_id IS NOT NULL, p.feed_id, p.category, p.sort, p.id`),
   tasks: db.prepare(`SELECT t.*, u.full_name AS tech, p.name AS partner FROM tasks t LEFT JOIN users u ON u.id = t.assigned_to
     LEFT JOIN partners p ON p.id = t.partner_id ORDER BY t.created_at DESC LIMIT 3000`),
 };
@@ -89,12 +91,13 @@ const STAFF_TOOLS = [
   },
   {
     name: 'bao_gia',
-    description: 'Bảng báo giá LINH KIỆN ráp PC (không có laptop): giá bán, tình trạng, bảo hành, số đang có trong kho.',
+    description: 'Tra giá LINH KIỆN PC (không có laptop). Trả về kho_chinh_co_san (hàng có sẵn trong kho chính, ưu tiên báo trước) và bao_gia (bảng giá linh kiện của tiệm + kho đối tác như Hà Duy: giá lẻ, giá nhập hàng đối tác, bảo hành). Nhân viên và quản lý được xem giá nhập.',
     parameters: { type: 'object', properties: {
       tu_khoa: { type: 'string', description: 'VD "main b760", "ram 16gb", "3060"' },
       gia_tu: { type: 'number', description: 'giá bán lẻ tối thiểu (VNĐ, số nguyên). "tầm 5tr" → gia_tu 4000000, gia_den 6000000' },
       gia_den: { type: 'number', description: 'giá bán lẻ tối đa (VNĐ). "dưới 5tr" → gia_den 5000000' },
-      nhom: { type: 'string', description: 'nhóm: Main, CPU, RAM, VGA, Ổ Cứng, Nguồn, Vỏ Case, Màn Hình, Bàn Phím, Chuột, Phụ kiện' },
+      nhom: { type: 'string', description: 'nhóm: Main, CPU, RAM, VGA, Ổ Cứng, Nguồn, Vỏ Case, Tản nhiệt, Fan / Keo, Màn Hình, Bàn Phím, Chuột, Phụ kiện' },
+      kho: { type: 'string', description: 'chỉ tra 1 kho: "tiem" (kho tiệm) hoặc tên kho đối tác (VD "Hà Duy"). Bỏ trống = mọi kho' },
     } },
   },
   {
@@ -151,7 +154,7 @@ function runStaff(user, name, a) {
         .map(r => ({ ten: r.name, serial: r.serial, tinh_trang: r.condition, gia_le: money(r.retail_price), ngay_ban: r.sold_date, khach: r.customer_name, sdt: r.customer_phone }));
       return cut(rows);
     }
-    const rows = q.stock.all().filter(r => okCat(r.name) && inRange(r.retail_price, lo, hi) && hit(ws, flat(`${r.name} ${r.item_code || ''} ${r.condition || ''} ${r.supplier || ''}`))).map(stockRow);
+    const rows = q.stock.all().filter(r => okCat(r.name) && inRange(r.retail_price, lo, hi) && hit(ws, tm.hay(`${r.name} ${r.item_code || ''} ${r.condition || ''} ${r.supplier || ''}`))).map(stockRow);
     return { tong_so_mon: rows.reduce((s, r) => s + r.so_luong, 0), ...cut(rows) };
   }
   if (name === 'thong_ke_kho') {
@@ -169,10 +172,19 @@ function runStaff(user, name, a) {
     let stock = new Map();
     try { stock = require('./pcParts').stockInfo().byPart; } catch { /* bỏ qua */ }
     const g = a.nhom ? flat(a.nhom) : null;
-    const rows = q.parts.all().filter(r => (!g || flat(r.category) === g) && inRange(r.price, lo, hi) && hit(ws, flat(`${r.category} ${r.name} ${r.condition || ''}`)))
-      .map(r => ({ nhom: r.category, ten: r.name, tinh_trang: r.condition, gia: money(r.price) || 'liên hệ', bh_thang: r.warranty_months,
-        ghi_chu: r.note_public || null, kho_co: (stock.get(r.id) || {}).qty || 0 }));
-    return cut(rows, 30);
+    const kf = a.kho ? flat(a.kho) : null;
+    const inKho = r => !kf || (/ (tiem|cua hang|shop) /.test(kf) ? !r.feed_id : r.feed_name && flat(r.feed_name) === kf);
+    const rows = q.parts.all().filter(r => inKho(r) && (!g || flat(r.category) === g) && inRange(r.price, lo, hi) && hit(ws, tm.hay(`${r.category} ${r.name} ${r.condition || ''}`)))
+      .map(r => {
+        const qn = (stock.get(r.id) || {}).qty || 0;
+        return { kho: r.feed_id ? `Đối tác ${r.feed_name} (hàng đặt)` : 'Báo giá tiệm (hàng đặt nếu kho chính không có)', nhom: r.category, ten: r.name, tinh_trang: r.condition,
+          gia_le: money(r.price) || 'liên hệ', ...(r.feed_id ? { gia_nhap: money(r.cost_price) } : {}), bh_thang: r.warranty_months,
+          ghi_chu: r.note_public || null, ...(qn ? { co_san_trong_kho: qn } : {}) };
+      });
+    // Kèm hàng có sẵn ở kho chính khớp từ khóa (tên trong kho thường khác tên báo giá) -> AI không kết luận "hết hàng" sai
+    const kho = kf && !/ (tiem|cua hang|shop) /.test(kf) ? [] : q.stock.all()
+      .filter(r => inRange(r.retail_price, lo, hi) && hit(ws, tm.hay(`${r.name} ${r.item_code || ''} ${r.condition || ''}`))).map(stockRow);
+    return { kho_chinh_co_san: cut(kho, 10), bao_gia: cut(rows, 30) };
   }
   if (name === 'tim_may_sua') {
     const st = a.trang_thai, from = ymd(a.tu_ngay), to = ymd(a.den_ngay);
@@ -280,7 +292,12 @@ async function staffAnswer(user, chatId, text) {
     '(VD thử từ khóa ngắn hơn: "h610" thay vì "main msi h610m pro"). Có thể gọi nhiều hàm / nhiều lần. ' +
     'Giá viết tắt: "5tr" = 5.000.000, "5tr5" = 5.500.000, "500k" = 500.000; "tầm X" = khoảng X ±20%. Lọc giá bằng gia_tu / gia_den, KHÔNG đưa chữ giá vào tu_khoa. ' +
     'Hỏi có hàng / còn hàng / giá laptop, PC, màn hình → dùng tim_kho (kèm danh_muc). Linh kiện → tra cả tim_kho và bao_gia. Một nơi không thấy thì thử nơi kia hoặc nới từ khóa / khoảng giá trước khi nói không có. ' +
-    'Khi được nhờ báo giá ráp PC: dùng bao_gia cho từng linh kiện, cộng tổng, ghi rõ món nào kho hết. ' +
+    'THỨ TỰ ƯU TIÊN khi hỏi giá / còn hàng linh kiện: (1) hàng CÓ SẴN ở kho chính (kho_chinh_co_san trong bao_gia, hoặc tim_kho) — có thì báo hàng này TRƯỚC; ' +
+    '(2) chỉ khi kho chính không có món phù hợp mới báo bảng giá linh kiện PC của tiệm (hàng đặt); (3) sau đó kho đối tác như Hà Duy (hàng đặt). ' +
+    'Chỉ nói "hết hàng" khi kho_chinh_co_san rỗng. Từ khóa nên ngắn, đúng thông số (VD "nvme 512", "ram 16gb ddr4"); không thấy thì thử bớt từ. ' +
+    'Khi được nhờ báo giá ráp PC: dùng bao_gia cho từng linh kiện, cộng tổng, ghi rõ món nào có sẵn, món nào phải đặt. ' +
+    'bao_gia có cả kho tiệm và kho đối tác (VD Hà Duy): khi trả lời ghi rõ món ở kho nào; hàng đối tác ghi cả giá nhập và giá lẻ (người hỏi được phép xem giá nhập), ' +
+    'hàng kho tiệm chỉ có giá lẻ. Hỏi "hà duy" / tên đối tác thì truyền kho = tên đó. ' +
     'Bạn chỉ đọc dữ liệu: không thể bán hàng, giữ hàng, sửa, xóa hay tạo task — không tự đề nghị những việc đó; nếu được nhờ thì hướng dẫn làm trên web. ' +
     (isMgr ? '' : 'Người này là nhân viên: không có quyền xem doanh thu, chi phí, công nợ — nếu hỏi thì nói chỉ quản lý xem được. ') + STYLE;
   return answer(chatId, text, system, isMgr ? [...STAFF_TOOLS, ...MANAGER_TOOLS] : STAFF_TOOLS, (n, a) => runStaff(user, n, a));

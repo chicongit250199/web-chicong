@@ -11,6 +11,12 @@
           <template x-for="(t, i) in templates" :key="t.id"><option :value="i" x-text="t.name + ' — ' + formatVnd(t.total) + ' ₫'"></option></template>
         </select>
       <% } %>
+      <% if (payload.sources.length) { %>
+        <select x-model="src" class="input w-auto py-1.5 text-sm" title="Lọc theo kho">
+          <option value="">Mọi kho</option><option value="shop">Kho tiệm</option>
+          <template x-for="s in sources" :key="s"><option :value="s" x-text="'Kho ' + s"></option></template>
+        </select>
+      <% } %>
       <label class="flex items-center gap-1.5 text-sm"><input type="checkbox" x-model="onlyStock">Chỉ hàng có sẵn</label>
       <a href="/staff/build" class="btn-secondary px-3 py-1.5 text-sm"><%- icon('list', 'h-4 w-4') %>Danh sách</a>
     </div>
@@ -61,10 +67,15 @@
                 <span class="min-w-0">
                   <span class="block"><span x-show="lines.some(function (l) { return l.part_id === p.id; })" class="text-emerald-600">✓ </span><span x-text="p.name + (p.condition ? ' (' + p.condition + ')' : '')"></span></span>
                   <span class="block truncate text-xs font-normal text-slate-500" x-text="Object.values(p.specs || {}).slice(0, 4).join(' · ') || p.summary || ''"></span>
+                  <template x-if="altsOf(p).length">
+                    <span class="mt-0.5 block text-xs font-normal text-indigo-700 dark:text-indigo-300"
+                          x-text="'Cùng model: ' + altsOf(p).map(function (a) { return (a.src ? a.src : 'Kho tiệm') + ' ' + (a.price != null ? formatVnd(a.price) : '?') + (a.stock ? ' (có sẵn ' + a.stock + ')' : ''); }).join(' · ')"></span>
+                  </template>
                 </span>
                 <span class="shrink-0 text-right">
                   <span class="block font-semibold tabular-nums" x-text="p.price != null ? formatVnd(p.price) + ' ₫' : 'Chưa có giá'"></span>
-                  <span :class="p.stock ? 'badge-green' : 'badge-amber'" x-text="p.stock ? 'Có sẵn ' + p.stock : 'Hàng đặt'"></span>
+                  <span x-show="p.cost_price != null" class="block text-[11px] font-normal text-slate-500 tabular-nums" x-text="'nhập ' + formatVnd(p.cost_price)"></span>
+                  <span :class="srcBadge(p).cls" x-text="srcBadge(p).text"></span>
                 </span>
               </button>
             </template>

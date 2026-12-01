@@ -35,6 +35,7 @@ const q = {
     WHERE is_active = 1 AND zalo_enabled = 1 AND zalo_chat_id IS NOT NULL`),
   userByChat: db.prepare('SELECT id, full_name, is_active FROM users WHERE zalo_chat_id = ?'),
   userRole: db.prepare('SELECT role FROM users WHERE id = ?'),
+  feeds: db.prepare('SELECT id, name FROM price_feeds ORDER BY id'),
   partnerByChat: db.prepare('SELECT id, name FROM partners WHERE zalo_chat_id = ?'),
   user: db.prepare('SELECT id, full_name AS name, is_active, zalo_chat_id, zalo_name, zalo_enabled FROM users WHERE id = ?'),
   partner: db.prepare('SELECT id, name, zalo_chat_id, zalo_name, zalo_enabled FROM partners WHERE id = ?'),
@@ -297,8 +298,9 @@ function partnerAnswer(partner, text, isGroup) {
 // ---------- Nhân viên / quản lý hỏi giá linh kiện ----------
 // Tài khoản đã liên kết nhắn riêng VD "giá ram 8gb", "kho i3 7100", "báo giá main h510":
 //  - Kho: hàng còn trong kho (gộp theo tên + tình trạng + giá) — số lượng, giá KT, giá lẻ
-//  - Báo giá: bảng giá linh kiện (Build PC) — giá, tình trạng, bảo hành, số đang có trong kho
-// Có chữ "kho"/"tồn" → chỉ tra kho; "báo giá"/"bg" → chỉ bảng báo giá; còn lại tra cả hai.
+//  - Báo giá: bảng giá linh kiện (Build PC) — kho tiệm (giá lẻ, bảo hành, số đang có) + kho đối tác như Hà Duy
+//    (giá nhập + giá lẻ; chỉ tài khoản nhân viên / quản lý đã liên kết mới hỏi được)
+// Có chữ "kho"/"tồn" → chỉ tra kho; "báo giá"/"bg" → chỉ bảng báo giá; có tên kho đối tác (VD "hà duy") → chỉ kho đó; còn lại tra hết.
 // Mọi từ khóa phải khớp (không dấu, bỏ - . /), VD "i3 7100" khớp "CPU I3-7100".
 const PRICE_STOP = new Set(('gia bao nhieu bn bg con khong ko k hang kho ton trong cho hoi xem check tim ban co mot cai chiec may ' +
   'nhe nha a oi em anh chi de la the nao gi vay linh kien lk sp san pham giup voi di thi va').split(/\s+/));
@@ -306,41 +308,59 @@ const PRICE_MAX = 12;
 const pr = {
   inv: db.prepare(`SELECT name, item_code, condition, tech_price, retail_price, COUNT(*) AS qty FROM inventory_items
     WHERE status = 'in_stock' GROUP BY name, condition, tech_price, retail_price ORDER BY name`),
-  parts: db.prepare('SELECT id, category, name, condition, price, warranty_months, note_public FROM pc_parts WHERE hidden = 0 ORDER BY category, sort, id'),
+  parts: db.prepare(`SELECT p.id, p.category, p.name, p.condition, p.price, p.cost_price, p.warranty_months, p.note_public, p.feed_id, f.name AS feed_name
+    FROM pc_parts p LEFT JOIN price_feeds f ON f.id = p.feed_id WHERE p.hidden = 0 AND p.gone_at IS NULL ORDER BY p.feed_id IS NOT NULL, p.feed_id, p.category, p.sort, p.id`),
 };
-const flat = t => ' ' + (db.vn(t) || '').replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
 
 function priceAnswer(user, text) {
-  const norm = flat(text);
-  const onlyQuote = / bao gia | bg /.test(norm), onlyStock = !onlyQuote && / (kho|ton) /.test(norm);
-  const terms = [...new Set(norm.trim().split(' ').filter(w => w && !PRICE_STOP.has(w)))];
+  const tm = require('./textMatch');
+  let norm = tm.norm(text);
+  // "giá ram hà duy" -> chỉ tra kho Hà Duy (bỏ tên kho khỏi từ khóa)
+  let onlyFeed = null;
+  for (const f of q.feeds.all()) { const fn = tm.norm(f.name); if (fn.trim() && norm.includes(fn)) { onlyFeed = f; norm = norm.replace(fn, ' '); break; } }
+  const askQuote = Boolean(onlyFeed) || / bao gia | bg /.test(norm), onlyStock = !askQuote && / (kho|ton) /.test(norm);
+  const terms = tm.terms(norm, PRICE_STOP);
   if (!terms.length) {
-    return `Chào ${user.full_name}! Nhắn tên linh kiện để tra giá, VD:\n• giá ram 8gb\n• kho i3 7100 (chỉ hàng trong kho)\n• báo giá main h510 (chỉ bảng báo giá)`;
+    return `Chào ${user.full_name}! Nhắn tên linh kiện để tra giá, VD:\n• giá ram 8gb\n• kho i3 7100 (chỉ hàng trong kho)\n• báo giá main h510 (bảng báo giá + kho đối tác)\n• vga 5060 hà duy (chỉ kho Hà Duy, có giá nhập)`;
   }
-  const hit = hay => terms.every(w => hay.includes(' ' + w) || (/\d/.test(w) && hay.includes(w)));
   const more = (n, link) => n > PRICE_MAX ? `\n… và ${n - PRICE_MAX} món khác — xem đủ: ${absLink(link)}` : '';
+  const money = v => (v != null ? fmt.money(v) : '?');
+  const head = `🔍 "${text.replace(/\s+/g, ' ').slice(0, 60)}"\n`;
+
+  // 1) Kho chính (hàng có sẵn) — ưu tiên báo trước
+  const inv = askQuote ? [] : pr.inv.all().filter(r => tm.hit(terms, tm.hay(`${r.name} ${r.item_code || ''} ${r.condition || ''}`)));
+  const invText = inv.length
+    ? `📦 Có sẵn trong kho (${inv.reduce((a, r) => a + r.qty, 0)} cái):\n` + inv.slice(0, PRICE_MAX).map(r =>
+        `• ${r.name}${r.condition ? ` (${r.condition})` : ''} ×${r.qty} — Lẻ ${money(r.retail_price)} · KT ${money(r.tech_price)}`).join('\n')
+      + more(inv.length, '/staff/inventory?q=' + encodeURIComponent(terms.join(' ')))
+    : '';
+  if (onlyStock) return head + (invText || '📦 Kho: không có hàng khớp.');
+
+  // 2) Kho có hàng mà không hỏi "báo giá" -> chỉ báo kho, nhắc thêm số lựa chọn hàng đặt
+  const parts = pr.parts.all().filter(r => (!onlyFeed || r.feed_id === onlyFeed.id) && tm.hit(terms, tm.hay(`${r.category} ${r.name} ${r.condition || ''}`)));
+  if (inv.length && !askQuote) {
+    return head + invText + (parts.length ? `\n\n💲 Còn ${parts.length} lựa chọn hàng đặt (báo giá / kho đối tác) — nhắn "bg ${terms.join(' ')}" để xem.` : '');
+  }
+
+  // 3) Kho không có (hoặc hỏi báo giá) -> bảng báo giá kho tiệm, rồi từng kho đối tác
+  let stock = new Map();
+  try { stock = require('./pcParts').stockInfo().byPart; } catch (e) { fail('đếm tồn kho báo giá', e); }
   const out = [];
-  if (!onlyQuote) {
-    const rows = pr.inv.all().filter(r => hit(flat(`${r.name} ${r.item_code || ''} ${r.condition || ''}`)));
-    out.push(rows.length
-      ? `📦 Kho còn hàng (${rows.reduce((a, r) => a + r.qty, 0)} món):\n` + rows.slice(0, PRICE_MAX).map(r =>
-          `• ${r.name}${r.condition ? ` (${r.condition})` : ''} ×${r.qty} — KT ${r.tech_price != null ? fmt.money(r.tech_price) : '?'} · Lẻ ${r.retail_price != null ? fmt.money(r.retail_price) : '?'}`).join('\n')
-        + more(rows.length, '/staff/inventory?q=' + encodeURIComponent(terms.join(' ')))
-      : '📦 Kho: không có hàng khớp.');
+  if (!askQuote) out.push('📦 Kho: không có hàng sẵn khớp — các lựa chọn hàng đặt:');
+  const groups = new Map();
+  for (const r of parts) { const k = r.feed_id || 0; if (!groups.has(k)) groups.set(k, { name: r.feed_name, rows: [] }); groups.get(k).rows.push(r); }
+  for (const [k, g] of [...groups].sort((a, b) => a[0] - b[0])) {
+    const list = g.rows.slice(0, PRICE_MAX).map(r => {
+      const qn = (stock.get(r.id) || {}).qty || 0;
+      const tail = `${r.warranty_months ? ` · BH ${r.warranty_months} tháng` : ''}${r.note_public ? ` · ${r.note_public}` : ''}${qn ? ` · kho có ${qn}` : ''}`;
+      return `• [${r.category}] ${r.name}${r.condition && !k ? ` (${r.condition})` : ''} — `
+        + (k ? `Nhập ${money(r.cost_price)} · Lẻ ${r.price != null ? fmt.money(r.price) : 'liên hệ'}` : `Lẻ ${r.price != null ? fmt.money(r.price) : 'liên hệ'}`) + tail;
+    }).join('\n');
+    out.push((k ? `🏬 Kho ${g.name} (${g.rows.length} món):\n` : `💲 Báo giá linh kiện PC (${g.rows.length} món):\n`) + list
+      + more(g.rows.length, k ? `/staff/pc-parts?src=${k}&q=${encodeURIComponent(terms.join(' '))}` : '/staff/build'));
   }
-  if (!onlyStock) {
-    const rows = pr.parts.all().filter(r => hit(flat(`${r.category} ${r.name} ${r.condition || ''}`)));
-    let stock = new Map();
-    try { stock = require('./pcParts').stockInfo().byPart; } catch (e) { fail('đếm tồn kho báo giá', e); }
-    out.push(rows.length
-      ? '💲 Báo giá linh kiện:\n' + rows.slice(0, PRICE_MAX).map(r => {
-          const q = stock.get(r.id);
-          return `• [${r.category}] ${r.name}${r.condition ? ` (${r.condition})` : ''} — ${r.price != null ? fmt.money(r.price) : 'liên hệ'}`
-            + `${r.warranty_months ? ` · BH ${r.warranty_months} tháng` : ''}${r.note_public ? ` · ${r.note_public}` : ''} · ${q && q.qty ? `kho có ${q.qty}` : 'kho hết'}`;
-        }).join('\n') + more(rows.length, '/staff/build')
-      : '💲 Báo giá: không có linh kiện khớp.');
-  }
-  return `🔍 "${text.replace(/\s+/g, ' ').slice(0, 60)}"\n${out.join('\n\n')}`;
+  if (!groups.size) out.push(onlyFeed ? `🏬 Kho ${onlyFeed.name}: không có linh kiện khớp.` : '💲 Báo giá: không có linh kiện khớp.');
+  return head + out.join('\n\n');
 }
 
 // Trả lời bằng AI (nếu bật trong Hệ thống → Nhân viên - Zalo); AI tắt / lỗi → câu trả lời theo luật (fallback)

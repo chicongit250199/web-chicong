@@ -16,7 +16,7 @@ const state = { running: false, stopRequested: false, done: 0, failed: 0, total:
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const quotaErr = e => /\b429\b|RESOURCE_EXHAUSTED|quota/i.test(String(e && (e.status || e.message)));
 
-function pending() { return db.prepare(`SELECT * FROM pc_parts WHERE ai_at IS NULL AND hidden = 0 ORDER BY sort, id`).all(); }
+function pending() { return db.prepare(`SELECT * FROM pc_parts WHERE ai_at IS NULL AND hidden = 0 AND gone_at IS NULL ORDER BY sort, id`).all(); }
 
 async function runBatch() {
   const list = pending();
@@ -48,6 +48,6 @@ function start() {
   return true;
 }
 function stop() { state.stopRequested = true; }
-function status() { return { ...state, remaining: db.prepare('SELECT COUNT(*) n FROM pc_parts WHERE ai_at IS NULL AND hidden = 0').get().n }; }
+function status() { return { ...state, remaining: db.prepare('SELECT COUNT(*) n FROM pc_parts WHERE ai_at IS NULL AND hidden = 0 AND gone_at IS NULL').get().n }; }
 
 module.exports = { research, start, stop, status };

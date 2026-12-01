@@ -1,0 +1,98 @@
+<%- include('../app/_top') %>
+<% const k = v => v == null ? '' : String(Math.round(v / 1000)); %>
+<div class="page-title">
+  <h1><%- icon('building', 'h-6 w-6 text-brand-600') %>Kho đối tác</h1>
+  <a href="/manager/pc-parts" class="btn-secondary"><%- icon('arrowLeft', 'h-4 w-4') %>Giá Linh Kiện</a>
+</div>
+<p class="mb-4 text-sm text-slate-500">Báo giá của đối tác (Google Sheet / Excel trên Drive) hiện thành 1 kho riêng trong Giá linh kiện và Build PC. Giá trong file là <strong>giá nhập</strong> — chỉ tài khoản quản lý thấy; nhân viên chỉ thấy giá bán = giá nhập + mức cộng của nhóm, làm tròn lên.</p>
+
+<% list.forEach(f => { %>
+<section id="feed<%= f.id %>" class="card mb-5 space-y-4">
+  <div class="flex flex-wrap items-start justify-between gap-3">
+    <div>
+      <h2 class="text-lg font-semibold"><%= f.name %> <% if (!f.enabled) { %><span class="badge-gray">Đang tắt</span><% } %></h2>
+      <p class="text-sm text-slate-500">
+        File: <a href="https://docs.google.com/spreadsheets/d/<%= f.file_id %>" target="_blank" rel="noopener noreferrer" class="text-brand-600 hover:underline"><%= f.file_name || f.file_id %></a>
+        · <a href="/manager/pc-parts?src=<%= f.id %>" class="text-brand-600 hover:underline"><%= f.active_count %> món đang có</a><%= f.gone_count ? ` · ${f.gone_count} món đối tác hết hàng` : '' %>
+      </p>
+      <p class="text-xs text-slate-500">Kiểm tra lần cuối: <%= f.last_check_at ? fmt.datetime(f.last_check_at) : 'chưa' %>
+        <% if (f.last_change_at) { %>· Thay đổi gần nhất: <%= fmt.datetime(f.last_change_at) %><%= f.last_summary ? ' — ' + f.last_summary : '' %><% } %></p>
+      <% if (f.last_error) { %><p class="mt-1 rounded-md bg-red-50 px-2 py-1 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">Lỗi đọc file: <%= f.last_error %></p><% } %>
+    </div>
+    <form method="post" action="/manager/pc-parts/feeds/<%= f.id %>/sync" x-data="{ busy: false }" @submit="busy = true">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button class="btn-primary" :disabled="busy"><%- icon('refresh', 'h-4 w-4') %><span x-text="busy ? 'Đang đọc file...' : 'Cập nhật ngay'"></span></button>
+    </form>
+  </div>
+
+  <%# ---- Mức cộng theo nhóm ---- %>
+  <form method="post" action="/manager/pc-parts/feeds/<%= f.id %>/markups">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <h3 class="mb-1 font-semibold">Mức cộng giá theo nhóm</h3>
+    <p class="mb-2 text-xs text-slate-500">Đơn vị: <strong>nghìn đồng</strong> (nhập 300 = +300.000 ₫). Để trống = dùng mức mặc định <strong>+<%= k(f.default_markup) %>k</strong>. Giá bán làm tròn lên bội số <%= k(f.round_to) %>k. Món sửa giá tay giữ nguyên.</p>
+    <div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>Nhóm</th><th class="text-right">Số món</th><th class="text-right">Giá nhập</th><th class="text-right">Cộng thêm (k)</th></tr></thead>
+      <tbody>
+        <% f.cats.forEach(c => { %>
+          <tr>
+            <td class="font-medium"><%= c.category %><input type="hidden" name="cat" value="<%= c.category %>"><% if (c.manual) { %> <span class="badge-amber" title="Số món đang dùng giá sửa tay"><%= c.manual %> giá tay</span><% } %></td>
+            <td class="text-right tabular-nums"><%= c.n %></td>
+            <td class="whitespace-nowrap text-right text-xs text-slate-500 tabular-nums"><%= c.n ? fmt.money(c.lo) + (c.hi !== c.lo ? ' – ' + fmt.money(c.hi) : '') : '—' %></td>
+            <td class="text-right"><input name="amt" value="<%= k(c.amount) %>" class="input ml-auto w-24 py-1 text-right tabular-nums" inputmode="numeric" placeholder="<%= k(f.default_markup) %>"></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table></div>
+    <div class="mt-2 flex justify-end"><button class="btn-primary"><%- icon('check', 'h-4 w-4') %>Lưu mức cộng & tính lại giá</button></div>
+  </form>
+
+  <%# ---- Cài đặt kho ---- %>
+  <details class="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+    <summary class="cursor-pointer text-sm font-semibold">Cài đặt kho</summary>
+    <form method="post" action="/manager/pc-parts/feeds/<%= f.id %>" class="mt-3 grid gap-3 sm:grid-cols-2">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label class="block"><span class="label req">Tên kho</span><input name="name" value="<%= f.name %>" class="input" required maxlength="60"></label>
+      <label class="block"><span class="label">Đối tác</span>
+        <select name="partner_id" class="input"><option value="">— Không gắn —</option>
+          <% partners.forEach(p => { %><option value="<%= p.id %>" <%= p.id === f.partner_id ? 'selected' : '' %>><%= p.name %></option><% }) %></select></label>
+      <label class="block sm:col-span-2"><span class="label req">Link file Google Drive</span><input name="link" value="https://docs.google.com/spreadsheets/d/<%= f.file_id %>" class="input" required></label>
+      <label class="block"><span class="label">Tình trạng mặc định</span><input name="default_condition" value="<%= f.default_condition %>" class="input" maxlength="40"></label>
+      <label class="block"><span class="label">Bảo hành mặc định (tháng)</span><input type="number" min="0" max="120" name="default_warranty" value="<%= f.default_warranty ?? '' %>" class="input"></label>
+      <label class="block"><span class="label">Mức cộng mặc định (k)</span><input name="default_markup" value="<%= k(f.default_markup) %>" class="input" inputmode="numeric"></label>
+      <label class="block"><span class="label">Làm tròn lên bội số (k)</span><input name="round_to" value="<%= k(f.round_to) %>" class="input" inputmode="numeric"></label>
+      <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="enabled" value="1" <%= f.enabled ? 'checked' : '' %>>Tự kiểm tra file định kỳ</label>
+      <div class="flex flex-wrap justify-between gap-2 sm:col-span-2">
+        <button type="submit" form="del-feed-<%= f.id %>" class="btn-secondary text-red-600"><%- icon('trash', 'h-4 w-4') %>Xóa kho</button>
+        <button class="btn-primary"><%- icon('check', 'h-4 w-4') %>Lưu cài đặt</button>
+      </div>
+    </form>
+    <form id="del-feed-<%= f.id %>" method="post" action="/manager/pc-parts/feeds/<%= f.id %>/delete" data-confirm="<%= `Xóa kho "${f.name}" và toàn bộ ${f.active_count + f.gone_count} món của kho khỏi Giá linh kiện?\nCấu hình Build PC đã lưu vẫn giữ nguyên.` %>"><input type="hidden" name="_csrf" value="<%= csrfToken %>"></form>
+  </details>
+</section>
+<% }) %>
+
+<%# ---- Thêm kho ---- %>
+<section class="card">
+  <h2 class="mb-1 font-semibold"><%= list.length ? 'Thêm kho đối tác khác' : 'Thêm kho đối tác' %></h2>
+  <p class="mb-3 text-sm text-slate-500">Chia sẻ file (quyền <strong>Người xem</strong>) cho email <code class="select-all rounded bg-slate-100 px-1 dark:bg-slate-800"><%= saEmail || '(chưa có tài khoản dịch vụ)' %></code> rồi dán link. Mỗi trang tính = 1 nhóm, cần cột tên (“Mã sản phẩm” / “Tên…”) và cột giá (“Giá…”).</p>
+  <form method="post" action="/manager/pc-parts/feeds" class="grid gap-3 sm:grid-cols-2" x-data="{ busy: false }" @submit="busy = true">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <label class="block"><span class="label req">Tên kho</span><input name="name" class="input" required maxlength="60" placeholder="VD: Hà Duy"></label>
+    <label class="block"><span class="label">Đối tác</span>
+      <select name="partner_id" class="input"><option value="">— Không gắn —</option><% partners.forEach(p => { %><option value="<%= p.id %>"><%= p.name %></option><% }) %></select></label>
+    <label class="block sm:col-span-2"><span class="label req">Link file Google Drive</span><input name="link" class="input" required placeholder="https://docs.google.com/spreadsheets/d/..."></label>
+    <label class="block"><span class="label">Tình trạng mặc định</span><input name="default_condition" value="New" class="input" maxlength="40"></label>
+    <label class="block"><span class="label">Bảo hành mặc định (tháng)</span><input type="number" min="0" max="120" name="default_warranty" value="36" class="input"></label>
+    <div class="flex justify-end sm:col-span-2"><button class="btn-primary" :disabled="busy"><%- icon('plusSquare', 'h-4 w-4') %><span x-text="busy ? 'Đang đọc file...' : 'Thêm & đọc file'"></span></button></div>
+  </form>
+</section>
+
+<form method="post" action="/manager/pc-parts/feeds-settings" class="mt-4 flex flex-wrap items-center gap-2 text-sm">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <span class="text-slate-500">Tự kiểm tra file mỗi</span>
+  <input type="number" name="minutes" min="5" max="1440" value="<%= minutes %>" class="input w-24 py-1.5">
+  <span class="text-slate-500">phút</span>
+  <button class="btn-secondary px-3 py-1.5 text-sm">Lưu</button>
+  <% if (autoOff) { %><span class="badge-amber">Server thử: không tự kiểm tra</span><% } %>
+</form>
+<%- include('../app/_bottom') %>

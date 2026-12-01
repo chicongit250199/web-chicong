@@ -1,7 +1,7 @@
 <%# Khối nút AI dùng chung cho form sản phẩm. Đặt BÊN TRONG phần tử có x-data="productAi()" %>
 <div class="rounded-xl border border-violet-200 bg-violet-50/60 p-3 dark:border-violet-900 dark:bg-violet-950/20">
   <div class="flex flex-wrap items-center gap-2">
-    <button type="button" @click="research()" :disabled="!!busy" class="btn bg-gradient-to-r from-violet-600 to-fuchsia-600 px-3 py-2 text-sm text-white hover:opacity-90" <%= aiEnabled ? '' : 'disabled title="Chưa cấu hình GEMINI_API_KEY"' %>>
+    <button type="button" @click="research()" :disabled="!!busy" class="btn-soft px-3 py-2 text-sm " <%= aiEnabled ? '' : 'disabled title="Chưa cấu hình GEMINI_API_KEY"' %>>
       <%- icon('sparkles', 'h-4 w-4') %><span x-text="busy === 'research' ? 'AI đang tra cứu & viết (10–40 giây)...' : 'AI tra cứu thông số & viết bài'"></span></button>
     <button type="button" @click="quick()" :disabled="!!busy" class="btn-secondary px-3 py-2 text-xs" <%= aiEnabled ? '' : 'disabled' %>>
       <span x-text="busy === 'quick' ? 'Đang viết...' : 'Chỉ viết mô tả nhanh'"></span></button>

@@ -3,6 +3,13 @@
   <h1><%- icon(part.id ? 'edit' : 'plusSquare', 'h-6 w-6 text-brand-600') %><%= part.id ? 'Sửa linh kiện' : 'Thêm linh kiện' %></h1>
   <a href="/manager/pc-parts<%= part.category ? '?cat=' + encodeURIComponent(part.category) : '' %>" class="btn-secondary"><%- icon('arrowLeft', 'h-4 w-4') %>Giá Linh Kiện</a>
 </div>
+<% if (feed) { %>
+  <div class="mb-3 rounded-lg bg-indigo-50 px-3 py-2 text-sm text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
+    Hàng của <strong>kho <%= feed.name %></strong> (lấy từ file báo giá, tự cập nhật). Giá nhập: <strong><%= fmt.money(part.cost_price) %></strong>
+    · giá bán tự tính: <strong><%= autoPrice != null ? fmt.money(autoPrice) : '—' %></strong><%= part.price_manual ? ' · đang dùng giá sửa tay' : '' %>
+    <% if (part.gone_at) { %><span class="badge-red ml-1">Đối tác hết hàng từ <%= fmt.datetime(part.gone_at) %></span><% } %>
+  </div>
+<% } %>
 <% if (typeof invName !== 'undefined' && invName) { %>
   <p class="mb-3 rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-800 dark:bg-blue-950 dark:text-blue-200">Thêm từ hàng kho <strong><%= invName %></strong> — lưu xong sẽ tự ghép món kho này với linh kiện mới. Nhớ chọn <strong>nhóm</strong>.</p>
 <% } %>
@@ -19,14 +26,15 @@
         <input name="category" x-model="category" list="pc-cats" class="input" required maxlength="60" placeholder="CPU, Main, RAM...">
         <datalist id="pc-cats"><% cats.forEach(c => { %><option value="<%= c %>"><% }) %></datalist></label>
       <label class="block sm:col-span-2"><span class="label req">Tên linh kiện</span>
-        <input name="name" value="<%= part.name %>" class="input" required maxlength="300"></label>
+        <input name="name" value="<%= part.name %>" class="input" required maxlength="300" <%= feed ? 'readonly title="Tên theo file của đối tác"' : '' %>></label>
     </div>
     <div class="grid gap-4 sm:grid-cols-3">
       <label class="block"><span class="label">Tình trạng</span>
         <input name="condition" value="<%= part.condition || '' %>" list="pc-conds" class="input" maxlength="40">
         <datalist id="pc-conds"><% ['New', '2nd', 'Like New', 'Tray New'].forEach(c => { %><option value="<%= c %>"><% }) %></datalist></label>
       <label class="block" x-data="moneyInput(<%= JSON.stringify(part.price ?? '') %>)"><span class="label">Giá bán (₫)</span>
-        <input class="input text-right tabular-nums" inputmode="numeric" :value="display" @input="onInput($event)" placeholder="Bỏ trống = liên hệ"><input type="hidden" name="price" :value="raw"></label>
+        <input class="input text-right tabular-nums" inputmode="numeric" :value="display" @input="onInput($event)" placeholder="Bỏ trống = liên hệ"><input type="hidden" name="price" :value="raw">
+        <% if (feed) { %><span class="mt-1 flex items-center gap-1.5 text-xs"><input type="checkbox" name="price_auto" value="1" <%= part.price_manual ? '' : 'checked' %>>Tự tính theo mức cộng (bỏ tick = giữ giá sửa tay)</span><% } %></label>
       <label class="block"><span class="label">Bảo hành (tháng)</span>
         <input type="number" min="0" max="120" name="warranty_months" value="<%= part.warranty_months ?? '' %>" class="input"></label>
     </div>
@@ -42,7 +50,7 @@
   <div class="card space-y-3 lg:col-span-2">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h2 class="font-semibold">Thông số <span class="text-xs font-normal text-slate-500" x-text="'(' + category + ')'"></span></h2>
-      <button type="button" @click="research()" :disabled="busy" class="btn bg-gradient-to-r from-violet-600 to-fuchsia-600 px-3 py-1.5 text-sm text-white hover:opacity-90" <%= aiEnabled ? '' : 'disabled title="Chưa cấu hình GEMINI_API_KEY"' %>>
+      <button type="button" @click="research()" :disabled="busy" class="btn-soft px-3 py-1.5 text-sm " <%= aiEnabled ? '' : 'disabled title="Chưa cấu hình GEMINI_API_KEY"' %>>
         <%- icon('sparkles', 'h-4 w-4') %><span x-text="busy ? 'AI đang tra (10–30 giây)...' : 'AI tra thông tin từ hãng'"></span></button>
     </div>
     <p x-show="err" x-cloak class="text-sm text-red-600" x-text="err"></p>
@@ -77,6 +85,16 @@
     </div>
   </div>
 </form>
+<% if (priceLog.length) { %>
+  <section class="card mt-4">
+    <h2 class="mb-2 font-semibold">Lịch sử giá nhập (<%= feed.name %>)</h2>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Lúc</th><th class="text-right">Giá nhập</th><th class="text-right">Giá bán</th></tr></thead><tbody>
+      <% priceLog.forEach(l => { %><tr><td class="whitespace-nowrap"><%= fmt.datetime(l.created_at) %></td>
+        <td class="whitespace-nowrap text-right tabular-nums"><%= l.cost_from != null ? fmt.money(l.cost_from) + ' → ' : '' %><strong class="<%= l.cost_from != null && l.cost_to > l.cost_from ? 'text-red-600' : 'text-emerald-600' %>"><%= fmt.money(l.cost_to) %></strong></td>
+        <td class="whitespace-nowrap text-right tabular-nums"><%= l.price_from != null ? fmt.money(l.price_from) + ' → ' : '' %><%= fmt.money(l.price_to) %></td></tr><% }) %>
+    </tbody></table></div>
+  </section>
+<% } %>
 <% if (part.id) { %>
   <form id="del-form" method="post" action="/manager/pc-parts/<%= part.id %>/delete" data-confirm="Xóa linh kiện này khỏi báo giá? Cấu hình đã lưu vẫn giữ nguyên."><input type="hidden" name="_csrf" value="<%= csrfToken %>"></form>
 <% } %>

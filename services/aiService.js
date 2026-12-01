@@ -16,13 +16,33 @@ function isEnabled() { return config.geminiApiKeys.length > 0; }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-const busy = e => [429, 500, 503].includes(Number(e.status || e.code || (String(e.message).match(/\b(429|500|503)\b/) || [])[1]));
+const busy = e => e.timeout || [429, 500, 503].includes(Number(e.status || e.code || (String(e.message).match(/\b(429|500|503)\b/) || [])[1]));
+
+// Model đôi lúc treo không trả lời (không báo 503) -> quá GEMINI_TIMEOUT_SEC giây (mặc định 30) thì coi như bận, đổi model.
+const TIMEOUT_MS = Math.max(10, Number(process.env.GEMINI_TIMEOUT_SEC) || 30) * 1000;
+function withTimeout(promise) {
+  let t;
+  const timer = new Promise((_, reject) => { t = setTimeout(() => reject(Object.assign(new Error(`quá ${TIMEOUT_MS / 1000} giây không trả lời`), { timeout: true, code: 'timeout' })), TIMEOUT_MS); });
+  return Promise.race([promise, timer]).finally(() => clearTimeout(t));
+}
 
 // Thứ tự thử: key 1 (model chính -> dự phòng) -> key 2 (model chính -> dự phòng).
-// Lỗi bận (503 quá tải / 429 hết lượt) -> thử cặp tiếp theo ngay; tất cả đều bận -> chờ rồi thử lại cả vòng (tối đa 3 vòng).
-// Nhớ cặp key+model vừa chạy được trong 10 phút để không phải thử lại cặp đang bận mỗi lần.
+// Lỗi bận (treo quá hạn / 503 quá tải / 429 hết lượt) -> thử cặp tiếp theo ngay; tất cả đều bận -> chờ rồi thử lại cả vòng (tối đa 3 vòng).
+// - Model treo / quá tải (thường bị với mọi key) -> xếp xuống cuối 15 phút để lần gọi sau không phải chờ lại.
+// - Cặp key+model vừa chạy được (không phải cặp đầu) -> ưu tiên 10 phút.
+const COOL_MS = 15 * 60 * 1000;
+const slowModel = new Map(); // model -> hết hạn
 let preferred = null; let preferredUntil = 0;
 const keyName = k => 'key ' + (config.geminiApiKeys.indexOf(k) + 1);
+
+function orderedPairs() {
+  const models = [...new Set([config.geminiModel, ...config.geminiFallbackModels])];
+  const pairs = config.geminiApiKeys.flatMap(key => models.map(model => ({ key, model, id: key + '|' + model })));
+  const now = Date.now();
+  const slow = p => (slowModel.get(p.model) || 0) > now;
+  const pref = p => preferred && now < preferredUntil && p.id === preferred;
+  return [...pairs.filter(pref), ...pairs.filter(p => !pref(p) && !slow(p)), ...pairs.filter(p => !pref(p) && slow(p))];
+}
 
 async function withFallback(call) {
   if (!isEnabled()) {
@@ -30,22 +50,22 @@ async function withFallback(call) {
     e.status = 400; e.expose = true;
     throw e;
   }
-  const models = [...new Set([config.geminiModel, ...config.geminiFallbackModels])];
-  let pairs = config.geminiApiKeys.flatMap(key => models.map(model => ({ key, model, id: key + '|' + model })));
-  const first = pairs[0].id;
+  const first = config.geminiApiKeys[0] + '|' + config.geminiModel;
   for (let round = 1; ; round++) {
-    if (preferred && Date.now() < preferredUntil) pairs = [...pairs.filter(p => p.id === preferred), ...pairs.filter(p => p.id !== preferred)];
     let lastErr;
-    for (const p of pairs) {
+    for (const p of orderedPairs()) {
       try {
-        const r = await call(p.model, clientFor(p.key));
+        const r = await withTimeout(call(p.model, clientFor(p.key)));
         if (p.id !== first) { preferred = p.id; preferredUntil = Date.now() + 10 * 60 * 1000; } else preferred = null;
+        slowModel.delete(p.model);
         return r;
       } catch (e) {
         if (!busy(e)) throw e;
         lastErr = e;
         if (p.id === preferred) preferred = null;
-        console.warn(`[ai] ${p.model} (${keyName(p.key)}) bận (${e.status || e.code}), thử tiếp`);
+        const code = e.status || e.code;
+        if (e.timeout || Number(code) === 503) slowModel.set(p.model, Date.now() + COOL_MS); // 429 = hết lượt của riêng key đó, không phạt model
+        console.warn(`[ai] ${p.model} (${keyName(p.key)}) bận (${code}), đổi sang model / key kế tiếp`);
       }
     }
     if (round >= 3) throw lastErr;

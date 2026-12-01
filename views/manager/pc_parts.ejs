@@ -5,12 +5,27 @@
     <a href="/staff/build" class="btn-secondary"><%- icon('desktop', 'h-4 w-4') %>Build PC</a>
     <% if (canEdit) { %>
     <a href="/manager/import/pc-parts" class="btn-secondary"><%- icon('fileSheet', 'h-4 w-4') %>Nhập Excel</a>
+    <a href="/manager/pc-parts/feeds" class="btn-secondary"><%- icon('building', 'h-4 w-4') %>Kho đối tác</a>
     <a href="/manager/pc-parts/stock" class="btn-secondary"><%- icon('archive', 'h-4 w-4') %>Ghép kho<% if (unlinkedCount) { %> <span class="badge-amber"><%= unlinkedCount %></span><% } %></a>
     <a href="/manager/pc-parts/new<%= f.cat ? '?cat=' + encodeURIComponent(f.cat) : '' %>" class="btn-primary"><%- icon('plusSquare', 'h-4 w-4') %>Thêm linh kiện</a>
     <% } %>
   </div>
 </div>
 
+<% const srcQs = v => '?' + (v === 'shop' ? '' : 'src=' + v); %>
+<% if (feedList.length) { %>
+<div class="mb-3 flex flex-wrap items-center gap-2 text-sm">
+  <span class="text-slate-500">Kho:</span>
+  <a href="<%= base %>" class="rounded-full px-3 py-1 font-medium <%= f.src === 'shop' ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300' %>">Kho tiệm</a>
+  <% feedList.forEach(x => { %><a href="<%= srcQs(x.id) %>" class="rounded-full px-3 py-1 font-medium <%= f.src === String(x.id) ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-800 hover:bg-indigo-100 dark:bg-indigo-950 dark:text-indigo-300' %>"><%= x.name %> <span class="opacity-70"><%= x.count %></span></a><% }) %>
+  <a href="<%= srcQs('all') %>" class="rounded-full px-3 py-1 font-medium <%= f.src === 'all' ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300' %>">Tất cả</a>
+  <% const cur = feedList.find(x => String(x.id) === f.src); if (cur) { %>
+    <span class="text-xs text-slate-500">Cập nhật lần cuối: <%= cur.last_check_at ? fmt.datetime(cur.last_check_at) : 'chưa' %></span>
+    <% if (canEdit) { %><a href="?src=<%= cur.id %>&sort=changed" class="text-xs font-medium text-brand-600 hover:underline">Món vừa đổi giá</a><% } %>
+    <% if (cur.last_error) { %><span class="badge-red" title="<%= cur.last_error %>">Lỗi đọc file</span><% } %>
+  <% } %>
+</div>
+<% } %>
 <% if (!totals.all) { %>
   <div class="card py-10 text-center">
     <p class="mb-3 text-slate-500">Chưa có linh kiện nào trong bảng giá.</p>
@@ -19,48 +34,49 @@
 <% } else { %>
 <% if (!canEdit) { %><p class="mb-3 text-sm text-slate-500">Bảng giá chỉ xem. Món chưa có hàng (hoặc cần thêm) bấm <strong>Yêu cầu nhập</strong> để báo quản lý — món đó chuyển sang <strong>Chờ nhập kho</strong>.</p><% } %>
 <div class="mb-4 grid grid-cols-2 gap-3 md:grid-cols-5">
-  <a href="<%= base %>" class="stat hover:border-brand-400"><p class="stat-label">Linh kiện</p><p class="stat-value"><%= totals.all %></p></a>
-  <a href="?stock=in" class="stat hover:border-brand-400 <%= f.stock === 'in' ? 'ring-2 ring-brand-500' : '' %>"><p class="stat-label">Có sẵn trong kho</p><p class="stat-value text-emerald-600"><%= totals.in %></p></a>
-  <a href="?info=none" class="stat hover:border-brand-400 <%= f.info === 'none' ? 'ring-2 ring-brand-500' : '' %>"><p class="stat-label">Chưa có thông số</p><p class="stat-value text-violet-600"><%= totals.noInfo %></p></a>
+  <a href="<%= srcQs(f.src) %>" class="stat hover:border-brand-400"><p class="stat-label">Linh kiện</p><p class="stat-value"><%= totals.all %></p></a>
+  <a href="<%= srcQs(f.src) %><%= f.src === 'shop' ? '' : '&' %>stock=in" class="stat hover:border-brand-400 <%= f.stock === 'in' ? 'ring-2 ring-brand-500' : '' %>"><p class="stat-label">Có sẵn trong kho</p><p class="stat-value text-emerald-600"><%= totals.in %></p></a>
+  <a href="<%= srcQs(f.src) %><%= f.src === 'shop' ? '' : '&' %>info=none" class="stat hover:border-brand-400 <%= f.info === 'none' ? 'ring-2 ring-brand-500' : '' %>"><p class="stat-label">Chưa có thông số</p><p class="stat-value text-brand-600"><%= totals.noInfo %></p></a>
   <div class="stat"><p class="stat-label">Chưa có giá</p><p class="stat-value text-amber-600"><%= totals.noPrice %></p></div>
-  <a href="?req=1" class="stat hover:border-brand-400 <%= f.req ? 'ring-2 ring-brand-500' : '' %>"><p class="stat-label">Chờ nhập kho</p><p class="stat-value text-fuchsia-600"><%= totals.req %></p></a>
+  <a href="<%= srcQs(f.src) %><%= f.src === 'shop' ? '' : '&' %>req=1" class="stat hover:border-brand-400 <%= f.req ? 'ring-2 ring-brand-500' : '' %>"><p class="stat-label">Chờ nhập kho</p><p class="stat-value text-fuchsia-600"><%= totals.req %></p></a>
 </div>
 
 <%# ---- AI tra hàng loạt ---- %>
 <% if (canEdit && (totals.noInfo || aiStatus.running)) { %>
-<section class="card mb-4 border-violet-200 bg-violet-50/50 dark:border-violet-900 dark:bg-violet-950/20" x-data="aiBatch(<%= JSON.stringify(aiStatus) %>)">
+<section class="card mb-4 border-brand-200 bg-brand-50/50 dark:border-brand-900 dark:bg-brand-950/20" x-data="aiBatch(<%= JSON.stringify(aiStatus) %>)">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div class="text-sm">
-      <p class="font-semibold"><%- icon('sparkles', 'mr-1 inline h-4 w-4 text-violet-600') %>AI tra thông số từ hãng</p>
+      <p class="font-semibold"><%- icon('sparkles', 'mr-1 inline h-4 w-4 text-brand-600') %>AI tra thông số từ hãng</p>
       <p class="text-slate-600 dark:text-slate-400" x-show="!s.running" x-text="(s.remaining || 0) + ' món chưa có thông số. AI tra lần lượt từng món (≈ 10–20 giây/món) và tự lưu; hết lượt Gemini thì tự dừng, bấm chạy tiếp sau.'"></p>
       <p class="text-slate-600 dark:text-slate-400" x-show="s.running" x-text="'Đang tra: ' + (s.current || '...') + ' — ' + (s.done + s.failed) + '/' + s.total"></p>
     </div>
     <div class="flex gap-2">
-      <button type="button" x-show="!s.running" @click="start()" class="btn bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white hover:opacity-90" <%= aiEnabled ? '' : 'disabled title="Chưa cấu hình GEMINI_API_KEY"' %>><%- icon('sparkles', 'h-4 w-4') %>Chạy AI cho các món còn thiếu</button>
+      <button type="button" x-show="!s.running" @click="start()" class="btn-soft" <%= aiEnabled ? '' : 'disabled title="Chưa cấu hình GEMINI_API_KEY"' %>><%- icon('sparkles', 'h-4 w-4') %>Chạy AI cho các món còn thiếu</button>
       <button type="button" x-show="s.running" x-cloak @click="stop()" class="btn-secondary">Dừng</button>
     </div>
   </div>
   <div x-show="s.running || s.finishedAt" x-cloak class="mt-3">
-    <div class="h-2 overflow-hidden rounded-full bg-violet-100 dark:bg-violet-950"><div class="h-full rounded-full bg-violet-500 transition-all" :style="'width:' + pct + '%'"></div></div>
+    <div class="h-2 overflow-hidden rounded-full bg-brand-100 dark:bg-brand-950"><div class="h-full rounded-full bg-brand-500 transition-all" :style="'width:' + pct + '%'"></div></div>
     <p class="mt-1 text-xs text-slate-500" x-text="'Xong ' + s.done + (s.failed ? ' · lỗi ' + s.failed : '') + (s.running ? '' : ' — tải lại trang để xem thông số mới')"></p>
   </div>
   <p x-show="s.error" x-cloak class="mt-2 text-sm text-amber-700 dark:text-amber-400" x-text="s.error"></p>
 </section>
 <% } %>
 
-<% const qs = c => '?' + new URLSearchParams(Object.entries({ q: f.q, cat: c, stock: f.stock, info: f.info, req: f.req ? '1' : '' }).filter(([, v]) => v)).toString(); %>
+<% const qs = c => '?' + new URLSearchParams(Object.entries({ src: f.src === 'shop' ? '' : f.src, q: f.q, cat: c, stock: f.stock, info: f.info, req: f.req ? '1' : '', sort: f.sort }).filter(([, v]) => v)).toString(); %>
 <nav class="tabs sticky top-14 z-10" aria-label="Nhóm linh kiện">
   <a href="<%= qs('') %>" class="tab <%= !f.cat ? 'tab-active' : '' %>">Tất cả <span class="text-xs text-slate-400"><%= totals.all %></span></a>
   <% cats.forEach(c => { %><a href="<%= qs(c) %>" class="tab <%= f.cat === c ? 'tab-active' : '' %>"><%= c %> <span class="text-xs text-slate-400"><%= catCounts[c] || 0 %></span></a><% }) %>
 </nav>
 <form class="mb-4 flex flex-wrap gap-2" method="get">
   <% if (f.cat) { %><input type="hidden" name="cat" value="<%= f.cat %>"><% } %>
+  <% if (f.src !== 'shop') { %><input type="hidden" name="src" value="<%= f.src %>"><% } %>
   <input name="q" value="<%= f.q %>" class="input max-w-xs flex-1" placeholder="Tìm tên linh kiện...">
   <select name="stock" class="input w-auto"><option value="">Còn / hết kho</option><option value="in" <%= f.stock === 'in' ? 'selected' : '' %>>Có sẵn</option><option value="out" <%= f.stock === 'out' ? 'selected' : '' %>>Hàng đặt</option></select>
   <select name="info" class="input w-auto"><option value="">Thông số</option><option value="none" <%= f.info === 'none' ? 'selected' : '' %>>Chưa có</option><option value="has" <%= f.info === 'has' ? 'selected' : '' %>>Đã có</option></select>
   <button class="btn-secondary"><%- icon('search', 'h-4 w-4') %>Lọc</button>
   <% if (f.req) { %><input type="hidden" name="req" value="1"><% } %>
-  <% if (f.q || f.stock || f.info || f.req) { %><a href="<%= f.cat ? '?cat=' + encodeURIComponent(f.cat) : base %>" class="btn-secondary">Bỏ lọc</a><% } %>
+  <% if (f.q || f.stock || f.info || f.req) { %><a href="<%= srcQs(f.src) %><%= f.cat ? (f.src === 'shop' ? '' : '&') + 'cat=' + encodeURIComponent(f.cat) : '' %>" class="btn-secondary">Bỏ lọc</a><% } %>
 </form>
 
 <div class="space-y-5" x-data="<%= canEdit ? 'receiveStock()' : 'partRequest()' %>">
@@ -69,7 +85,7 @@
       <h2 class="mb-2 flex items-center justify-between font-semibold <%= f.cat ? 'sr-only' : '' %>"><span><%= g.category %> <span class="text-sm font-normal text-slate-500">(<%= g.items.length %>)</span></span>
         <% if (canEdit) { %><a href="/manager/pc-parts/new?cat=<%= encodeURIComponent(g.category) %>" class="text-sm font-normal text-brand-600 hover:underline">+ Thêm vào nhóm</a><% } %></h2>
       <div class="tbl-wrap"><table class="tbl">
-        <thead><tr><th>Linh kiện</th><th class="text-right">Giá</th><th>BH</th><th>Kho</th><th></th></tr></thead>
+        <thead><tr><th>Linh kiện</th><% if (canEdit && f.src !== 'shop') { %><th class="text-right">Giá nhập</th><% } %><th class="text-right">Giá</th><th>BH</th><th>Kho</th><th></th></tr></thead>
         <tbody>
           <% g.items.forEach(p => { const fl = fieldsByType[typeOf(p.category)] || fieldsByType.other; %>
             <tr id="p<%= p.id %>" class="<%= p.hidden ? 'opacity-50' : '' %>">
@@ -77,13 +93,24 @@
                 <% if (canEdit) { %><a href="/manager/pc-parts/<%= p.id %>" class="font-medium hover:text-brand-600"><%= p.name %></a><% } else { %><span class="font-medium"><%= p.name %></span><% } %>
                 <% if (p.condition) { %><span class="<%= /new/i.test(p.condition) && !/like/i.test(p.condition) ? 'badge-blue' : 'badge-gray' %> ml-1"><%= p.condition %></span><% } %>
                 <% if (p.hidden) { %><span class="badge-gray ml-1">Đang ẩn</span><% } %>
+                <% if (p.feedName && f.src === 'all') { %><span class="badge ml-1 bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300"><%= p.feedName %></span><% } %>
+                <% if (p.gone_at) { %><span class="badge-red ml-1" title="Không còn trong file của đối tác từ <%= fmt.datetime(p.gone_at) %>">Đối tác hết hàng</span><% } %>
                 <% const chips = fl.map(([k, l]) => p.specsObj[k] ? `${l}: ${p.specsObj[k]}` : null).filter(Boolean).slice(0, 4); %>
                 <% if (chips.length) { %><p class="mt-0.5 text-xs text-slate-500"><%= chips.join(' · ') %></p><% } %>
                 <% if (canEdit ? (p.note_public || p.note) : p.note_public) { %><p class="mt-0.5 text-xs text-amber-700 dark:text-amber-400"><%= (canEdit ? [p.note_public, p.note] : [p.note_public]).filter(Boolean).join(' · ') %></p><% } %>
               </td>
+              <% if (canEdit && f.src !== 'shop') { %>
+              <td class="whitespace-nowrap text-right tabular-nums">
+                <% if (p.feed_id) { const recent = p.feed_changed_at && Date.parse(p.feed_changed_at) > recentMs && p.feed_cost_prev != null; %>
+                  <span class="text-slate-600 dark:text-slate-400"><%= fmt.money(p.cost_price) %></span>
+                  <% if (recent) { const up = p.cost_price > p.feed_cost_prev; %><span class="ml-0.5 text-xs font-bold <%= up ? 'text-red-600' : 'text-emerald-600' %>" title="Trước: <%= fmt.money(p.feed_cost_prev) %> · đổi lúc <%= fmt.datetime(p.feed_changed_at) %>"><%= up ? '▲' : '▼' %></span><% } %>
+                  <% if (p.price != null && p.cost_price != null) { %><p class="text-xs text-emerald-700 dark:text-emerald-400">lời <%= fmt.money(p.price - p.cost_price) %></p><% } %>
+                <% } %>
+              </td><% } %>
               <% if (!canEdit) { %><td class="whitespace-nowrap text-right font-semibold tabular-nums"><%= p.price != null ? fmt.money(p.price) : 'Liên hệ' %></td><% } else { %>
-              <td class="whitespace-nowrap text-right" x-data="quickPrice(<%= p.id %>, <%= p.price == null ? 'null' : p.price %>)">
+              <td class="whitespace-nowrap text-right" x-data="quickPrice(<%= p.id %>, <%= p.price == null ? 'null' : p.price %>, <%= p.feed_id ? (p.price_manual ? 'true' : 'false') : 'null' %>)">
                 <button type="button" x-show="!editing" @click="open()" class="font-semibold tabular-nums hover:text-brand-600" title="Bấm để sửa giá" x-text="saved != null ? formatVnd(saved) + ' ₫' : 'Chưa có giá'"><%= p.price != null ? fmt.money(p.price) : 'Chưa có giá' %></button>
+                <% if (p.feed_id) { %><button type="button" x-show="manual && !editing" x-cloak @click="autoPrice()" class="block w-full text-right text-[11px] text-amber-700 hover:underline dark:text-amber-400" title="Đang dùng giá sửa tay — bấm để về giá tự tính theo mức cộng">giá tay · về tự động</button><% } %>
                 <input x-show="editing" x-cloak x-ref="inp" class="input w-32 py-1 text-right tabular-nums" inputmode="numeric" :value="display" @input="onInput($event)" @keydown.enter.prevent="save()" @keydown.escape.prevent="cancel()" @blur="save()" :disabled="busy">
               </td><% } %>
               <td class="whitespace-nowrap text-slate-600 dark:text-slate-400"><%= p.warranty_months != null ? p.warranty_months + ' th' : '' %></td>

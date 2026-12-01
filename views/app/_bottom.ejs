@@ -12,7 +12,7 @@
            :class="t.leaving ? 'toast-top-out' : 'toast-top-in'">
           <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-white shadow" :class="typeColor(t.type)" x-html="typeIcon(t.type)"></span>
           <span class="min-w-0 flex-1">
-            <span class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400"><span class="font-semibold uppercase tracking-wide"><%= settings.company_name || 'Thông báo' %></span><span>bây giờ</span></span>
+            <span class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400"><span class="font-semibold"><%= settings.company_name || 'Thông báo' %></span><span>bây giờ</span></span>
             <span class="line-clamp-3 block text-sm leading-snug" x-text="t.message"></span>
           </span>
         </a>

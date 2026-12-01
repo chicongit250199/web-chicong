@@ -26,7 +26,7 @@ const FIELDS = ['price', 'warranty_months', 'note', 'note_public', 'category', '
 
 // So sánh file với dữ liệu hiện có
 function diff(rows) {
-  const existing = new Map(db.prepare('SELECT * FROM pc_parts').all().map(p => [p.match_key, p]));
+  const existing = new Map(db.prepare('SELECT * FROM pc_parts WHERE feed_id IS NULL').all().map(p => [p.match_key, p]));
   const out = { added: [], changed: [], same: 0, missing: [] };
   const inFile = new Set();
   for (const r of rows) {
@@ -44,7 +44,7 @@ router.get('/import/pc-parts', nav, (req, res) => {
   const data = load(req);
   const d = data ? diff(data.rows) : null;
   const batches = db.prepare(`SELECT * FROM import_batches WHERE kind = 'pc_parts' ORDER BY created_at DESC LIMIT 10`).all();
-  const count = db.prepare('SELECT COUNT(*) n FROM pc_parts').get().n;
+  const count = db.prepare('SELECT COUNT(*) n FROM pc_parts WHERE feed_id IS NULL').get().n;
   res.render('manager/import_pc_parts', { title: 'Import giá linh kiện', data, d, batches, count });
 });
 

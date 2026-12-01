@@ -130,7 +130,7 @@ function link(invName, partId, auto = false) { insLink.run(invKey(invName), part
 
 // Tự ghép hàng kho chưa ghép khi chắc chắn: trùng tên, hoặc trùng hết mã model + cùng tình trạng, và chỉ 1 ứng viên tốt nhất
 function autoLink() {
-  const parts = db.prepare('SELECT id, name, condition FROM pc_parts').all();
+  const parts = db.prepare('SELECT id, name, condition FROM pc_parts WHERE feed_id IS NULL').all(); // chỉ ghép tự động với hàng của tiệm
   const { unlinked } = stockInfo();
   let n = 0;
   db.transaction(() => {

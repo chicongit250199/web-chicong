@@ -22,7 +22,7 @@
     }
 
     return merge(window.receiveStock(), {
-      parts: P.parts, cats: P.cats, templates: P.templates,
+      parts: P.parts, cats: P.cats, templates: P.templates, sources: P.sources || [], src: '',
       id: b.id, code: b.code, name: b.name || '', customer_name: b.customer_name || '', customer_phone: b.customer_phone || '',
       customer_addr: b.customer_addr || '', note: b.note || '', is_template: !!b.is_template, soldAt: b.sold_at || null,
       discount: String(b.discount || 0), deposit: String(b.deposit || 0),
@@ -41,11 +41,20 @@
       part: function (l) { return l.part_id ? byId[l.part_id] : null; },
       linesOf: function (cat) { return this.lines.filter(function (l) { return l.part_id && l.category === cat; }); },
       get customLines() { return this.lines.filter(function (l) { return !l.part_id; }); },
+      // src: '' = mọi kho, 'shop' = kho tiệm, tên đối tác = kho đó. Hàng có sẵn lên trước, rồi hàng tiệm, rồi hàng đối tác
       options: function (cat) {
-        var q = vn(this.q).trim(); var only = this.onlyStock;
+        var q = vn(this.q).trim(); var only = this.onlyStock; var src = this.src;
         return this.parts.filter(function (p) {
-          return p.category === cat && (!only || p.stock > 0) && (!q || vn(p.name + ' ' + (p.condition || '')).indexOf(q) >= 0);
-        });
+          return p.category === cat && (!only || p.stock > 0) && (!src || (src === 'shop' ? !p.src : p.src === src))
+            && (!q || vn(p.name + ' ' + (p.condition || '') + ' ' + (p.src || '')).indexOf(q) >= 0);
+        }).map(function (p, i) { return [p, i]; }).sort(function (a, b) { return (b[0].stock > 0) - (a[0].stock > 0) || a[1] - b[1]; }).map(function (x) { return x[0]; });
+      },
+      // món cùng model ở kho khác (gợi ý so giá)
+      altsOf: function (p) { return (p.alts || []).map(function (id) { return byId[id]; }).filter(Boolean); },
+      srcBadge: function (p) {
+        if (p.stock > 0) return { cls: 'badge-green', text: 'Có sẵn ' + p.stock };
+        if (p.src) return { cls: 'badge bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300', text: 'Đặt ' + p.src };
+        return { cls: 'badge-amber', text: 'Hàng đặt' };
       },
       setTab: function (cat) { this.tab = cat; this.q = ''; this.hi = 0; },
       // sang tab kế tiếp (sau khi chọn xong nhóm chỉ-1-món)
@@ -94,7 +103,7 @@
         if (!p) return null;
         if (p.stock >= l.qty) return { cls: 'badge-green', text: 'Có sẵn ' + p.stock, ok: true };
         if (p.stock > 0) return { cls: 'badge-amber', text: 'Có sẵn ' + p.stock + '/' + l.qty, ok: false };
-        return { cls: 'badge-amber', text: 'Hàng đặt', ok: false };
+        return { cls: 'badge-amber', text: p.src ? 'Đặt ' + p.src : 'Hàng đặt', ok: false };
       },
       receive: function (l) {
         var p = this.part(l);

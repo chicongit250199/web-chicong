@@ -14,11 +14,46 @@ const router = express.Router();
 const nav = (req, res, next) => { res.locals.nav = 'build'; next(); };
 const parseJson = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
 
-// Dữ liệu cho trình build: linh kiện đang bán + tồn kho + thông số
-function partsData() {
+// Dữ liệu cho trình build: linh kiện đang bán (kho tiệm + kho đối tác còn hàng) + tồn kho + thông số.
+// withCost: chỉ quản lý mới nhận giá nhập của đối tác. alts: id món cùng model ở kho khác (để gợi ý)
+function partsData(withCost = false) {
   const { byPart } = pc.stockInfo();
-  return db.prepare('SELECT id, category, name, condition, price, warranty_months, note_public, specs, summary FROM pc_parts WHERE hidden = 0 ORDER BY sort, id').all()
-    .map(p => ({ ...p, specs: parseJson(p.specs, {}), type: pc.typeOf(p.category), stock: byPart.get(p.id)?.qty || 0 }));
+  const feedName = new Map(db.prepare('SELECT id, name FROM price_feeds').all().map(f => [f.id, f.name]));
+  const parts = db.prepare(`SELECT id, category, name, condition, price, warranty_months, note_public, specs, summary, feed_id, cost_price FROM pc_parts
+      WHERE hidden = 0 AND gone_at IS NULL ORDER BY sort, id`).all()
+    .map(p => {
+      const o = { ...p, specs: parseJson(p.specs, {}), type: pc.typeOf(p.category), stock: byPart.get(p.id)?.qty || 0, src: p.feed_id ? feedName.get(p.feed_id) || 'Đối tác' : null };
+      if (!withCost || !p.feed_id) delete o.cost_price;
+      return o;
+    });
+  // cùng model ở kho khác: cùng loại, chung mã model, phần lớn tên giống nhau (bỏ từ quá phổ biến như "mainboard", "nvme"),
+  // dung lượng / công suất (16GB, 650W...) phải trùng
+  const words = parts.map(p => pc.vn(p.name).replace(/(\w)\s*-\s*(\w)/g, '$1$2').split(/[^a-z0-9]+/).filter(Boolean));
+  const df = new Map();
+  words.forEach(ws => new Set(ws).forEach(w => df.set(w, (df.get(w) || 0) + 1)));
+  const common = Math.max(8, parts.length * 0.06);
+  const info = parts.map((p, i) => ({
+    model: pc.modelTokens(p.name),
+    words: new Set(words[i].filter(w => df.get(w) <= common)),
+    size: words[i].filter(w => /^\d+(gb|tb|g|t|w)$/.test(w)).sort().join(','),
+  }));
+  parts.forEach((p, i) => {
+    const a = info[i];
+    const alts = [];
+    if (a.model.size) {
+      parts.forEach((q, j) => {
+        const b = info[j];
+        if (i === j || q.feed_id === p.feed_id || q.type !== p.type || !b.model.size) return;
+        if (a.size && b.size && a.size !== b.size) return;
+        if (![...a.model].some(t => b.model.has(t))) return;
+        let inter = 0; a.words.forEach(w => { if (b.words.has(w)) inter++; });
+        const union = a.words.size + b.words.size - inter;
+        if (union && inter / union >= 0.5) alts.push(q.id);
+      });
+    }
+    p.alts = alts.slice(0, 4);
+  });
+  return parts;
 }
 function categoriesOrdered(parts) {
   const seen = new Map();
@@ -32,18 +67,19 @@ router.get('/build', nav, (req, res) => {
   const where = q ? `WHERE is_template = 0 AND (code LIKE @s OR vn(name) LIKE @v OR vn(customer_name) LIKE @v OR customer_phone LIKE @s)` : 'WHERE is_template = 0';
   const builds = db.prepare(`SELECT * FROM pc_builds ${where} ORDER BY updated_at DESC LIMIT 100`).all({ s: `%${q}%`, v: `%${db.vn(q)}%` });
   const templates = db.prepare('SELECT * FROM pc_builds WHERE is_template = 1 ORDER BY total').all();
-  const partCount = db.prepare('SELECT COUNT(*) n FROM pc_parts WHERE hidden = 0').get().n;
+  const partCount = db.prepare('SELECT COUNT(*) n FROM pc_parts WHERE hidden = 0 AND gone_at IS NULL').get().n;
   res.render('staff/build_list', { title: 'Build PC', builds, templates, q, partCount, parseJson, published: publisher.publishedMap() });
 });
 
 // ---------- Trình build ----------
 function renderBuilder(res, build) {
-  const parts = partsData();
+  const parts = partsData(res.locals.user && res.locals.user.role === 'manager');
+  const sources = [...new Set(parts.map(p => p.src).filter(Boolean))];
   const templates = db.prepare('SELECT id, code, name, total, items FROM pc_builds WHERE is_template = 1 ORDER BY total').all()
     .map(t => ({ id: t.id, name: t.name || t.code, total: t.total, items: parseJson(t.items, []) }));
   res.render('staff/build', {
     title: build.id ? `Cấu hình ${build.code}` : 'Build PC mới', build,
-    payload: { parts, cats: categoriesOrdered(parts), templates, build },
+    payload: { parts, cats: categoriesOrdered(parts), templates, build, sources },
     scripts: ['/js/pc-parts.js', '/js/build.js'],
   });
 }

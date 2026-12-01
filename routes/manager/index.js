@@ -18,6 +18,7 @@ router.use(require('./products'));
 router.use(require('./import'));
 router.use(require('./importRevenue'));
 router.use(require('./importPcParts'));
+router.use(require('./priceFeeds'));
 router.use(require('./pcParts'));
 router.use(require('./vat'));
 router.use(require('./system'));

@@ -302,9 +302,9 @@
     info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
   };
   var CF_TONE = {
-    danger: { ring: 'bg-red-100 text-red-600 ring-8 ring-red-50 dark:bg-red-950 dark:text-red-400 dark:ring-red-950/40', ok: 'bg-red-600 hover:bg-red-700 focus-visible:ring-red-500/40', bar: 'from-red-500 to-rose-500', title: 'Xác nhận xóa', okText: 'Xóa' },
-    warning: { ring: 'bg-amber-100 text-amber-600 ring-8 ring-amber-50 dark:bg-amber-950 dark:text-amber-400 dark:ring-amber-950/40', ok: 'bg-amber-500 hover:bg-amber-600 focus-visible:ring-amber-500/40', bar: 'from-amber-400 to-orange-500', title: 'Xác nhận', okText: 'Đồng ý' },
-    info: { ring: 'bg-brand-100 text-brand-600 ring-8 ring-brand-50 dark:bg-brand-950 dark:text-brand-300 dark:ring-brand-950/40', ok: 'bg-brand-600 hover:bg-brand-700 focus-visible:ring-brand-500/40', bar: 'from-brand-500 to-sky-500', title: 'Xác nhận', okText: 'Đồng ý' },
+    danger: { ring: 'bg-red-100 text-red-600 ring-8 ring-red-50 dark:bg-red-950 dark:text-red-400 dark:ring-red-950/40', ok: 'bg-red-600 hover:bg-red-700 focus-visible:ring-red-500/40', bar: 'bg-red-600', title: 'Xác nhận xóa', okText: 'Xóa' },
+    warning: { ring: 'bg-amber-100 text-amber-600 ring-8 ring-amber-50 dark:bg-amber-950 dark:text-amber-400 dark:ring-amber-950/40', ok: 'bg-amber-500 hover:bg-amber-600 focus-visible:ring-amber-500/40', bar: 'bg-amber-500', title: 'Xác nhận', okText: 'Đồng ý' },
+    info: { ring: 'bg-brand-100 text-brand-600 ring-8 ring-brand-50 dark:bg-brand-950 dark:text-brand-300 dark:ring-brand-950/40', ok: 'bg-brand-600 hover:bg-brand-700 focus-visible:ring-brand-500/40', bar: 'bg-brand-600', title: 'Xác nhận', okText: 'Đồng ý' },
   };
   function guessTone(msg) { return /^\s*(xóa|xoá|hủy|huỷ|bỏ|ngắt|hoàn tác)/i.test(msg) ? 'danger' : 'warning'; }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -320,7 +320,7 @@
       wrap.innerHTML =
         '<div class="ui-confirm-bg absolute inset-0 bg-slate-950/55 backdrop-blur-sm" data-cancel></div>' +
         '<div class="ui-confirm-box relative w-full max-w-md overflow-hidden rounded-2xl bg-white text-center shadow-2xl ring-1 ring-black/5 dark:bg-slate-900 dark:ring-white/10">' +
-          '<div class="h-1.5 bg-gradient-to-r ' + t.bar + '"></div>' +
+          '<div class="h-1 ' + t.bar + '"></div>' +
           '<div class="px-6 pb-6 pt-7">' +
             '<div class="ui-confirm-icon mx-auto mb-4 grid h-16 w-16 place-items-center rounded-full ' + t.ring + '">' +
               '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-8 w-8">' + CF_ICON[tone] + '</svg></div>' +

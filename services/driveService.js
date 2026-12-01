@@ -58,4 +58,14 @@ async function download(fileId) {
   return Buffer.from(r.data);
 }
 
-module.exports = { status, listFiles, download };
+// File bảng tính (Google Sheet -> xuất xlsx; Excel -> tải nguyên file) -> { name, modifiedTime, buffer }
+async function fetchSpreadsheet(fileId) {
+  const d = client();
+  const meta = (await d.files.get({ fileId, fields: 'id, name, mimeType, modifiedTime', supportsAllDrives: true })).data;
+  const r = meta.mimeType === 'application/vnd.google-apps.spreadsheet'
+    ? await d.files.export({ fileId, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }, { responseType: 'arraybuffer' })
+    : await d.files.get({ fileId, alt: 'media', supportsAllDrives: true }, { responseType: 'arraybuffer' });
+  return { name: meta.name, mimeType: meta.mimeType, modifiedTime: meta.modifiedTime, buffer: Buffer.from(r.data) };
+}
+
+module.exports = { status, listFiles, download, fetchSpreadsheet };

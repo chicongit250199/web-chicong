@@ -126,6 +126,7 @@ const server = app.listen(config.port, config.host, () => {
   require('./services/vatSync').scheduleAuto();
   require('./services/revenueReport').schedule();
   require('./services/sheetSync').schedule();
+  require('./services/priceFeed').schedule();
   require('./services/zaloBot').start();
 });
 

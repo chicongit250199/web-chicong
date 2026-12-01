@@ -38,9 +38,10 @@
   };
 
   // Sửa giá nhanh ngay trên danh sách
-  window.quickPrice = function (id, price) {
+  // manual: null = hàng tiệm; true/false = hàng đối tác đang dùng giá sửa tay / giá tự tính
+  window.quickPrice = function (id, price, manual) {
     return {
-      editing: false, raw: price == null ? '' : String(price), saved: price, busy: false,
+      editing: false, raw: price == null ? '' : String(price), saved: price, busy: false, manual: manual,
       get display() { return this.raw === '' ? '' : formatVnd(this.raw); },
       onInput: function (e) { this.raw = e.target.value.replace(/\D/g, ''); e.target.value = this.display; },
       open: function () { this.editing = true; var self = this; this.$nextTick(function () { var i = self.$refs.inp; if (i) { i.focus(); i.select(); } }); },
@@ -49,7 +50,15 @@
         if (String(this.saved == null ? '' : this.saved) === this.raw) { this.editing = false; return; }
         this.busy = true;
         api('/manager/pc-parts/' + id + '/price', { method: 'POST', body: { price: this.raw } })
-          .then(function (d) { self.saved = d.price; self.editing = false; })
+          .then(function (d) { self.saved = d.price; self.editing = false; if (self.manual !== null) self.manual = d.manual; })
+          .catch(function (e) { alert(e.message); })
+          .finally(function () { self.busy = false; });
+      },
+      autoPrice: function () {
+        var self = this;
+        this.busy = true;
+        api('/manager/pc-parts/' + id + '/auto-price', { method: 'POST', body: {} })
+          .then(function (d) { self.saved = d.price; self.raw = d.price == null ? '' : String(d.price); self.manual = false; })
           .catch(function (e) { alert(e.message); })
           .finally(function () { self.busy = false; });
       },
