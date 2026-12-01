@@ -6,6 +6,7 @@ const fmt = require('../../services/format');
 const inv = require('../../services/inventory');
 const { notify } = require('../../services/events');
 const invCat = require('../../services/invCategory');
+const pcReports = require('../../services/pcReports');
 
 const router = express.Router();
 const PAGE = 50;
@@ -19,7 +20,7 @@ router.get('/inventory', (req, res) => {
   // Tồn kho: hàng không serial cùng mã gộp 1 dòng (đại diện = món nhập sớm nhất)
   if (tab === 'in_stock') where.push(`(COALESCE(serial,'') <> '' OR item_code IS NULL OR id = (SELECT MIN(g.id) FROM inventory_items g
     WHERE g.item_code = inventory_items.item_code AND g.status = 'in_stock' AND COALESCE(g.serial,'') = ''))`);
-  if (s) where.push('(name LIKE @s OR item_code LIKE @s OR serial LIKE @s OR supplier LIKE @s OR customer_phone LIKE @s OR customer_name LIKE @s)');
+  if (s) where.push('(name LIKE @s OR item_code LIKE @s OR serial LIKE @s OR supplier LIKE @s OR customer_phone LIKE @s OR customer_name LIKE @s OR specs LIKE @s)');
   const params = { tab, s: `%${s}%` };
   // Tab danh mục (Main, CPU, RAM...): số món theo danh mục trong tab + từ khóa hiện tại
   const catCounts = Object.fromEntries(db.prepare(`SELECT inv_cat(name) k, COUNT(*) c FROM inventory_items WHERE status = @tab${s ? ' AND ' + where[where.length - 1] : ''} GROUP BY k`).all(params).map(r => [r.k, r.c]));
@@ -33,10 +34,10 @@ router.get('/inventory', (req, res) => {
     CASE WHEN COALESCE(serial,'') = '' AND status = 'in_stock' THEN (SELECT COUNT(*) FROM inventory_items s3 WHERE s3.status = 'in_stock' AND COALESCE(s3.serial,'') = ''
       AND (s3.item_code = inventory_items.item_code OR s3.id = inventory_items.id)) END AS nos_count
     FROM inventory_items WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ${PAGE} OFFSET ${(page - 1) * PAGE}`).all(params)
-    .map(i => ({ ...i, warranty_end: inv.warrantyEnd(i.sold_date, i.warranty_out_months) }));
+    .map(i => ({ ...i, cat: invCat.categorize(i.name), warranty_end: inv.warrantyEnd(i.sold_date, i.warranty_out_months) }));
   const counts = Object.fromEntries(db.prepare('SELECT status, COUNT(*) c FROM inventory_items GROUP BY status').all().map(r => [r.status, r.c]));
   const stockValue = db.prepare(`SELECT COALESCE(SUM(tech_price),0) tech, COALESCE(SUM(retail_price),0) retail FROM inventory_items WHERE status = 'in_stock'`).get();
-  res.render('staff/inventory', { title: 'Xem kho', tab, search: s, items, total, page, pages, counts, stockValue, cat, catCounts, categories: invCat.CATEGORIES, today: fmt.todayYmd() });
+  res.render('staff/inventory', { title: 'Xem kho', scripts: ['/js/pc-reports.js'], tab, search: s, items, total, page, pages, counts, stockValue, cat, catCounts, categories: invCat.CATEGORIES, today: fmt.todayYmd() });
 });
 
 // Tình trạng: chỉ New / 2nd / Like New (để trống được)
@@ -104,6 +105,7 @@ const editSchema = v.z.object({
   retail_price: v.money,
   warranty_out_months: v.intOpt,
   note: v.text(1000),
+  specs: v.text(3000), // cấu hình laptop (lấy từ báo cáo Kiểm tra cấu hình máy)
   sold_date: v.date,
   customer_name: v.text(120),
   customer_phone: v.phone(false),
@@ -127,8 +129,10 @@ router.post('/inventory/:id/edit', (req, res) => {
   let applied = 0, qtyMsg = '';
   db.transaction(() => {
     db.prepare(`UPDATE inventory_items SET item_code=@item_code, name=@name, serial=@serial, import_date=@import_date, condition=@condition, supplier=@supplier,
-                warranty_in_months=@warranty_in_months, tech_price=@tech_price, retail_price=@retail_price, warranty_out_months=@warranty_out_months, note=@note
+                warranty_in_months=@warranty_in_months, tech_price=@tech_price, retail_price=@retail_price, warranty_out_months=@warranty_out_months, note=@note, specs=@specs
                 WHERE id=@id`).run({ ...data, item_code: itemCode, id: item.id });
+    // Chọn từ báo cáo "Kiểm tra cấu hình máy" → gắn vào món này (giữ luôn)
+    if (req.body.pc_report_id) { try { pcReports.linkInventory(Number(req.body.pc_report_id), item.id); } catch { /* báo cáo đã hết hạn */ } }
     if (item.status === 'sold' && isManager) {
       db.prepare('UPDATE inventory_items SET sold_date = ?, customer_name = ?, customer_phone = ? WHERE id = ?')
         .run(data.sold_date || item.sold_date, data.customer_name, data.customer_phone, item.id);

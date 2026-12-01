@@ -1,6 +1,6 @@
 'use strict';
 // Báo cáo cấu hình máy do script SysCheck (link /shel) gửi lên.
-// Chưa gắn vào task → tự xóa sau 1 ngày (đỡ tốn dung lượng); gắn rồi giữ luôn để lần sau so theo serial.
+// Chưa gắn vào task (Nhận máy) hay món trong kho (laptop) → tự xóa sau 1 ngày; gắn rồi giữ luôn để lần sau so theo serial.
 const db = require('../db');
 
 const KEEP_UNLINKED_MS = 24 * 3600 * 1000;
@@ -89,15 +89,14 @@ function summarize(d) {
 
 const q = {
   insert: db.prepare(`INSERT INTO pc_reports (serial, maker, model, computer_name, summary, data, ip) VALUES (@serial, @maker, @model, @computer_name, @summary, @data, @ip)`),
-  cleanupOld: db.prepare(`DELETE FROM pc_reports WHERE task_id IS NULL AND created_at < ?`),
-  cleanupMany: db.prepare(`DELETE FROM pc_reports WHERE task_id IS NULL AND id NOT IN (SELECT id FROM pc_reports WHERE task_id IS NULL ORDER BY id DESC LIMIT ${MAX_UNLINKED})`),
-  recent: db.prepare(`SELECT r.id, r.serial, r.maker, r.model, r.computer_name, r.summary, r.ip, r.created_at, r.task_id, t.ticket_code
-                      FROM pc_reports r LEFT JOIN tasks t ON t.id = r.task_id WHERE r.created_at >= ? ORDER BY r.id DESC LIMIT 50`),
+  cleanupOld: db.prepare(`DELETE FROM pc_reports WHERE task_id IS NULL AND inventory_id IS NULL AND created_at < ?`),
+  cleanupMany: db.prepare(`DELETE FROM pc_reports WHERE task_id IS NULL AND inventory_id IS NULL AND id NOT IN (SELECT id FROM pc_reports WHERE task_id IS NULL AND inventory_id IS NULL ORDER BY id DESC LIMIT ${MAX_UNLINKED})`),
+  recent: db.prepare(`SELECT r.id, r.serial, r.maker, r.model, r.computer_name, r.summary, r.ip, r.created_at, r.task_id, t.ticket_code, r.inventory_id, i.name AS inventory_name
+                      FROM pc_reports r LEFT JOIN tasks t ON t.id = r.task_id LEFT JOIN inventory_items i ON i.id = r.inventory_id WHERE r.created_at >= ? ORDER BY r.id DESC LIMIT 50`),
   get: db.prepare('SELECT * FROM pc_reports WHERE id = ?'),
   link: db.prepare('UPDATE pc_reports SET task_id = ?, linked_at = ? WHERE id = ?'),
-  byTask: db.prepare('SELECT * FROM pc_reports WHERE task_id = ? ORDER BY id DESC'),
-  bySerial: db.prepare(`SELECT r.id, r.summary, r.created_at, r.task_id, t.ticket_code FROM pc_reports r JOIN tasks t ON t.id = r.task_id
-                        WHERE r.serial = ? AND r.task_id <> ? ORDER BY r.id DESC LIMIT 10`),
+  linkInv: db.prepare('UPDATE pc_reports SET inventory_id = ?, linked_at = COALESCE(linked_at, ?) WHERE id = ?'),
+  byInv: db.prepare('SELECT * FROM pc_reports WHERE inventory_id = ? ORDER BY id DESC'),
 };
 
 function cleanup() {
@@ -130,15 +129,20 @@ function link(id, taskId) {
   return r;
 }
 
-// Báo cáo đã gắn vào task + các lần kiểm tra trước của cùng máy (theo serial)
-function forTask(taskId) {
-  return q.byTask.all(taskId).map(r => {
-    let d = {};
-    try { d = JSON.parse(r.data); } catch { /* bỏ qua */ }
-    return { ...r, d, history: r.serial ? q.bySerial.all(r.serial, taskId) : [] };
-  });
+function linkInventory(id, invId) {
+  const r = q.get.get(id);
+  if (!r) throw new Error('Báo cáo không còn (chưa gắn vào máy nào thì chỉ giữ 1 ngày)');
+  q.linkInv.run(invId, new Date().toISOString(), id);
+  return r;
 }
+
+// Báo cáo đã gắn vào món trong kho (mới nhất trước), kèm dữ liệu chi tiết
+const forInventory = (invId) => q.byInv.all(invId).map(r => {
+  let d = {};
+  try { d = JSON.parse(r.data); } catch { /* bỏ qua */ }
+  return { id: r.id, model: r.model, serial: r.serial, computer_name: r.computer_name, summary: r.summary, created_at: r.created_at, d };
+});
 
 setInterval(() => { try { cleanup(); } catch { /* bỏ qua */ } }, 3600 * 1000).unref();
 
-module.exports = { add, recent, link, forTask, cleanup, summarize, deviceName, arr };
+module.exports = { add, recent, link, linkInventory, forInventory, cleanup, summarize, deviceName, arr };

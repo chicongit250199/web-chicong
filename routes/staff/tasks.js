@@ -160,9 +160,9 @@ router.get('/tasks/:id', (req, res, next) => {
   if (!task) return next();
   res.locals.nav = { done: 'return', unrepairable: 'return' }[task.status] || 'm-tasks'; // chờ trả -> Nhận - Trả, còn lại -> Quản lý task
   res.render('staff/task_detail', {
-    title: task.ticket_code, task, histories: q.histories.all(task.id), staffList: q.staff.all(), pcReports: pcReports.forTask(task.id),
+    title: task.ticket_code, task, histories: q.histories.all(task.id), staffList: q.staff.all(),
     revenues: q.revenue.all(task.id), extras: extrasOf(task.id), canWork: canWork(task, req.user), canEdit: canEdit(task, req.user), canDelete: canDelete(task, req.user), warrantyOptions: v.WARRANTY_OPTIONS,
-    scripts: ['/js/task-complete.js', '/js/pc-reports.js'],
+    scripts: ['/js/task-complete.js'],
     fromReturn: req.query.from === 'return', // nút Hoàn thành (trả máy) chỉ hiện khi mở từ trang Trả máy — tránh bấm nhầm ngay sau khi sửa xong
   });
 });

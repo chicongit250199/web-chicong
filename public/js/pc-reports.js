@@ -1,5 +1,5 @@
-// Chọn báo cáo "Kiểm tra cấu hình máy" (script /shel gửi lên). mode 'intake': điền vào form Nhận máy; 'task': gắn vào task đang xem
-window.pcPick = function (mode, taskId) {
+// Chọn báo cáo "Kiểm tra cấu hình máy" (script /shel gửi lên). mode 'intake': điền vào form Nhận máy; 'inv': điền vào popup sửa laptop trong kho
+window.pcPick = function (mode) {
   return {
     open: false, items: [], loading: false, err: '', chosen: null, timer: null, busy: false,
     show: function () { this.open = true; this.load(); var self = this; clearInterval(this.timer); this.timer = setInterval(function () { if (self.open) self.load(true); else clearInterval(self.timer); }, 5000); },
@@ -16,14 +16,22 @@ window.pcPick = function (mode, taskId) {
     },
     pick: function (r) {
       var self = this;
-      if (mode === 'task') {
-        self.busy = true;
-        api('/staff/tasks/' + taskId + '/pc-report', { method: 'POST', body: { report_id: r.id } })
-          .then(function () { location.reload(); })
-          .catch(function (e) { self.err = e.message; self.busy = false; });
+      var form = self.$root;
+      // Gán giá trị + báo cho x-model (popup sửa hàng trong kho dùng x-model)
+      var set = function (el, val) { if (el) { el.value = val; el.dispatchEvent(new Event('input', { bubbles: true })); } };
+      if (mode === 'inv') {
+        var sp = form.querySelector('[name=specs]'), sn = form.querySelector('[name=serial]');
+        var go = function () {
+          set(sp, r.summary);
+          if (sn && !sn.value.trim() && r.serial) set(sn, r.serial);
+          form.querySelector('[name=pc_report_id]').value = r.id;
+          self.chosen = r;
+          self.hide();
+        };
+        if (sp.value.trim() && sp.value.trim() !== r.summary) uiConfirm('Thay Cấu hình đang có bằng thông tin của máy này?', { tone: 'warning', ok: 'Thay' }).then(function (ok) { if (ok) go(); });
+        else go();
         return;
       }
-      var form = self.$root;
       var model = form.querySelector('[name=device_model]'), specs = form.querySelector('[name=specs]');
       var apply = function () {
         if (r.model) model.value = r.model;
