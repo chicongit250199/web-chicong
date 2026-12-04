@@ -70,13 +70,15 @@
   </template>
 
   <div class="tabs">
-    <% [['stock','Tồn kho VAT', counts.stock],['exported','Đã xuất hết', counts.exported],['exports','Lịch sử xuất', counts.exports],['in','HĐ đầu vào', counts.in],['out','HĐ bán ra', counts.out],['match','Đối chiếu', null]].forEach(([k, l, n]) => { %>
+    <% [['stock','Tồn kho VAT', counts.stock],['exported','Đã xuất hết', counts.exported],['exports','Lịch sử xuất', counts.exports],['in','HĐ đầu vào', counts.in],['out','HĐ bán ra', counts.out],['match','Đối chiếu', null],['calc','Tính giá xuất HĐ', null]].forEach(([k, l, n]) => { %>
       <a href="?tab=<%= k %>" class="tab <%= tab === k ? 'tab-active' : '' %>"><%= l %><%= n !== null ? ` (${n})` : '' %><% if (k === 'match' && (counts.match || counts.matchPending)) { %> <span class="ml-1 rounded-full bg-red-500 px-1.5 text-[11px] font-bold text-white"><%= counts.match + counts.matchPending %></span><% } %></a>
     <% }) %>
   </div>
+  <% if (tab !== 'calc') { %>
   <form class="mb-3 flex gap-2"><input type="hidden" name="tab" value="<%= tab %>">
     <input name="q" value="<%= search %>" class="input" placeholder="<%= ['in','out'].includes(tab) ? 'Tên đơn vị, MST, số hóa đơn, tên file...' : 'Tên mặt hàng, nhà cung cấp, số hóa đơn...' %>">
     <button class="btn-primary"><%- icon('search', 'h-4 w-4') %></button></form>
+  <% } %>
 
   <% const link = p => `?tab=${tab}${search ? '&q=' + encodeURIComponent(search) : ''}${p > 1 ? '&page=' + p : ''}`; %>
   <% if (tab === 'in' || tab === 'out') { %>
@@ -157,6 +159,117 @@
         <% } %>
       </table>
     </div>
+  <% } else if (tab === 'calc') { %>
+    <%# Tính giá bán gồm VAT → đơn giá trước thuế, khớp đúng tổng hóa đơn, xuất Excel lập hóa đơn trên BKAV %>
+    <div x-data="vatCalcPage()" class="space-y-4">
+      <div class="card grid gap-3 sm:grid-cols-3">
+        <div>
+          <label class="label">Thuế suất GTGT</label>
+          <select x-model.number="rate" class="input">
+            <option value="8">8%</option><option value="10">10%</option><option value="5">5%</option><option value="0">0%</option>
+          </select>
+        </div>
+        <div class="sm:col-span-2">
+          <label class="label">Tổng tiền hóa đơn mong muốn (gồm VAT) <span class="font-normal text-slate-400">— để trống = cộng theo giá từng món</span></label>
+          <div class="flex gap-2">
+            <input inputmode="numeric" class="input text-right tabular-nums" placeholder="VD: 5.000.000" :value="money(target)" @input="onMoney($event, $data, 'target')">
+            <button type="button" x-show="target" @click="target = ''" class="btn-secondary shrink-0">Bỏ</button>
+          </div>
+          <p x-show="target" x-cloak class="mt-1 text-xs text-slate-500">Tổng này được chia cho các món theo tỷ lệ giá đã nhập (món chưa nhập giá: theo giá nhập).</p>
+        </div>
+      </div>
+
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr>
+            <th class="min-w-56">Mặt hàng</th><th class="w-20">ĐVT</th><th class="w-20 text-right">SL</th>
+            <th class="w-36 text-right">Giá bán gồm VAT / 1</th>
+            <th class="w-32 text-right">Đơn giá trước VAT</th><th class="hidden w-32 text-right md:table-cell">Thành tiền</th>
+            <th class="hidden w-28 text-right md:table-cell">Tiền thuế</th><th class="w-10"></th>
+          </tr></thead>
+          <tbody>
+            <template x-for="(r, i) in rows" :key="i">
+              <tr class="align-top">
+                <td class="relative">
+                  <input class="input" x-model="r.name" placeholder="Gõ tên để tìm trong tồn kho VAT..." autocomplete="off"
+                         @input="search(i, $el)" @focus="search(i, $el)" @keydown="key($event, i)" @blur="blur()">
+                  <p class="mt-1 text-xs text-slate-500" x-show="r.cost || r.remaining != null">
+                    <span x-show="r.remaining != null" x-text="'Tồn VAT: ' + num(r.remaining)"></span>
+                    <span x-show="r.cost" x-text="' · giá nhập ' + money(r.cost) + ' (trước VAT)'"></span>
+                    <template x-if="lineOf(i) && lineOf(i).profit != null">
+                      <span :class="lineOf(i).profit < 0 ? 'font-semibold text-red-600' : 'text-slate-600 dark:text-slate-300'" x-text="' · lãi ' + money(lineOf(i).profit)"></span>
+                    </template>
+                    <span x-show="r.remaining != null && Number(r.qty) > r.remaining" class="font-semibold text-red-600"> · vượt tồn</span>
+                  </p>
+                </td>
+                <td><input class="input" x-model="r.unit"></td>
+                <td><input class="input text-right tabular-nums" type="number" min="0" step="any" x-model.number="r.qty"></td>
+                <td>
+                  <input inputmode="numeric" class="input text-right tabular-nums" :value="money(r.price)" @input="onMoney($event, r, 'price')" placeholder="0">
+                  <p x-show="target && lineOf(i)" x-cloak class="mt-1 text-right text-xs text-brand-700 dark:text-brand-400" x-text="lineOf(i) ? 'sau chia: ' + money(Math.round(lineOf(i).gross / lineOf(i).qty)) : ''"></p>
+                </td>
+                <td class="whitespace-nowrap pt-4 text-right font-semibold tabular-nums" x-text="lineOf(i) ? num(lineOf(i).price) : ''"></td>
+                <td class="hidden whitespace-nowrap pt-4 text-right tabular-nums md:table-cell" x-text="lineOf(i) ? money(lineOf(i).amount) : ''"></td>
+                <td class="hidden whitespace-nowrap pt-4 text-right tabular-nums md:table-cell" x-text="lineOf(i) ? money(lineOf(i).tax) : ''"></td>
+                <td class="pt-3"><button type="button" @click="removeRow(i)" class="text-slate-400 hover:text-red-600" title="Bỏ dòng"><%- icon('trash', 'h-4 w-4') %></button></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+      <%# Gợi ý mặt hàng theo chữ đang gõ — nổi trên bảng %>
+      <div x-show="active >= 0 && results.length" x-cloak @scroll.window="place()" @resize.window="place()"
+           class="fixed z-50 max-h-72 overflow-auto rounded-lg border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900"
+           :style="'left:' + pos.left + 'px;top:' + pos.top + 'px;width:' + pos.width + 'px'">
+        <template x-for="(it, k) in results" :key="k">
+          <button type="button" @mousedown.prevent="pick(active, it)" class="block w-full px-3 py-2 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800" :class="hi === k ? 'bg-slate-100 dark:bg-slate-800' : ''">
+            <span class="block font-medium" x-text="it.name"></span>
+            <span class="text-xs text-slate-500" x-text="'Tồn ' + num(it.remaining) + ' ' + (it.unit || '') + ' · giá nhập ' + money(it.cost) + (it.vat_rate ? ' · VAT ' + it.vat_rate : '')"></span>
+          </button>
+        </template>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" @click="addRow()" class="btn-secondary"><%- icon('plusSquare', 'h-4 w-4') %>Thêm mặt hàng</button>
+        <button type="button" @click="clearAll()" class="btn-secondary">Làm mới</button>
+      </div>
+
+      <div class="card grid gap-2 text-sm sm:max-w-md sm:justify-self-end">
+        <div class="flex justify-between"><span>Cộng tiền hàng (trước thuế)</span><strong class="tabular-nums" x-text="money(res.amount)"></strong></div>
+        <div class="flex justify-between"><span x-text="'Thuế GTGT ' + rate + '%'"></span><strong class="tabular-nums" x-text="money(res.tax)"></strong></div>
+        <div class="flex justify-between border-t border-slate-200 pt-2 text-base dark:border-slate-700"><span class="font-semibold">Tổng thanh toán</span><strong class="tabular-nums text-brand-700 dark:text-brand-400" x-text="money(res.total)"></strong></div>
+        <p x-show="res.lines.length && !res.diff" x-cloak class="text-xs text-slate-500" x-text="'Khớp đúng ' + money(res.target) + ' khách trả.'"></p>
+        <template x-for="n in res.notes"><p class="text-xs text-amber-700 dark:text-amber-400" x-text="n"></p></template>
+      </div>
+
+      <form method="post" action="/manager/vat/calc/export" class="space-y-1">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="payload" :value="payload">
+        <button class="btn-primary" :disabled="!res.lines.length"><%- icon('download', 'h-4 w-4') %>Xuất Excel để lên BKAV</button>
+        <p class="text-xs text-slate-500">File chỉ gồm hàng hóa và giá, thông tin khách điền trên BKAV. Xuất file không trừ tồn kho VAT — tồn kho tự trừ khi hóa đơn bán ra được quét từ Drive và đối chiếu.</p>
+      </form>
+
+      <%# Hàng còn tồn VAT — thu gọn, bấm để mở và chọn nhanh %>
+      <details class="card group">
+        <summary class="flex cursor-pointer list-none items-center justify-between gap-2 font-semibold">
+          <span>Hàng còn tồn trên hóa đơn đầu vào <span class="text-sm font-normal text-slate-500" x-text="'(' + stock.length + ')'"></span></span>
+          <span class="text-sm font-normal text-brand-600 group-open:hidden">Mở</span><span class="hidden text-sm font-normal text-brand-600 group-open:inline">Thu gọn</span>
+        </summary>
+        <div class="mt-3">
+          <input class="input mb-2 sm:max-w-xs" x-model="stockQ" placeholder="Lọc tên hàng...">
+          <p x-show="!stockLoaded" class="text-sm text-slate-500">Đang tải...</p>
+          <p x-show="stockLoaded && !stock.length" x-cloak class="text-sm text-slate-500">Tồn kho VAT đang trống.</p>
+          <div class="grid max-h-72 gap-1.5 overflow-auto sm:grid-cols-2 lg:grid-cols-3">
+            <template x-for="it in stockShown" :key="it.name">
+              <button type="button" @click="addStock(it)" class="rounded-lg border px-3 py-2 text-left text-sm transition hover:border-brand-400 hover:bg-brand-50 dark:hover:bg-slate-800"
+                      :class="inRows(it) ? 'border-brand-400 bg-brand-50 dark:bg-slate-800' : 'border-slate-200 dark:border-slate-700'">
+                <span class="line-clamp-2 font-medium" x-text="it.name"></span>
+                <span class="text-xs text-slate-500" x-text="'Tồn ' + num(it.remaining) + ' ' + (it.unit || '') + ' · nhập ' + money(it.cost)"></span>
+              </button>
+            </template>
+          </div>
+        </div>
+      </details>
+    </div>
   <% } else if (tab === 'match') { %>
     <div class="mb-3 flex flex-wrap items-center gap-2 text-sm">
       <% [['','Tất cả'],['unmatched','Chưa tìm thấy'],['partial','Thiếu một phần'],['manual','Đã bỏ'],['matched','Đã khớp'],['service','Dịch vụ']].forEach(([k, l]) => { %>
@@ -218,7 +331,7 @@
       </table>
     </div>
   <% } %>
-  <%- include('../partials/pager', { page, pages, total, pageSize, link }) %>
+  <% if (tab !== 'calc') { %><%- include('../partials/pager', { page, pages, total, pageSize, link }) %><% } %>
 
   <% if (errors.length) { %>
     <details class="card mt-4 text-sm">

@@ -10,7 +10,7 @@ const ai = require('../../services/aiService');
 const vatSync = require('../../services/vatSync');
 
 const router = express.Router();
-const TABS = ['in', 'stock', 'exported', 'exports', 'out', 'match'];
+const TABS = ['in', 'stock', 'exported', 'exports', 'out', 'match', 'calc'];
 const reconcile = require('../../services/vatReconcile');
 
 
@@ -64,11 +64,11 @@ router.get('/vat', (req, res) => {
   res.locals.nav = 'm-vat';
   const tab = TABS.includes(req.query.tab) ? req.query.tab : 'stock';
   const s = String(req.query.q || '').trim();
-  const tq = tabQuery(tab, s);
+  const tq = tab === 'calc' ? tabQuery('stock', '') : tabQuery(tab, s); // tab Tính giá không cần danh sách
   const agg = db.prepare(`SELECT COUNT(*) AS c, ${tq.sum} AS total FROM ${tq.from}`).get(...tq.params);
   const pages = Math.max(1, Math.ceil(agg.c / PAGE_SIZE));
   const page = Math.min(Math.max(parseInt(req.query.page, 10) || 1, 1), pages);
-  const rows = db.prepare(`SELECT ${tq.select} FROM ${tq.from} ORDER BY ${tq.order} LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`).all(...tq.params);
+  const rows = tab === 'calc' ? [] : db.prepare(`SELECT ${tq.select} FROM ${tq.from} ORDER BY ${tq.order} LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`).all(...tq.params);
   const counts = {
     in: db.prepare(`SELECT COUNT(*) c FROM vat_invoices WHERE direction = 'in'`).get().c,
     out: db.prepare(`SELECT COUNT(*) c FROM vat_invoices WHERE direction = 'out'`).get().c,
@@ -82,6 +82,7 @@ router.get('/vat', (req, res) => {
   res.render('manager/vat', {
     title: 'Kho hóa đơn VAT', tab, rows, counts, search: s, errors, driveStatus: drive.status(), aiEnabled: ai.isEnabled(),
     page, pages, total: agg.c, sumAmount: agg.total, pageSize: PAGE_SIZE,
+    scripts: tab === 'calc' ? ['/js/vat-calc.js', '/js/vat-calc-page.js'] : [],
   });
 });
 
@@ -183,6 +184,54 @@ router.post('/vat/reconcile/manual', (req, res) => {
   const r = reconcile.manualMatch(Number(req.body.out_item_id), Number(req.body.in_item_id), Number(req.body.quantity) || 0, req.user.full_name);
   if (r.error) req.flash('error', r.error); else req.flash('success', `Đã trừ ${fmt.num(r.got)} vào tồn kho VAT.`);
   res.redirect('/manager/vat?tab=match' + (req.body.page > 1 ? '&page=' + Number(req.body.page) : ''));
+});
+
+// ---------- Tính giá bán gồm VAT → xuất Excel lập hóa đơn trên BKAV ----------
+const XLSX = require('xlsx');
+const vatCalc = require('../../public/js/vat-calc');
+
+// Gợi ý mặt hàng còn tồn kho VAT (gộp các lô cùng tên)
+router.get('/vat/calc/search', (req, res) => {
+  const q = String(req.query.q || '').trim();
+  const limit = req.query.all ? 200 : 15; // all=1: danh sách tồn kho để bấm chọn nhanh
+  const items = db.prepare(`SELECT x.item_name AS name, MAX(x.unit) AS unit, SUM(x.quantity_remaining) AS remaining,
+      CAST(ROUND(SUM(x.quantity_remaining * x.unit_price) / SUM(x.quantity_remaining)) AS INTEGER) AS cost, MAX(x.vat_rate) AS vat_rate
+    FROM vat_items x JOIN vat_invoices i ON i.id = x.invoice_id
+    WHERE i.direction = 'in' AND x.status = 'available' AND x.quantity_remaining > 0${q ? ' AND vn(x.item_name) LIKE ?' : ''}
+    GROUP BY x.item_name ORDER BY MAX(i.invoice_date) DESC LIMIT ${limit}`).all(...(q ? [`%${db.vn(q)}%`] : []));
+  res.json({ items });
+});
+
+const calcSchema = v.z.object({
+  rate: v.z.coerce.number().refine(n => [0, 5, 8, 10].includes(n), 'Thuế suất không hợp lệ'),
+  target: v.z.coerce.number().min(0).max(1e12).default(0),
+  rows: v.z.array(v.z.object({
+    name: v.z.string().max(500), unit: v.z.string().max(50).optional(), qty: v.z.coerce.number().min(0).max(1e6),
+    price: v.z.coerce.number().min(0).max(1e12), cost: v.z.coerce.number().min(0).max(1e12).optional(),
+  })).max(200),
+});
+
+router.post('/vat/calc/export', (req, res) => {
+  let body;
+  try { body = JSON.parse(req.body.payload || '{}'); } catch { body = null; }
+  const { data, error } = body ? v.parse(calcSchema, body) : { error: 'Dữ liệu không hợp lệ' };
+  if (error) { req.flash('error', error); return res.redirect('/manager/vat?tab=calc'); }
+  const r = vatCalc.calc(data.rows, { rate: data.rate, target: data.target });
+  if (!r.lines.length) { req.flash('error', 'Chưa có mặt hàng nào.'); return res.redirect('/manager/vat?tab=calc'); }
+  // Chỉ hàng hóa và giá — thông tin khách hàng điền trên BKAV
+  const head = ['STT', 'Tên hàng hóa, dịch vụ', 'Đơn vị tính', 'Số lượng', 'Đơn giá', 'Thành tiền', 'Thuế suất (%)', 'Tiền thuế GTGT', 'Tổng tiền thanh toán'];
+  const aoa = [head, ...r.lines.map((l, i) => [i + 1, l.name, l.unit, l.qty, l.price, l.amount, r.rate, l.tax, l.total])];
+  aoa.push([], ['', 'Cộng', '', '', '', r.amount, '', r.tax, r.total]);
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols'] = [5, 45, 10, 9, 13, 14, 9, 13, 15].map(wch => ({ wch }));
+  for (let i = 1; i < aoa.length; i++) ['E', 'F', 'H', 'I'].forEach(c => { const cell = ws[`${c}${i + 1}`]; if (cell && typeof cell.v === 'number') cell.z = Number.isInteger(cell.v) ? '#,##0' : '#,##0.####'; });
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'HoaDon');
+  const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+  const day = fmt.todayYmd().replace(/-/g, '');
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="hoadon-${day}-${r.total}d.xlsx"`);
+  res.send(buf);
 });
 
 module.exports = router;
