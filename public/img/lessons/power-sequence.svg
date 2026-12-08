@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 470"><rect width="940" height="470" rx="14" fill="#fffdf7"/>
+<text x="470.0" y="28" font-size="16" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Trình tự kích nguồn (Intel, minh họa)</text>
+<polyline fill="none" stroke="#e2e8f0" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="3 4" points="230,54 230,400"/>
+<polyline fill="none" stroke="#e2e8f0" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="3 4" points="296,54 296,400"/>
+<polyline fill="none" stroke="#e2e8f0" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="3 4" points="362,54 362,400"/>
+<polyline fill="none" stroke="#e2e8f0" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="3 4" points="428,54 428,400"/>
+<polyline fill="none" stroke="#e2e8f0" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="3 4" points="494,54 494,400"/>
+<polyline fill="none" stroke="#e2e8f0" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="3 4" points="560,54 560,400"/>
+<polyline fill="none" stroke="#e2e8f0" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="3 4" points="626,54 626,400"/>
+<polyline fill="none" stroke="#e2e8f0" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="3 4" points="692,54 692,400"/>
+<polyline fill="none" stroke="#e2e8f0" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="3 4" points="758,54 758,400"/>
+<polyline fill="none" stroke="#e2e8f0" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="3 4" points="824,54 824,400"/>
+<polyline fill="none" stroke="#e2e8f0" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="3 4" points="890,54 890,400"/>
+<text x="20" y="81.0" font-size="12" fill="#dc2626" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Adapter / B+</text>
+<polyline fill="none" stroke="#dc2626" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="230,86 230,86 236,68 890,68"/>
+<text x="20" y="115.0" font-size="12" fill="#dc2626" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">+3VALW / +5VALW</text>
+<polyline fill="none" stroke="#dc2626" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="230,120 296,120 302,102 890,102"/>
+<text x="20" y="149.0" font-size="12" fill="#7c3aed" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">RSMRST#</text>
+<polyline fill="none" stroke="#7c3aed" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="230,154 362,154 368,136 890,136"/>
+<text x="20" y="183.0" font-size="12" fill="#2563eb" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Nút nguồn (PWRBTN#)</text>
+<polyline fill="none" stroke="#2563eb" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="230,170 428,170 428,188 458,188 458,170 890,170"/>
+<text x="462" y="186" font-size="10" fill="#2563eb" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">bấm</text>
+<text x="20" y="217.0" font-size="12" fill="#7c3aed" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">SLP_S4# / SLP_S3#</text>
+<polyline fill="none" stroke="#7c3aed" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="230,222 494,222 500,204 890,204"/>
+<text x="20" y="251.0" font-size="12" fill="#b45309" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Nguồn RAM, +3VS, +5VS…</text>
+<polyline fill="none" stroke="#b45309" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="230,256 560,256 566,238 890,238"/>
+<text x="20" y="285.0" font-size="12" fill="#0f766e" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">PGOOD các nguồn</text>
+<polyline fill="none" stroke="#0f766e" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="230,290 626,290 632,272 890,272"/>
+<text x="20" y="319.0" font-size="12" fill="#b45309" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">VR_ON → VCORE</text>
+<polyline fill="none" stroke="#b45309" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="230,324 692,324 698,306 890,306"/>
+<text x="20" y="353.0" font-size="12" fill="#0f766e" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">PCH_PWROK / SYS_PWROK</text>
+<polyline fill="none" stroke="#0f766e" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="230,358 758,358 764,340 890,340"/>
+<text x="20" y="387.0" font-size="12" fill="#7c3aed" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">PLTRST#</text>
+<polyline fill="none" stroke="#7c3aed" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="230,392 824,392 830,374 890,374"/>
+<text x="238" y="48" font-size="11" fill="#64748b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">1</text>
+<text x="304" y="48" font-size="11" fill="#64748b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">2</text>
+<text x="370" y="48" font-size="11" fill="#64748b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">3</text>
+<text x="436" y="48" font-size="11" fill="#64748b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">4</text>
+<text x="502" y="48" font-size="11" fill="#64748b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">5</text>
+<text x="568" y="48" font-size="11" fill="#64748b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">6</text>
+<text x="634" y="48" font-size="11" fill="#64748b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">7</text>
+<text x="700" y="48" font-size="11" fill="#64748b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">8</text>
+<text x="766" y="48" font-size="11" fill="#64748b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">9</text>
+<text x="832" y="48" font-size="11" fill="#64748b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">10</text>
+<text x="470.0" y="426" font-size="12" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Tín hiệu nào không lên → kiểm tra điều kiện ngay trước nó (nguồn nuôi, EN, PGOOD bước trước).</text>
+<text x="470.0" y="446" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Tên và thứ tự thực tế xem trang Power Sequence trong schematic của từng máy.</text>
+</svg>

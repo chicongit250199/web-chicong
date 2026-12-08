@@ -56,6 +56,13 @@ const GROUPS = [
     ],
   },
   {
+    title: 'Đào tạo - HTKT',
+    items: [
+      // tab Tra cứu (thư viện + disk server + Telegram/web) / Tài liệu học / Cầu phân áp / Nguồn tra cứu (quản lý)
+      { key: 'training', href: '/staff/training', icon: 'book', label: 'Đào tạo - HTKT', kw: 'hoc tai lieu tra cuu bios schematic boardview disk server telegram ho tro ky thuat', roles: ['staff', 'manager', 'trainee'] },
+    ],
+  },
+  {
     title: 'Quản trị',
     items: [
       { key: 'm-system', also: ['m-users', 'm-import'], href: '/manager/system', icon: 'cpu', label: 'Hệ thống', roles: ['manager'] },
@@ -76,6 +83,10 @@ const EXTRAS = [
   { label: 'IC sửa chữa', parent: 'Quản lý kho', href: '/staff/ic', icon: 'cpu', kw: 'ic chip linh kien', roles: ['staff', 'manager'] },
   { label: 'Tra cứu IC', parent: 'Quản lý kho', href: '/staff/ic/lookup', icon: 'search', kw: 'ic datasheet tuong duong ky hieu', roles: ['staff', 'manager'] },
   { label: 'Tra cứu bảo hành', parent: 'Quản lý kho', href: '/staff/search', icon: 'search', kw: 'bao hanh serial', roles: ['staff', 'manager'] },
+  { label: 'Giáo trình sửa main', parent: 'Đào tạo - HTKT', href: '/staff/training', icon: 'book', kw: 'giao trinh hoc sua main tu tro mosfet nguon xung bios', roles: ['staff', 'manager', 'trainee'] },
+  { label: 'Tra cứu BIOS / Schematic', parent: 'Đào tạo - HTKT', href: '/staff/training?tab=lookup', icon: 'search', kw: 'bios schematic boardview disk server telegram', roles: ['staff', 'manager', 'trainee'] },
+  { label: 'Tài liệu học', parent: 'Đào tạo - HTKT', href: '/staff/training?tab=docs', icon: 'book', kw: 'dao tao bai hoc huong dan', roles: ['staff', 'manager', 'trainee'] },
+  { label: 'Tính cầu phân áp', parent: 'Đào tạo - HTKT', href: '/staff/training?tab=calc', icon: 'cpu', kw: 'cau phan ap dien tro vout feedback ma dien tro', roles: ['staff', 'manager', 'trainee'] },
   { label: 'Thống kê doanh thu', parent: 'Doanh thu', href: '/manager/revenue', icon: 'chart', kw: 'thong ke bao cao', roles: ['manager'] },
   { label: 'Chi phí', parent: 'Doanh thu', href: '/manager/expenses', icon: 'cash', kw: 'chi phi chi tieu', roles: ['manager'] },
   { label: 'Công nợ', parent: 'Doanh thu', href: '/manager/debts', icon: 'bank', kw: 'no cong no', roles: ['manager'] },
@@ -87,6 +98,7 @@ const EXTRAS = [
   { label: 'Sao lưu', parent: 'Hệ thống', href: '/manager/system?tab=backup', icon: 'lock', kw: 'sao luu backup', roles: ['manager'] },
   { label: 'Import Excel', parent: 'Hệ thống', href: '/manager/import', icon: 'fileSheet', kw: 'import excel nhap file', roles: ['manager'] },
   { label: 'Nhân viên - Zalo', parent: 'Hệ thống', href: '/manager/users', icon: 'key', kw: 'nhan vien tai khoan zalo bot', roles: ['manager'] },
+  { label: 'Chấm công', parent: 'Hệ thống', href: '/manager/users/attendance', icon: 'calendar', kw: 'cham cong di lam ngay cong nghi nhan vien', roles: ['manager'] },
 ];
 
 // Nhóm menu theo vai trò (bỏ nhóm rỗng)

@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 430"><rect width="760" height="430" rx="14" fill="#fffdf7"/>
+<text x="380" y="26" font-size="15" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Arial, sans-serif">Nguồn buck đồng bộ (ví dụ 19V → 3,3V)</text>
+<polyline fill="none" stroke="#dc2626" stroke-width="2.5" stroke-linejoin="round" points="340,48 340,72"/>
+<polyline fill="none" stroke="#dc2626" stroke-width="3" stroke-linejoin="round" points="250,48 430,48"/>
+<text x="440" y="53" font-size="13" fill="#dc2626" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Arial, sans-serif">VIN / B+ (19V)</text>
+<rect x="300" y="72" width="80" height="78" rx="6" fill="#fff" stroke="#334155" stroke-width="2"/>
+<text x="340" y="104" font-size="14" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Arial, sans-serif">Q1</text>
+<text x="340" y="121" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Arial, sans-serif">MOSFET trên</text>
+<text x="352" y="68" font-size="11" fill="#dc2626" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Arial, sans-serif">D</text>
+<text x="352" y="164" font-size="11" fill="#7c3aed" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Arial, sans-serif">S</text>
+<polyline fill="none" stroke="#7c3aed" stroke-width="3" stroke-linejoin="round" points="340,150 340,240"/>
+<circle cx="340" cy="200" r="4" fill="#7c3aed"/>
+<text x="352" y="192" font-size="12" fill="#7c3aed" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Arial, sans-serif">PHASE / LX / SW</text>
+<rect x="300" y="240" width="80" height="78" rx="6" fill="#fff" stroke="#334155" stroke-width="2"/>
+<text x="340" y="272" font-size="14" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Arial, sans-serif">Q2</text>
+<text x="340" y="289" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Arial, sans-serif">MOSFET dưới</text>
+<text x="352" y="236" font-size="11" fill="#7c3aed" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Arial, sans-serif">D</text>
+<text x="352" y="332" font-size="11" fill="#475569" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Arial, sans-serif">S</text>
+<polyline fill="none" stroke="#475569" stroke-width="2.5" stroke-linejoin="round" points="340,318 340,360"/>
+<polyline fill="none" stroke="#7c3aed" stroke-width="3" stroke-linejoin="round" points="340,200 445,200"/>
+<path d="M445,200 a10,10 0 0,1 20,0 a10,10 0 0,1 20,0 a10,10 0 0,1 20,0 a10,10 0 0,1 20,0" fill="none" stroke="#334155" stroke-width="2.5"/>
+<text x="485" y="182" font-size="12" fill="#334155" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Arial, sans-serif">L (cuộn cảm)</text>
+<polyline fill="none" stroke="#b45309" stroke-width="3" stroke-linejoin="round" points="525,200 700,200"/>
+<text x="705" y="192" font-size="13" fill="#b45309" text-anchor="end" font-weight="bold" font-family="Be Vietnam Pro, Arial, sans-serif">VOUT</text>
+<text x="705" y="216" font-size="12" fill="#b45309" text-anchor="end" font-weight="normal" font-family="Be Vietnam Pro, Arial, sans-serif">3,3V</text>
+<circle cx="540" cy="200" r="4" fill="#b45309"/>
+<polyline fill="none" stroke="#b45309" stroke-width="2.5" stroke-linejoin="round" points="540,200 540,268"/>
+<polyline fill="none" stroke="#334155" stroke-width="3" stroke-linejoin="round" points="524,268 556,268"/>
+<polyline fill="none" stroke="#334155" stroke-width="3" stroke-linejoin="round" points="524,278 556,278"/>
+<polyline fill="none" stroke="#475569" stroke-width="2.5" stroke-linejoin="round" points="540,278 540,360"/>
+<circle cx="590" cy="200" r="4" fill="#b45309"/>
+<polyline fill="none" stroke="#b45309" stroke-width="2.5" stroke-linejoin="round" points="590,200 590,268"/>
+<polyline fill="none" stroke="#334155" stroke-width="3" stroke-linejoin="round" points="574,268 606,268"/>
+<polyline fill="none" stroke="#334155" stroke-width="3" stroke-linejoin="round" points="574,278 606,278"/>
+<polyline fill="none" stroke="#475569" stroke-width="2.5" stroke-linejoin="round" points="590,278 590,360"/>
+<text x="565" y="300" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Arial, sans-serif">Tụ ra</text>
+<circle cx="660" cy="200" r="4" fill="#b45309"/>
+<polyline fill="none" stroke="#b45309" stroke-width="2.5" stroke-linejoin="round" points="660,200 660,222"/>
+<rect x="650" y="222" width="20" height="40" rx="3" fill="#fff" stroke="#334155" stroke-width="2"/>
+<text x="676" y="247" font-size="12" fill="#334155" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Arial, sans-serif">R1</text>
+<polyline fill="none" stroke="#334155" stroke-width="2.5" stroke-linejoin="round" points="660,262 660,290"/>
+<circle cx="660" cy="284" r="4" fill="#0f766e"/>
+<rect x="650" y="292" width="20" height="40" rx="3" fill="#fff" stroke="#334155" stroke-width="2"/>
+<text x="676" y="317" font-size="12" fill="#334155" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Arial, sans-serif">R2</text>
+<polyline fill="none" stroke="#475569" stroke-width="2.5" stroke-linejoin="round" points="660,332 660,360"/>
+<polyline fill="none" stroke="#0f766e" stroke-width="2" stroke-linejoin="round" points="660,284 720,284 720,395 130,395 130,330"/>
+<text x="420" y="418" font-size="12" fill="#0f766e" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Arial, sans-serif">FB — hồi tiếp về IC: VOUT = Vref × (1 + R1/R2)</text>
+<polyline fill="none" stroke="#475569" stroke-width="3" stroke-linejoin="round" points="340,360 660,360"/>
+<polyline fill="none" stroke="#475569" stroke-width="2.5" stroke-linejoin="round" points="500,360 500,372"/>
+<polyline fill="none" stroke="#475569" stroke-width="2.5" stroke-linejoin="round" points="486,372 514,372"/>
+<polyline fill="none" stroke="#475569" stroke-width="2" stroke-linejoin="round" points="491,378 509,378"/>
+<text x="520" y="377" font-size="12" fill="#475569" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Arial, sans-serif">GND</text>
+<rect x="60" y="90" width="140" height="240" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text x="130" y="215" font-size="15" fill="#78350f" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Arial, sans-serif">IC PWM</text>
+<text x="130" y="233" font-size="11" fill="#92400e" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Arial, sans-serif">(PU)</text>
+<text x="194" y="114" font-size="11" fill="#78350f" text-anchor="end" font-weight="normal" font-family="Be Vietnam Pro, Arial, sans-serif">UGATE</text>
+<text x="194" y="164" font-size="11" fill="#78350f" text-anchor="end" font-weight="normal" font-family="Be Vietnam Pro, Arial, sans-serif">BOOT</text>
+<text x="194" y="204" font-size="11" fill="#78350f" text-anchor="end" font-weight="normal" font-family="Be Vietnam Pro, Arial, sans-serif">PHASE</text>
+<text x="194" y="279" font-size="11" fill="#78350f" text-anchor="end" font-weight="normal" font-family="Be Vietnam Pro, Arial, sans-serif">LGATE</text>
+<text x="130" y="322" font-size="11" fill="#0f766e" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Arial, sans-serif">FB</text>
+<polyline fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linejoin="round" points="200,110 300,110"/>
+<text x="250" y="104" font-size="10" fill="#2563eb" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Arial, sans-serif">gate Q1</text>
+<polyline fill="none" stroke="#ea580c" stroke-width="2.5" stroke-linejoin="round" points="200,275 300,275"/>
+<text x="250" y="269" font-size="10" fill="#ea580c" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Arial, sans-serif">gate Q2</text>
+<polyline fill="none" stroke="#7c3aed" stroke-width="2" stroke-linejoin="round" points="200,200 340,200"/>
+<polyline fill="none" stroke="#334155" stroke-width="2.5" stroke-linejoin="round" points="200,160 240,160"/>
+<polyline fill="none" stroke="#334155" stroke-width="3" stroke-linejoin="round" points="240,148 240,172"/>
+<polyline fill="none" stroke="#334155" stroke-width="3" stroke-linejoin="round" points="250,148 250,172"/>
+<polyline fill="none" stroke="#334155" stroke-width="2.5" stroke-linejoin="round" points="250,160 275,160 275,200"/>
+<circle cx="275" cy="200" r="4" fill="#7c3aed"/>
+<text x="245" y="142" font-size="10" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Arial, sans-serif">C boot</text>
+</svg>

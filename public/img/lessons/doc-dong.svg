@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 400"><rect width="900" height="400" rx="14" fill="#fffdf7"/>
+<text x="450.0" y="28" font-size="16" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Bắt bệnh theo dòng trên nguồn đo (cấp 19–20V)</text>
+<rect x="30" y="50" width="415" height="155" rx="10" fill="#fff" stroke="#e2e8f0" stroke-width="1.5"/>
+<text x="44" y="74" font-size="14" fill="#dc2626" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Không ăn dòng</text>
+<text x="44" y="92" font-size="11" fill="#64748b" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">jack, MOSFET đầu vào, IC sạc, mất nguồn chờ</text>
+<polyline fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" points="70,108 70,188 420,188"/>
+<text x="64" y="116" font-size="10" fill="#64748b" text-anchor="end" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">A</text>
+<text x="420" y="202" font-size="10" fill="#64748b" text-anchor="end" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">thời gian</text>
+<polyline fill="none" stroke="#2563eb" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="3 3" points="210.0,108 210.0,188"/>
+<text x="214.0" y="118" font-size="10" fill="#2563eb" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">bấm nút</text>
+<polyline fill="none" stroke="#dc2626" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" points="70,188 420,188"/>
+<rect x="465" y="50" width="415" height="155" rx="10" fill="#fff" stroke="#e2e8f0" stroke-width="1.5"/>
+<text x="479" y="74" font-size="14" fill="#b45309" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Đứng ~0,02A, bấm không đổi</text>
+<text x="479" y="92" font-size="11" fill="#64748b" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">EC, nút nguồn, RSMRST#, thạch anh RTC</text>
+<polyline fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" points="505,108 505,188 855,188"/>
+<text x="499" y="116" font-size="10" fill="#64748b" text-anchor="end" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">A</text>
+<text x="855" y="202" font-size="10" fill="#64748b" text-anchor="end" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">thời gian</text>
+<polyline fill="none" stroke="#2563eb" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="3 3" points="645.0,108 645.0,188"/>
+<text x="649.0" y="118" font-size="10" fill="#2563eb" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">bấm nút</text>
+<polyline fill="none" stroke="#b45309" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" points="505,184.8 855,184.8"/>
+<rect x="30" y="220" width="415" height="155" rx="10" fill="#fff" stroke="#e2e8f0" stroke-width="1.5"/>
+<text x="44" y="244" font-size="14" fill="#ea580c" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Bấm lên rồi tụt về</text>
+<text x="44" y="262" font-size="11" fill="#64748b" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">thiếu nguồn thứ cấp / PGOOD, chập rail</text>
+<polyline fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" points="70,278 70,358 420,358"/>
+<text x="64" y="286" font-size="10" fill="#64748b" text-anchor="end" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">A</text>
+<text x="420" y="372" font-size="10" fill="#64748b" text-anchor="end" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">thời gian</text>
+<polyline fill="none" stroke="#2563eb" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="3 3" points="210.0,278 210.0,358"/>
+<text x="214.0" y="288" font-size="10" fill="#2563eb" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">bấm nút</text>
+<polyline fill="none" stroke="#ea580c" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" points="70,354.8 210.0,354.8 217.0,334.0 280.0,334.0 287.0,354.8 420,354.8"/>
+<rect x="465" y="220" width="415" height="155" rx="10" fill="#fff" stroke="#e2e8f0" stroke-width="1.5"/>
+<text x="479" y="244" font-size="14" fill="#0f766e" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Lên 0,3–1A, dao động</text>
+<text x="479" y="262" font-size="11" fill="#64748b" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">đã chạy BIOS: RAM, BIOS, màn hình</text>
+<polyline fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" points="505,278 505,358 855,358"/>
+<text x="499" y="286" font-size="10" fill="#64748b" text-anchor="end" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">A</text>
+<text x="855" y="372" font-size="10" fill="#64748b" text-anchor="end" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">thời gian</text>
+<polyline fill="none" stroke="#2563eb" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="3 3" points="645.0,278 645.0,358"/>
+<text x="649.0" y="288" font-size="10" fill="#2563eb" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">bấm nút</text>
+<polyline fill="none" stroke="#0f766e" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" points="505,354.8 645.0,354.8 652.0,318.0 662.5,314.0 680.0,302.1000222745704 697.5,317.06649322432196 715.0,325.10977618793277 732.5,308.0706397863367 750.0,304.4181546485181 767.5,322.39849625112254 785.0,321.4176453468444 802.5,303.69005822172204 820.0,309.2391131224326 837.5,325.5367699025547 855.0,315.7879883097704"/>
+<text x="450.0" y="392" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Mức dòng chỉ để tham khảo — ghi lại dòng của máy tốt cùng loại vào hồ sơ ca bệnh để so sánh.</text>
+</svg>

@@ -275,10 +275,17 @@ function today() {
 const STYLE = 'Trả lời bằng tiếng Việt, ngắn gọn, thân thiện, văn bản thuần cho Zalo: KHÔNG dùng markdown (không **, #, bảng), liệt kê bằng dấu "• ". ' +
   'Dưới 1500 ký tự. Số tiền ghi như dữ liệu trả về (VD 1.250.000 ₫).';
 
+// Zalo cần trả lời nhanh: model ổn định lên trước (model chính GEMINI_MODEL hay quá tải 503 → mất 3–15 giây mới đổi).
+// Đổi thứ tự bằng ZALO_AI_MODELS trong .env (cách nhau dấu phẩy).
+const config = require('../config');
+const zaloModels = () => [...new Set([...(process.env.ZALO_AI_MODELS || 'gemini-2.5-flash,gemini-3.5-flash-lite').split(',').map(s => s.trim()).filter(Boolean),
+  config.geminiModel, ...config.geminiFallbackModels])];
+
 async function answer(chatId, text, system, tools, run) {
-  let out = await ai.chatWithTools({ system, history: ctx(chatId), text, tools, run });
+  const models = zaloModels();
+  let out = await ai.chatWithTools({ system, history: ctx(chatId), text, tools, run, models });
   // Có con số mà không tra dữ liệu = có thể bịa → hỏi lại, bắt buộc tra
-  if (tools.length && !out.used.length && /\d/.test(out.text)) out = await ai.chatWithTools({ system, history: ctx(chatId), text, tools, run, forceTool: true });
+  if (tools.length && !out.used.length && /\d/.test(out.text)) out = await ai.chatWithTools({ system, history: ctx(chatId), text, tools, run, forceTool: true, models });
   if (!out.text) throw new Error('AI không trả lời');
   remember(chatId, text, out.text);
   return out;

@@ -41,16 +41,21 @@ function appShell(req, res, next) {
     badges.unassigned = badges.pending;
     badges.productsPending = q.productsPending.get().c;
   }
-  const nd = notifData(u);
-  res.locals.notifications = nd.items;
-  res.locals.unreadCount = nd.unread;
-  res.locals.notifBase = isManager ? '/manager' : '/staff';
+  // Học viên: không có chuông thông báo công việc, menu chỉ mục Đào tạo
+  if (!u.trainee) {
+    const nd = notifData(u);
+    res.locals.notifications = nd.items;
+    res.locals.unreadCount = nd.unread;
+    res.locals.notifBase = isManager ? '/manager' : '/staff';
+  }
+  const menuRole = isManager ? 'manager' : u.trainee ? 'trainee' : 'staff';
   res.locals.isManager = isManager;
-  res.locals.menuGroups = menu.groupsFor(isManager ? 'manager' : 'staff');
-  res.locals.menuExtras = menu.extrasFor(isManager ? 'manager' : 'staff');
+  res.locals.isTrainee = !!u.trainee;
+  res.locals.menuGroups = menu.groupsFor(menuRole);
+  res.locals.menuExtras = menu.extrasFor(menuRole);
   res.locals.badges = badges;
   // Task quá lâu chưa thay đổi -> khung cảnh báo đầu trang + nhãn trên thẻ task
-  res.locals.taskAlerts = taskAlerts.forUser(u);
+  res.locals.taskAlerts = u.trainee ? [] : taskAlerts.forUser(u); // học viên không thấy cảnh báo task
   res.locals.alertOf = taskAlerts.level;
   res.locals.taskAlertDays = taskAlerts.thresholds();
   badges.overdue = res.locals.taskAlerts.length;

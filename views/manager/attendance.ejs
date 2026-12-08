@@ -1,0 +1,72 @@
+<%- include('../app/_top') %>
+<% const hm = iso => iso ? new Date(new Date(iso).getTime() + 7 * 3600e3).toISOString().slice(11, 16) : '';
+   const DOW = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+   const [yy, mm] = ym.split('-');
+   const counted = c => c.dow !== 0 && c.date <= today && c.date >= since; // ngày tính nghỉ
+   const workDays = cols.filter(counted).length; %>
+<div class="page-title">
+  <h1><%- icon('cpu', 'h-6 w-6 text-brand-600') %>Hệ thống</h1>
+  <a href="/manager/users/attendance?m=<%= ym %>&format=csv" class="btn-secondary"><%- icon('fileSheet', 'h-4 w-4') %>Tải Excel (CSV)</a>
+</div>
+<%- include('_system_tabs', { sysTab: 'users' }) %>
+<%- include('_users_subtabs', { sub: 'attendance' }) %>
+
+<section class="card mb-4 flex flex-wrap items-center justify-between gap-3">
+  <div>
+    <h2 class="text-lg font-bold">Chấm công tháng <%= mm %>/<%= yy %></h2>
+    <p class="text-sm text-slate-500">Quy ước: ngày nào tài khoản <b>đăng nhập và có thao tác trên web</b> (mở trang, lưu, nhận máy, bán hàng…) thì tính <b>có đi làm</b>. Giờ hiển thị: lần thao tác đầu – cuối trong ngày (giờ VN). Không tính học viên.</p>
+  </div>
+  <div class="flex items-center gap-2">
+    <a href="?m=<%= prev %>" class="btn-secondary px-3" aria-label="Tháng trước">‹</a>
+    <form method="get"><input type="month" name="m" value="<%= ym %>" class="input w-40 py-1.5" @change="$el.form.submit()"></form>
+    <% if (next) { %><a href="?m=<%= next %>" class="btn-secondary px-3" aria-label="Tháng sau">›</a><% } %>
+    <% if (!isNow) { %><a href="?" class="btn-secondary">Tháng này</a><% } %>
+  </div>
+</section>
+
+<% if (isNow) { const td = Number(today.slice(8)); %>
+<section class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+  <% users.forEach(u => { const r = u.days[td]; %>
+    <div class="card flex items-center gap-3 py-3">
+      <span class="h-2.5 w-2.5 shrink-0 rounded-full <%= r ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600' %>"></span>
+      <div class="min-w-0 flex-1">
+        <p class="truncate font-medium"><%= u.full_name %></p>
+        <p class="text-xs text-slate-500"><%= r ? `Hôm nay: ${hm(r.first_at)} – ${hm(r.last_at)}` : 'Hôm nay chưa vào web' %></p>
+      </div>
+      <span class="text-sm tabular-nums text-slate-600 dark:text-slate-300"><b><%= u.total %></b> công</span>
+    </div>
+  <% }) %>
+</section>
+<% } %>
+
+<div class="tbl-wrap">
+  <table class="tbl text-xs">
+    <thead>
+      <tr>
+        <th class="sticky left-0 z-10 bg-white dark:bg-slate-900">Nhân viên</th>
+        <th class="text-right">Công</th>
+        <th class="text-right">Nghỉ</th>
+        <% cols.forEach(c => { %><th class="!px-0.5 text-center <%= c.dow === 0 ? 'bg-red-50 text-red-600 dark:bg-red-950/40' : '' %> <%= c.date === today ? 'ring-2 ring-inset ring-brand-600' : '' %>"><div><%= c.d %></div><div class="font-normal"><%= DOW[c.dow] %></div></th><% }) %>
+      </tr>
+    </thead>
+    <tbody>
+      <% users.forEach(u => { const off = Math.max(0, workDays - cols.filter(c => counted(c) && u.days[c.d]).length); %>
+        <tr class="<%= u.is_active ? '' : 'opacity-60' %>">
+          <td class="sticky left-0 z-10 whitespace-nowrap bg-white dark:bg-slate-900"><span class="text-sm font-medium"><%= u.full_name %></span><% if (u.role === 'manager') { %> <span class="text-slate-400">QL</span><% } %><% if (!u.is_active) { %> <span class="text-slate-400">(đã khóa)</span><% } %></td>
+          <td class="text-right text-sm font-bold tabular-nums"><%= u.total %></td>
+          <td class="border-r border-slate-200 text-right text-sm tabular-nums dark:border-slate-800 <%= off ? 'text-red-600' : 'text-slate-400' %>"><%= off %></td>
+          <% cols.forEach(c => { const r = u.days[c.d]; %>
+            <td class="!px-0.5 text-center <%= c.dow === 0 ? 'bg-red-50/60 dark:bg-red-950/20' : '' %>"
+                title="<%= c.d %>/<%= mm %>: <%= r ? `${hm(r.first_at)} – ${hm(r.last_at)} · ${r.hits} thao tác` : (counted(c) ? 'không vào web' : '') %>">
+              <% if (r) { %><span class="inline-grid h-5 w-5 place-items-center rounded bg-emerald-500 text-white"><%- icon('check', 'h-3 w-3') %></span>
+              <% } else if (counted(c)) { %><span class="inline-block h-5 w-5 rounded bg-slate-100 dark:bg-slate-800"></span><% } %>
+            </td>
+          <% }) %>
+        </tr>
+      <% }) %>
+      <% if (!users.length) { %><tr><td colspan="<%= cols.length + 3 %>" class="py-6 text-center text-sm text-slate-500">Chưa có nhân viên.</td></tr><% } %>
+    </tbody>
+  </table>
+</div>
+<p class="mt-2 text-xs text-slate-500">Rê chuột (hoặc chạm) vào ô để xem giờ vào – ra. <b>Nghỉ</b> = số ngày từ thứ 2 đến thứ 7 (tính tới hôm nay) không vào web; Chủ nhật đi làm vẫn được cộng ngày công. Dữ liệu bắt đầu ghi từ <%= since.split('-').reverse().join('/') %>, các ngày trước đó không tính nghỉ.</p>
+<%- include('../app/_bottom') %>

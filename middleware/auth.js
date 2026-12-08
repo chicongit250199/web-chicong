@@ -1,7 +1,7 @@
 'use strict';
 const db = require('../db');
 
-const getUser = db.prepare('SELECT id, username, full_name, role, is_active FROM users WHERE id = ?');
+const getUser = db.prepare('SELECT id, username, full_name, role, is_active, trainee, rules_accepted_at FROM users WHERE id = ?');
 
 // Nạp user từ DB mỗi request: khóa tài khoản / đổi quyền có hiệu lực ngay
 function loadUser(req, res, next) {
@@ -35,4 +35,15 @@ function requireRole(role) {
   };
 }
 
-module.exports = { loadUser, requireAuth, requireRole, wantsJson };
+// Học viên (users.trainee = 1): chỉ vào được mục Đào tạo - HTKT (/staff/training...) và trang công khai.
+// Chặn mọi trang nhân viên / quản lý khác (kể cả API, SSE thông báo).
+function traineeGuard(req, res, next) {
+  if (!req.user || !req.user.trainee) return next();
+  const p = req.path;
+  const internal = p === '/staff' || p.startsWith('/staff/') || p === '/manager' || p.startsWith('/manager/');
+  if (!internal || p === '/staff/training' || p.startsWith('/staff/training/')) return next();
+  if (wantsJson(req) || req.method !== 'GET') return res.status(403).json({ error: 'Tài khoản học viên chỉ dùng mục Đào tạo - HTKT' });
+  res.redirect('/staff/training');
+}
+
+module.exports = { loadUser, requireAuth, requireRole, wantsJson, traineeGuard };

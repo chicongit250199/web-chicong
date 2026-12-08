@@ -35,8 +35,9 @@ const slowModel = new Map(); // model -> hết hạn
 let preferred = null; let preferredUntil = 0;
 const keyName = k => 'key ' + (config.geminiApiKeys.indexOf(k) + 1);
 
-function orderedPairs() {
-  const models = [...new Set([config.geminiModel, ...config.geminiFallbackModels])];
+const defaultModels = () => [config.geminiModel, ...config.geminiFallbackModels];
+function orderedPairs(list) {
+  const models = [...new Set(list && list.length ? list : defaultModels())];
   const pairs = config.geminiApiKeys.flatMap(key => models.map(model => ({ key, model, id: key + '|' + model })));
   const now = Date.now();
   const slow = p => (slowModel.get(p.model) || 0) > now;
@@ -44,16 +45,17 @@ function orderedPairs() {
   return [...pairs.filter(pref), ...pairs.filter(p => !pref(p) && !slow(p)), ...pairs.filter(p => !pref(p) && slow(p))];
 }
 
-async function withFallback(call) {
+// models: thứ tự model riêng cho từng chức năng (bỏ trống = GEMINI_MODEL rồi GEMINI_FALLBACK_MODELS)
+async function withFallback(call, models) {
   if (!isEnabled()) {
     const e = new Error('Chưa cấu hình GEMINI_API_KEY trong file .env');
     e.status = 400; e.expose = true;
     throw e;
   }
-  const first = config.geminiApiKeys[0] + '|' + config.geminiModel;
+  const first = config.geminiApiKeys[0] + '|' + (models && models.length ? models[0] : config.geminiModel);
   for (let round = 1; ; round++) {
     let lastErr;
-    for (const p of orderedPairs()) {
+    for (const p of orderedPairs(models)) {
       try {
         const r = await withTimeout(call(p.model, clientFor(p.key)));
         if (p.id !== first) { preferred = p.id; preferredUntil = Date.now() + 10 * 60 * 1000; } else preferred = null;
@@ -342,7 +344,7 @@ async function extractInvoice(buffer, mimeType) {
 // ---- Chat có gọi công cụ (Zalo Bot): AI tự gọi hàm tra dữ liệu, ta chạy hàm rồi trả kết quả cho AI viết câu trả lời ----
 // tools: [{ name, description, parameters (JSON Schema) }]; run(name, args) → object kết quả (chạy đồng bộ / async)
 // history: [{ role: 'user' | 'model', text }] các lượt trước. Tối đa maxSteps lượt gọi hàm. forceTool: lượt đầu bắt buộc gọi hàm.
-async function chatWithTools({ system, history = [], text, tools = [], run, maxSteps = 5, forceTool = false }) {
+async function chatWithTools({ system, history = [], text, tools = [], run, maxSteps = 5, forceTool = false, models }) {
   const contents = [...history.map(h => ({ role: h.role, parts: [{ text: h.text }] })), { role: 'user', parts: [{ text }] }];
   const decl = tools.length ? [{ functionDeclarations: tools.map(t => ({ name: t.name, description: t.description, parametersJsonSchema: t.parameters })) }] : undefined;
   const used = [];
@@ -352,7 +354,7 @@ async function chatWithTools({ system, history = [], text, tools = [], run, maxS
     const res = await withFallback((model, ai) => ai.models.generateContent({
       model, contents,
       config: { systemInstruction: system, temperature: 0.2, ...(decl ? { tools: decl } : {}), ...(decl && mode ? { toolConfig: { functionCallingConfig: { mode } } } : {}) },
-    }));
+    }), models);
     const calls = res.functionCalls || [];
     if (!calls.length || last) return { text: (res.text || '').trim(), used };
     contents.push(res.candidates[0].content);

@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 470"><rect width="900" height="470" rx="14" fill="#fffdf7"/>
+<text x="450.0" y="28" font-size="16" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Nhận diện linh kiện dán trên mainboard</text>
+<rect x="20" y="50" width="164" height="190" rx="10" fill="#fff" stroke="#e2e8f0" stroke-width="1.5"/>
+<rect x="32" y="62" width="140" height="100" rx="8" fill="#24324a" stroke="#24324a" stroke-width="1"/>
+<rect x="68" y="100" width="14" height="24" rx="2" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="122" y="100" width="14" height="24" rx="2" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="80" y="99" width="44" height="26" rx="2" fill="#111" stroke="#111" stroke-width="1"/>
+<text x="102" y="117" font-size="13" fill="#f8fafc" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">103</text>
+<text x="102" y="185" font-size="15" fill="#b45309" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">R / PR</text>
+<text x="102" y="205" font-size="12" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Điện trở dán</text>
+<text x="102" y="222" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">thân đen, in mã số</text>
+<rect x="194" y="50" width="164" height="190" rx="10" fill="#fff" stroke="#e2e8f0" stroke-width="1.5"/>
+<rect x="206" y="62" width="140" height="100" rx="8" fill="#24324a" stroke="#24324a" stroke-width="1"/>
+<rect x="242" y="100" width="14" height="24" rx="2" fill="#d1d5db" stroke="#d1d5db" stroke-width="1"/>
+<rect x="296" y="100" width="14" height="24" rx="2" fill="#d1d5db" stroke="#d1d5db" stroke-width="1"/>
+<rect x="254" y="100" width="44" height="24" rx="2" fill="#a87b4f" stroke="#8b5e34" stroke-width="1"/>
+<text x="276" y="185" font-size="15" fill="#b45309" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">C / PC</text>
+<text x="276" y="205" font-size="12" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Tụ gốm MLCC</text>
+<text x="276" y="222" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">nâu/vàng, không chữ</text>
+<rect x="368" y="50" width="164" height="190" rx="10" fill="#fff" stroke="#e2e8f0" stroke-width="1.5"/>
+<rect x="380" y="62" width="140" height="100" rx="8" fill="#24324a" stroke="#24324a" stroke-width="1"/>
+<rect x="410" y="86" width="80" height="52" rx="4" fill="#111" stroke="#111" stroke-width="1"/>
+<rect x="410" y="86" width="12" height="52" rx="2" fill="#7c2d12" stroke="#7c2d12" stroke-width="1"/>
+<text x="456" y="110" font-size="13" fill="#f8fafc" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">330</text>
+<text x="456" y="126" font-size="11" fill="#cbd5e1" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">2.5V</text>
+<text x="450" y="185" font-size="15" fill="#b45309" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">PC</text>
+<text x="450" y="205" font-size="12" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Tụ polymer / tantalum</text>
+<text x="450" y="222" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">khối đen, vạch = cực +</text>
+<rect x="542" y="50" width="164" height="190" rx="10" fill="#fff" stroke="#e2e8f0" stroke-width="1.5"/>
+<rect x="554" y="62" width="140" height="100" rx="8" fill="#24324a" stroke="#24324a" stroke-width="1"/>
+<rect x="590" y="78" width="68" height="68" rx="6" fill="#6b7280" stroke="#4b5563" stroke-width="2"/>
+<text x="624" y="117" font-size="14" fill="#f8fafc" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">R47</text>
+<text x="624" y="185" font-size="15" fill="#b45309" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">PL</text>
+<text x="624" y="205" font-size="12" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Cuộn cảm</text>
+<text x="624" y="222" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">khối xám, in R47 / 1R0</text>
+<rect x="716" y="50" width="164" height="190" rx="10" fill="#fff" stroke="#e2e8f0" stroke-width="1.5"/>
+<rect x="728" y="62" width="140" height="100" rx="8" fill="#24324a" stroke="#24324a" stroke-width="1"/>
+<rect x="752" y="98" width="18" height="28" rx="2" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="826" y="98" width="18" height="28" rx="2" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="766" y="97" width="64" height="30" rx="2" fill="#111" stroke="#111" stroke-width="1"/>
+<text x="798" y="117" font-size="13" fill="#f8fafc" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">R010</text>
+<text x="798" y="185" font-size="15" fill="#b45309" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">PR</text>
+<text x="798" y="205" font-size="12" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Trở shunt (đo dòng)</text>
+<text x="798" y="222" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">to, in R005 / R010</text>
+<rect x="20" y="255" width="164" height="190" rx="10" fill="#fff" stroke="#e2e8f0" stroke-width="1.5"/>
+<rect x="32" y="267" width="140" height="100" rx="8" fill="#24324a" stroke="#24324a" stroke-width="1"/>
+<rect x="72" y="307" width="12" height="20" rx="2" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="120" y="307" width="12" height="20" rx="2" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="82" y="306" width="40" height="22" rx="2" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1"/>
+<text x="102" y="321" font-size="12" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">F</text>
+<text x="102" y="390" font-size="15" fill="#b45309" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">F / PF</text>
+<text x="102" y="410" font-size="12" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Cầu chì</text>
+<text x="102" y="427" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">in mã / ký hiệu dòng</text>
+<rect x="194" y="255" width="164" height="190" rx="10" fill="#fff" stroke="#e2e8f0" stroke-width="1.5"/>
+<rect x="206" y="267" width="140" height="100" rx="8" fill="#24324a" stroke="#24324a" stroke-width="1"/>
+<rect x="258" y="305" width="36" height="24" rx="2" fill="#111" stroke="#111" stroke-width="1"/>
+<text x="276" y="321" font-size="11" fill="#f8fafc" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">A7</text>
+<rect x="262" y="329" width="8" height="10" rx="1" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="282" y="329" width="8" height="10" rx="1" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="272" y="295" width="8" height="10" rx="1" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<text x="276" y="390" font-size="15" fill="#b45309" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Q / D / U</text>
+<text x="276" y="410" font-size="12" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Vỏ SOT-23 (3 chân)</text>
+<text x="276" y="427" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">có thể là MOSFET, diode…</text>
+<rect x="368" y="255" width="164" height="190" rx="10" fill="#fff" stroke="#e2e8f0" stroke-width="1.5"/>
+<rect x="380" y="267" width="140" height="100" rx="8" fill="#24324a" stroke="#24324a" stroke-width="1"/>
+<rect x="420" y="291" width="60" height="52" rx="3" fill="#111" stroke="#111" stroke-width="1"/>
+<circle cx="430" cy="301" r="4" fill="#475569" stroke="none" stroke-width="2"/>
+<rect x="410" y="295" width="10" height="7" rx="1" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="410" y="308" width="10" height="7" rx="1" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="410" y="321" width="10" height="7" rx="1" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="410" y="334" width="10" height="7" rx="1" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="480" y="293" width="10" height="48" rx="1" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<text x="452" y="323" font-size="12" fill="#f8fafc" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">PQ</text>
+<text x="450" y="390" font-size="15" fill="#b45309" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">PQ</text>
+<text x="450" y="410" font-size="12" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">MOSFET 8 chân</text>
+<text x="450" y="427" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">mặt dưới có tấm tản nhiệt</text>
+<rect x="542" y="255" width="164" height="190" rx="10" fill="#fff" stroke="#e2e8f0" stroke-width="1.5"/>
+<rect x="554" y="267" width="140" height="100" rx="8" fill="#24324a" stroke="#24324a" stroke-width="1"/>
+<rect x="594" y="287" width="60" height="60" rx="3" fill="#111" stroke="#111" stroke-width="1"/>
+<circle cx="604" cy="297" r="4" fill="#475569" stroke="none" stroke-width="2"/>
+<rect x="602" y="281" width="4" height="6" rx="1" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="602" y="347" width="4" height="6" rx="1" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="588" y="295" width="6" height="4" rx="1" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="654" y="295" width="6" height="4" rx="1" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="612" y="281" width="4" height="6" rx="1" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="612" y="347" width="4" height="6" rx="1" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="588" y="305" width="6" height="4" rx="1" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="654" y="305" width="6" height="4" rx="1" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="622" y="281" width="4" height="6" rx="1" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="622" y="347" width="4" height="6" rx="1" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="588" y="315" width="6" height="4" rx="1" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="654" y="315" width="6" height="4" rx="1" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="632" y="281" width="4" height="6" rx="1" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="632" y="347" width="4" height="6" rx="1" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="588" y="325" width="6" height="4" rx="1" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="654" y="325" width="6" height="4" rx="1" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="642" y="281" width="4" height="6" rx="1" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="642" y="347" width="4" height="6" rx="1" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="588" y="335" width="6" height="4" rx="1" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<rect x="654" y="335" width="6" height="4" rx="1" fill="#c9a227" stroke="#c9a227" stroke-width="1"/>
+<text x="624" y="322" font-size="13" fill="#f8fafc" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">IC</text>
+<text x="624" y="390" font-size="15" fill="#b45309" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">PU / U</text>
+<text x="624" y="410" font-size="12" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">IC (QFN)</text>
+<text x="624" y="427" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">chấm tròn = chân 1</text>
+<rect x="716" y="255" width="164" height="190" rx="10" fill="#fff" stroke="#e2e8f0" stroke-width="1.5"/>
+<rect x="728" y="267" width="140" height="100" rx="8" fill="#24324a" stroke="#24324a" stroke-width="1"/>
+<rect x="766" y="303" width="64" height="28" rx="12" fill="#d4d4d8" stroke="#a1a1aa" stroke-width="2"/>
+<text x="798" y="321" font-size="11" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">32.768</text>
+<text x="798" y="390" font-size="15" fill="#b45309" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Y / X</text>
+<text x="798" y="410" font-size="12" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Thạch anh</text>
+<text x="798" y="427" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">32.768 kHz, 24 / 25 MHz…</text>
+<text x="450.0" y="462" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Hình minh họa — kích thước, màu sắc thực tế khác nhau theo hãng. Luôn đối chiếu boardview / schematic.</text>
+</svg>

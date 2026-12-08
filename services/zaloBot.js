@@ -32,8 +32,8 @@ const PARTNER_KINDS = new Set(['task_processing', 'task_done', 'task_unrepairabl
 
 const q = {
   users: db.prepare(`SELECT id, full_name, role, zalo_chat_id FROM users
-    WHERE is_active = 1 AND zalo_enabled = 1 AND zalo_chat_id IS NOT NULL`),
-  userByChat: db.prepare('SELECT id, full_name, is_active FROM users WHERE zalo_chat_id = ?'),
+    WHERE is_active = 1 AND trainee = 0 AND zalo_enabled = 1 AND zalo_chat_id IS NOT NULL`),
+  userByChat: db.prepare('SELECT id, full_name, is_active FROM users WHERE zalo_chat_id = ? AND trainee = 0'),
   userRole: db.prepare('SELECT role FROM users WHERE id = ?'),
   feeds: db.prepare('SELECT id, name FROM price_feeds ORDER BY id'),
   partnerByChat: db.prepare('SELECT id, name FROM partners WHERE zalo_chat_id = ?'),

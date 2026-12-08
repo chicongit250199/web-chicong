@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 260"><rect width="860" height="260" rx="14" fill="#fffdf7"/>
+<text x="430.0" y="28" font-size="16" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Trở shunt đo dòng: sụt áp nhỏ tỉ lệ với dòng</text>
+<rect x="40" y="90" width="120" height="50" rx="6" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
+<text x="100.0" y="111.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Từ adapter</text>
+<text x="100.0" y="128.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">qua MOSFET đầu vào</text>
+<polyline fill="none" stroke="#dc2626" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="160,115 330,115"/>
+<rect x="330" y="100" width="120" height="30" rx="3" fill="#111" stroke="#111" stroke-width="1"/>
+<text x="390" y="120" font-size="12" fill="#f8fafc" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">R010 (10mΩ)</text>
+<polyline fill="none" stroke="#dc2626" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="450,115 640,115"/>
+<rect x="640" y="90" width="180" height="50" rx="6" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
+<text x="730.0" y="111.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">B+</text>
+<text x="730.0" y="128.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">cấp các nguồn buck, sạc pin</text>
+<circle cx="300" cy="115" r="4" fill="#dc2626" stroke="none" stroke-width="2"/>
+<circle cx="480" cy="115" r="4" fill="#dc2626" stroke="none" stroke-width="2"/>
+<polyline fill="none" stroke="#2563eb" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="300,115 300,185 360,185"/>
+<polyline fill="none" stroke="#2563eb" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="480,115 480,185 420,185"/>
+<rect x="360" y="165" width="60" height="40" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text x="390.0" y="190.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">IC</text>
+<text x="300" y="210" font-size="12" fill="#2563eb" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">ACP</text>
+<text x="480" y="210" font-size="12" fill="#2563eb" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">ACN</text>
+<text x="390" y="82" font-size="13" fill="#0f766e" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Dòng 3A × 0,01Ω = 30mV</text>
+<text x="430.0" y="245" font-size="12" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">IC đọc sụt áp giữa hai đầu shunt để tính dòng. Shunt bong / nứt → không nhận sạc, báo sai dòng, sạc chập chờn.</text>
+</svg>

@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 430"><rect width="960" height="430" rx="14" fill="#fffdf7"/>
+<text x="480.0" y="28" font-size="16" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Đường nguồn laptop: từ adapter tới các rail</text>
+<rect x="20" y="70" width="100" height="50" rx="6" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
+<text x="70.0" y="91.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Adapter</text>
+<text x="70.0" y="108.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">19–20V</text>
+<rect x="150" y="70" width="100" height="50" rx="6" fill="#fff" stroke="#1e293b" stroke-width="2"/>
+<text x="200.0" y="91.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Jack DC</text>
+<text x="200.0" y="108.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">cầu chì, TVS</text>
+<rect x="280" y="70" width="130" height="50" rx="6" fill="#fff" stroke="#1e293b" stroke-width="2"/>
+<text x="345.0" y="91.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">MOSFET đầu vào</text>
+<text x="345.0" y="108.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">(ACFET, 2 con)</text>
+<rect x="440" y="70" width="100" height="50" rx="6" fill="#fff" stroke="#1e293b" stroke-width="2"/>
+<text x="490.0" y="91.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Shunt</text>
+<text x="490.0" y="108.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">R010</text>
+<rect x="570" y="64" width="120" height="62" rx="6" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
+<text x="630.0" y="91.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">B+</text>
+<text x="630.0" y="108.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">(19V)</text>
+<polyline fill="none" stroke="#dc2626" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="120,95 150,95"/>
+<polygon points="150,95 141.7,98.5 141.7,91.5" fill="#dc2626"/>
+<polyline fill="none" stroke="#dc2626" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="250,95 280,95"/>
+<polygon points="280,95 271.7,98.5 271.7,91.5" fill="#dc2626"/>
+<polyline fill="none" stroke="#dc2626" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="410,95 440,95"/>
+<polygon points="440,95 431.7,98.5 431.7,91.5" fill="#dc2626"/>
+<polyline fill="none" stroke="#dc2626" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="540,95 570,95"/>
+<polygon points="570,95 561.7,98.5 561.7,91.5" fill="#dc2626"/>
+<rect x="300" y="190" width="190" height="64" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text x="395.0" y="218.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">IC sạc</text>
+<text x="395.0" y="235.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">ACDET · ACOK · ACDRV</text>
+<polyline fill="none" stroke="#b45309" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4" points="345,190 345,120"/>
+<text x="352" y="160" font-size="11" fill="#b45309" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">ACDRV</text>
+<polyline fill="none" stroke="#b45309" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4" points="470,190 470,135 490,120"/>
+<text x="476" y="160" font-size="11" fill="#b45309" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">ACP/ACN</text>
+<rect x="300" y="300" width="190" height="54" rx="6" fill="#fff" stroke="#1e293b" stroke-width="2"/>
+<text x="395.0" y="332.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">MOSFET pin (BATFET)</text>
+<rect x="300" y="370" width="190" height="44" rx="6" fill="#e0e7ff" stroke="#2563eb" stroke-width="2"/>
+<text x="395.0" y="397.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Pin laptop</text>
+<polyline fill="none" stroke="#b45309" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="395,254 395,300"/>
+<polyline fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="395,354 395,370"/>
+<polyline fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="490,327 630,327 630,126"/>
+<text x="560" y="320" font-size="11" fill="#2563eb" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">pin ↔ B+</text>
+<rect x="60" y="190" width="170" height="64" rx="6" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+<text x="145.0" y="218.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">EC</text>
+<text x="145.0" y="235.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">nhận ACOK, điều khiển sạc</text>
+<polyline fill="none" stroke="#7c3aed" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4" points="230,222 300,222"/>
+<text x="265" y="215" font-size="11" fill="#7c3aed" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">ACOK</text>
+<rect x="780" y="60" width="160" height="58" rx="6" fill="#fff" stroke="#1e293b" stroke-width="2"/>
+<text x="860.0" y="85.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">+3VALW / +5VALW</text>
+<text x="860.0" y="102.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">nguồn chờ</text>
+<polyline fill="none" stroke="#dc2626" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="690,95 730,95 730,89 780,89"/>
+<rect x="780" y="142" width="160" height="58" rx="6" fill="#fff" stroke="#1e293b" stroke-width="2"/>
+<text x="860.0" y="167.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">+1.2V RAM</text>
+<text x="860.0" y="184.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">VDDQ, VTT</text>
+<polyline fill="none" stroke="#dc2626" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="690,95 730,95 730,171 780,171"/>
+<rect x="780" y="224" width="160" height="58" rx="6" fill="#fff" stroke="#1e293b" stroke-width="2"/>
+<text x="860.0" y="249.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">+VCORE</text>
+<text x="860.0" y="266.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">CPU nhiều pha</text>
+<polyline fill="none" stroke="#dc2626" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="690,95 730,95 730,253 780,253"/>
+<rect x="780" y="306" width="160" height="58" rx="6" fill="#fff" stroke="#1e293b" stroke-width="2"/>
+<text x="860.0" y="331.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">GPU / +3VS…</text>
+<text x="860.0" y="348.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">nguồn thứ cấp</text>
+<polyline fill="none" stroke="#dc2626" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="690,95 730,95 730,335 780,335"/>
+<text x="740" y="52" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">các nguồn buck</text>
+<text x="480.0" y="422" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Đo theo chiều mũi tên: mất ở khối nào thì xử lý khối đó. Một số máy cấp B+ từ pin khi rút adapter (qua BATFET).</text>
+</svg>

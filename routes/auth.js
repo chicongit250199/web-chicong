@@ -12,7 +12,7 @@ const loginLimiter = rateLimit({
   handler: (req, res) => res.status(429).render('login', { title: 'Đăng nhập', error: 'Đăng nhập sai quá nhiều lần, thử lại sau 15 phút.', username: req.body.username || '', next: '' }),
 });
 
-function homeFor(user) { return user.role === 'manager' ? '/manager' : '/staff'; }
+function homeFor(user) { return user.trainee ? '/staff/training' : user.role === 'manager' ? '/manager' : '/staff'; }
 function safeNext(n) { return typeof n === 'string' && /^\/(?!\/)/.test(n) ? n : ''; }
 
 router.get('/login', (req, res) => {

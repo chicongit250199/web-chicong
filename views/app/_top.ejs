@@ -14,6 +14,8 @@
 <div x-data="{ menu: false, notifs: false }" @open-notifs.window="notifs = true">
 <%- include('../partials/app-header') %>
 
+<% const noMenu = typeof isTrainee !== 'undefined' && isTrainee; /* học viên: không có thanh menu, chỉ dùng các tab trong mục Đào tạo */ %>
+<% if (!noMenu) { %>
 <%# Sidebar trái cố định, luôn mở rộng (quản lý và nhân viên) %>
 <aside class="fixed bottom-0 left-0 top-14 z-30 hidden w-60 overflow-y-auto border-r border-slate-200/70 bg-paper px-3 py-4 lg:block dark:border-slate-800/70 dark:bg-slate-950">
   <%- menuSearchHtml %><%- extrasHtml %>
@@ -37,8 +39,9 @@
   <%- menuSearchHtml %><%- extrasHtml %>
   <div data-live-nav><%- menuHtml %></div>
 </aside>
+<% } %>
 
-<div class="pb-20 lg:pb-6 lg:pl-60">
+<div class="<%= noMenu ? 'pb-6' : 'pb-20 lg:pb-6 lg:pl-60' %>">
   <main class="mx-auto max-w-[1600px] p-4 md:p-6">
     <%# Thông báo (lưu / lỗi...): popup góc trên phải, 2 giây tự tắt (rê chuột vào thì giữ lại) %>
     <% if (flash.length) { %>

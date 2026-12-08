@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 300"><rect width="860" height="300" rx="14" fill="#fffdf7"/>
+<text x="430.0" y="28" font-size="16" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Chip BIOS SPI (SOIC-8) — sơ đồ chân 25-series (W25Q, MX25L, GD25…)</text>
+<rect x="330" y="70" width="200" height="190" rx="6" fill="#111" stroke="#111" stroke-width="1"/>
+<circle cx="352" cy="92" r="7" fill="#475569" stroke="none" stroke-width="2"/>
+<text x="430" y="160" font-size="15" fill="#f8fafc" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">W25Q128</text>
+<text x="430" y="180" font-size="11" fill="#cbd5e1" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">FV / JV / FW…</text>
+<rect x="300" y="87" width="30" height="16" rx="2" fill="#d4d4d8" stroke="#a1a1aa" stroke-width="1"/>
+<text x="315" y="100" font-size="11" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">1</text>
+<text x="290" y="100" font-size="13" fill="#dc2626" text-anchor="end" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">CS#</text>
+<text x="290" y="116" font-size="11" fill="#64748b" text-anchor="end" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">chọn chip</text>
+<rect x="300" y="132" width="30" height="16" rx="2" fill="#d4d4d8" stroke="#a1a1aa" stroke-width="1"/>
+<text x="315" y="145" font-size="11" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">2</text>
+<text x="290" y="145" font-size="13" fill="#1e293b" text-anchor="end" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">DO (IO1)</text>
+<text x="290" y="161" font-size="11" fill="#64748b" text-anchor="end" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">dữ liệu ra</text>
+<rect x="300" y="177" width="30" height="16" rx="2" fill="#d4d4d8" stroke="#a1a1aa" stroke-width="1"/>
+<text x="315" y="190" font-size="11" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">3</text>
+<text x="290" y="190" font-size="13" fill="#1e293b" text-anchor="end" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">WP# (IO2)</text>
+<text x="290" y="206" font-size="11" fill="#64748b" text-anchor="end" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">chống ghi</text>
+<rect x="300" y="222" width="30" height="16" rx="2" fill="#d4d4d8" stroke="#a1a1aa" stroke-width="1"/>
+<text x="315" y="235" font-size="11" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">4</text>
+<text x="290" y="235" font-size="13" fill="#1e293b" text-anchor="end" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">GND</text>
+<text x="290" y="251" font-size="11" fill="#64748b" text-anchor="end" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">mass</text>
+<rect x="530" y="87" width="30" height="16" rx="2" fill="#d4d4d8" stroke="#a1a1aa" stroke-width="1"/>
+<text x="545" y="100" font-size="11" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">8</text>
+<text x="570" y="100" font-size="13" fill="#dc2626" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">VCC</text>
+<text x="570" y="116" font-size="11" fill="#64748b" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">1,8V hoặc 3,3V</text>
+<rect x="530" y="132" width="30" height="16" rx="2" fill="#d4d4d8" stroke="#a1a1aa" stroke-width="1"/>
+<text x="545" y="145" font-size="11" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">7</text>
+<text x="570" y="145" font-size="13" fill="#1e293b" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">HOLD# (IO3)</text>
+<rect x="530" y="177" width="30" height="16" rx="2" fill="#d4d4d8" stroke="#a1a1aa" stroke-width="1"/>
+<text x="545" y="190" font-size="11" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">6</text>
+<text x="570" y="190" font-size="13" fill="#dc2626" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">CLK</text>
+<text x="570" y="206" font-size="11" fill="#64748b" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">xung nhịp</text>
+<rect x="530" y="222" width="30" height="16" rx="2" fill="#d4d4d8" stroke="#a1a1aa" stroke-width="1"/>
+<text x="545" y="235" font-size="11" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">5</text>
+<text x="570" y="235" font-size="13" fill="#1e293b" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">DI (IO0)</text>
+<text x="570" y="251" font-size="11" fill="#64748b" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">dữ liệu vào</text>
+<text x="430" y="58" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">chấm tròn = chân 1</text>
+<text x="430.0" y="285" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Mã có W (W25Q128FW / JW) thường là 1,8V → máy nạp phải dùng adapter 1,8V. Tra datasheet theo đúng mã in trên chip.</text>
+</svg>

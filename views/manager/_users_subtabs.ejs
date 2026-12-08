@@ -1,0 +1,5 @@
+<%# Tab con trong "Nhân viên - Zalo": tài khoản / chấm công. sub: 'accounts' | 'attendance' %>
+<div class="mb-4 inline-flex rounded-lg bg-slate-100 p-1 text-sm dark:bg-slate-800">
+  <a href="/manager/users" class="rounded-md px-3 py-1.5 font-medium <%= sub === 'accounts' ? 'bg-white shadow-sm dark:bg-slate-900' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200' %>">Tài khoản & Zalo</a>
+  <a href="/manager/users/attendance" class="rounded-md px-3 py-1.5 font-medium <%= sub === 'attendance' ? 'bg-white shadow-sm dark:bg-slate-900' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200' %>">Chấm công</a>
+</div>

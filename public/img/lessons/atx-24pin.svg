@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300"><rect width="960" height="300" rx="14" fill="#fffdf7"/>
+<text x="480.0" y="28" font-size="16" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Đầu nguồn ATX 24 chân — sơ đồ chân</text>
+<rect x="40" y="70" width="64" height="54" rx="6" fill="#f97316" stroke="#334155" stroke-width="1.5"/>
+<text x="72" y="94" font-size="14" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">13</text>
+<text x="72" y="113" font-size="11" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">+3,3V</text>
+<rect x="114" y="70" width="64" height="54" rx="6" fill="#2563eb" stroke="#334155" stroke-width="1.5"/>
+<text x="146" y="94" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">14</text>
+<text x="146" y="113" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">−12V</text>
+<rect x="188" y="70" width="64" height="54" rx="6" fill="#111" stroke="#334155" stroke-width="1.5"/>
+<text x="220" y="94" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">15</text>
+<text x="220" y="113" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">GND</text>
+<rect x="262" y="70" width="64" height="54" rx="6" fill="#16a34a" stroke="#334155" stroke-width="1.5"/>
+<text x="294" y="94" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">16</text>
+<text x="294" y="113" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">PS_ON#</text>
+<rect x="336" y="70" width="64" height="54" rx="6" fill="#111" stroke="#334155" stroke-width="1.5"/>
+<text x="368" y="94" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">17</text>
+<text x="368" y="113" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">GND</text>
+<rect x="410" y="70" width="64" height="54" rx="6" fill="#111" stroke="#334155" stroke-width="1.5"/>
+<text x="442" y="94" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">18</text>
+<text x="442" y="113" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">GND</text>
+<rect x="484" y="70" width="64" height="54" rx="6" fill="#111" stroke="#334155" stroke-width="1.5"/>
+<text x="516" y="94" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">19</text>
+<text x="516" y="113" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">GND</text>
+<rect x="558" y="70" width="64" height="54" rx="6" fill="#e5e7eb" stroke="#334155" stroke-width="1.5"/>
+<text x="590" y="94" font-size="14" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">20</text>
+<text x="590" y="113" font-size="11" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">NC</text>
+<rect x="632" y="70" width="64" height="54" rx="6" fill="#dc2626" stroke="#334155" stroke-width="1.5"/>
+<text x="664" y="94" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">21</text>
+<text x="664" y="113" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">+5V</text>
+<rect x="706" y="70" width="64" height="54" rx="6" fill="#dc2626" stroke="#334155" stroke-width="1.5"/>
+<text x="738" y="94" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">22</text>
+<text x="738" y="113" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">+5V</text>
+<rect x="780" y="70" width="64" height="54" rx="6" fill="#dc2626" stroke="#334155" stroke-width="1.5"/>
+<text x="812" y="94" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">23</text>
+<text x="812" y="113" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">+5V</text>
+<rect x="854" y="70" width="64" height="54" rx="6" fill="#111" stroke="#334155" stroke-width="1.5"/>
+<text x="886" y="94" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">24</text>
+<text x="886" y="113" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">GND</text>
+<rect x="40" y="160" width="64" height="54" rx="6" fill="#f97316" stroke="#334155" stroke-width="1.5"/>
+<text x="72" y="184" font-size="14" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">1</text>
+<text x="72" y="203" font-size="11" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">+3,3V</text>
+<rect x="114" y="160" width="64" height="54" rx="6" fill="#f97316" stroke="#334155" stroke-width="1.5"/>
+<text x="146" y="184" font-size="14" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">2</text>
+<text x="146" y="203" font-size="11" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">+3,3V</text>
+<rect x="188" y="160" width="64" height="54" rx="6" fill="#111" stroke="#334155" stroke-width="1.5"/>
+<text x="220" y="184" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">3</text>
+<text x="220" y="203" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">GND</text>
+<rect x="262" y="160" width="64" height="54" rx="6" fill="#dc2626" stroke="#334155" stroke-width="1.5"/>
+<text x="294" y="184" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">4</text>
+<text x="294" y="203" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">+5V</text>
+<rect x="336" y="160" width="64" height="54" rx="6" fill="#111" stroke="#334155" stroke-width="1.5"/>
+<text x="368" y="184" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">5</text>
+<text x="368" y="203" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">GND</text>
+<rect x="410" y="160" width="64" height="54" rx="6" fill="#dc2626" stroke="#334155" stroke-width="1.5"/>
+<text x="442" y="184" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">6</text>
+<text x="442" y="203" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">+5V</text>
+<rect x="484" y="160" width="64" height="54" rx="6" fill="#111" stroke="#334155" stroke-width="1.5"/>
+<text x="516" y="184" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">7</text>
+<text x="516" y="203" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">GND</text>
+<rect x="558" y="160" width="64" height="54" rx="6" fill="#9ca3af" stroke="#334155" stroke-width="1.5"/>
+<text x="590" y="184" font-size="14" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">8</text>
+<text x="590" y="203" font-size="11" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">PWR_OK</text>
+<rect x="632" y="160" width="64" height="54" rx="6" fill="#7c3aed" stroke="#334155" stroke-width="1.5"/>
+<text x="664" y="184" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">9</text>
+<text x="664" y="203" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">+5VSB</text>
+<rect x="706" y="160" width="64" height="54" rx="6" fill="#eab308" stroke="#334155" stroke-width="1.5"/>
+<text x="738" y="184" font-size="14" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">10</text>
+<text x="738" y="203" font-size="11" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">+12V</text>
+<rect x="780" y="160" width="64" height="54" rx="6" fill="#eab308" stroke="#334155" stroke-width="1.5"/>
+<text x="812" y="184" font-size="14" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">11</text>
+<text x="812" y="203" font-size="11" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">+12V</text>
+<rect x="854" y="160" width="64" height="54" rx="6" fill="#f97316" stroke="#334155" stroke-width="1.5"/>
+<text x="886" y="184" font-size="14" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">12</text>
+<text x="886" y="203" font-size="11" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">+3,3V</text>
+<text x="40" y="255" font-size="13" fill="#1e293b" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Thử PSU: nối chân 16 (PS_ON#, xanh lá) với GND (đen) → nguồn phải chạy, quạt PSU quay.</text>
+<text x="40" y="278" font-size="12" fill="#64748b" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">5VSB (tím) có ngay khi cắm điện — mất 5VSB thì main không kích được. PWR_OK (xám) lên ≈5V sau khi nguồn ổn định.</text>
+</svg>

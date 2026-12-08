@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 410"><rect width="900" height="410" rx="14" fill="#fffdf7"/>
+<text x="450.0" y="28" font-size="16" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Nguồn VCORE nhiều pha (ví dụ 3 pha)</text>
+<rect x="30" y="130" width="150" height="110" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text x="105.0" y="181.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">IC PWM VCORE</text>
+<text x="105.0" y="198.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">đa pha</text>
+<rect x="260" y="70" width="150" height="56" rx="6" fill="#fff" stroke="#1e293b" stroke-width="2"/>
+<text x="335.0" y="94.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Pha 1</text>
+<text x="335.0" y="111.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">driver + 2 MOSFET / DrMOS</text>
+<polyline fill="none" stroke="#2563eb" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="180,150 220,150 220,98 260,98"/>
+<polyline fill="none" stroke="#7c3aed" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="410,98 450,98"/>
+<path d="M450,98 a9,9 0 0,1 18,0 a9,9 0 0,1 18,0 a9,9 0 0,1 18,0 a9,9 0 0,1 18,0" fill="none" stroke="#1e293b" stroke-width="2.4"/>
+<polyline fill="none" stroke="#b45309" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="522,98 580,98 580,195"/>
+<text x="486" y="84" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">PL1</text>
+<rect x="260" y="170" width="150" height="56" rx="6" fill="#fff" stroke="#1e293b" stroke-width="2"/>
+<text x="335.0" y="194.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Pha 2</text>
+<text x="335.0" y="211.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">driver + 2 MOSFET / DrMOS</text>
+<polyline fill="none" stroke="#2563eb" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="180,180 220,180 220,198 260,198"/>
+<polyline fill="none" stroke="#7c3aed" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="410,198 450,198"/>
+<path d="M450,198 a9,9 0 0,1 18,0 a9,9 0 0,1 18,0 a9,9 0 0,1 18,0 a9,9 0 0,1 18,0" fill="none" stroke="#1e293b" stroke-width="2.4"/>
+<polyline fill="none" stroke="#b45309" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="522,198 580,198 580,195"/>
+<text x="486" y="184" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">PL2</text>
+<rect x="260" y="270" width="150" height="56" rx="6" fill="#fff" stroke="#1e293b" stroke-width="2"/>
+<text x="335.0" y="294.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Pha 3</text>
+<text x="335.0" y="311.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">driver + 2 MOSFET / DrMOS</text>
+<polyline fill="none" stroke="#2563eb" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="180,210 220,210 220,298 260,298"/>
+<polyline fill="none" stroke="#7c3aed" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="410,298 450,298"/>
+<path d="M450,298 a9,9 0 0,1 18,0 a9,9 0 0,1 18,0 a9,9 0 0,1 18,0 a9,9 0 0,1 18,0" fill="none" stroke="#1e293b" stroke-width="2.4"/>
+<polyline fill="none" stroke="#b45309" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="522,298 580,298 580,195"/>
+<text x="486" y="284" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">PL3</text>
+<polyline fill="none" stroke="#b45309" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" points="580,195 640,195"/>
+<polyline fill="none" stroke="#1e293b" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="620,195 620,222.5"/>
+<polyline fill="none" stroke="#1e293b" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="620,232.5 620,260"/>
+<polyline fill="none" stroke="#1e293b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="606,222.5 634,222.5"/>
+<polyline fill="none" stroke="#1e293b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="606,232.5 634,232.5"/>
+<text x="638" y="231.5" font-size="11" fill="#64748b" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">tụ ra</text>
+<polyline fill="none" stroke="#475569" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="608,262 632,262"/>
+<polyline fill="none" stroke="#475569" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="613,267 627,267"/>
+<polyline fill="none" stroke="#475569" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="617,272 623,272"/>
+<rect x="660" y="160" width="200" height="70" rx="6" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
+<text x="760.0" y="191.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">CPU</text>
+<text x="760.0" y="208.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">+VCORE (≈0,6 – 1,5V)</text>
+<polyline fill="none" stroke="#0f766e" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" points="760,230 760,345 105,345 105,240"/>
+<text x="430" y="364" font-size="12" fill="#0f766e" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">SVID (SCLK · SDATA · ALERT#): CPU báo mức áp cần → IC chỉnh VCORE</text>
+<text x="105" y="290" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">CSP/CSN: đọc dòng từng pha</text>
+<text x="450.0" y="392" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Pha nào MOSFET chập → cả VCORE chập. Tách từng pha bằng cách nhấc cuộn cảm PL1, PL2… để tìm.</text>
+</svg>

@@ -21,7 +21,7 @@ const q = {
                       expected_return_date, accessories, note, status, received_by, partner_id)
                       VALUES (@ticket_code, @customer_name, @customer_phone, @device_model, @specs, @issue_desc, @estimated_price,
                       @expected_return_date, @accessories, @note, 'pending', @received_by, @partner_id)`),
-  staff: db.prepare(`SELECT id, full_name FROM users WHERE is_active = 1 ORDER BY role DESC, full_name`),
+  staff: db.prepare(`SELECT id, full_name FROM users WHERE is_active = 1 AND trainee = 0 ORDER BY role DESC, full_name`),
   revenue: db.prepare(`SELECT * FROM revenues WHERE type = 'repair' AND ref_id = ? ORDER BY id DESC`),
 };
 

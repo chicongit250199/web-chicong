@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 360"><rect width="900" height="360" rx="14" fill="#fffdf7"/>
+<text x="450.0" y="28" font-size="16" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">MOSFET: ký hiệu, chân G–D–S và cách đo bằng VOM (thang diode)</text>
+<polyline fill="none" stroke="#1e293b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="100,120 100,180"/>
+<polyline fill="none" stroke="#1e293b" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="70,170 94,170"/>
+<polyline fill="none" stroke="#1e293b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="94,170 94,125"/>
+<polyline fill="none" stroke="#1e293b" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="100,128 130,128 130,100"/>
+<polyline fill="none" stroke="#1e293b" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="100,172 130,172 130,200"/>
+<polyline fill="none" stroke="#1e293b" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="100,150 130,150 130,172"/>
+<polygon points="104,150 115,144 115,156" fill="#1e293b"/>
+<polyline fill="none" stroke="#1e293b" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="130,128 150,128"/>
+<polyline fill="none" stroke="#1e293b" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="130,172 150,172"/>
+<polygon points="142,160 158,160 150,144" fill="#7c3aed"/>
+<polyline fill="none" stroke="#7c3aed" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="142,142 158,142"/>
+<polyline fill="none" stroke="#7c3aed" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" points="150,128 150,172"/>
+<text x="130" y="94" font-size="14" fill="#dc2626" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">D</text>
+<text x="130" y="218" font-size="14" fill="#dc2626" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">S</text>
+<text x="62" y="175" font-size="14" fill="#2563eb" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">G</text>
+<text x="120" y="245" font-size="14" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Kênh N</text>
+<text x="120" y="268" font-size="12" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Mở khi VG cao hơn VS</text>
+<polyline fill="none" stroke="#1e293b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="280,120 280,180"/>
+<polyline fill="none" stroke="#1e293b" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="250,170 274,170"/>
+<polyline fill="none" stroke="#1e293b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="274,170 274,125"/>
+<polyline fill="none" stroke="#1e293b" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="280,128 310,128 310,100"/>
+<polyline fill="none" stroke="#1e293b" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="280,172 310,172 310,200"/>
+<polyline fill="none" stroke="#1e293b" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="280,150 310,150 310,172"/>
+<polygon points="306,150 295,144 295,156" fill="#1e293b"/>
+<polyline fill="none" stroke="#1e293b" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="310,128 330,128"/>
+<polyline fill="none" stroke="#1e293b" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="310,172 330,172"/>
+<polygon points="322,160 338,160 330,144" fill="#7c3aed"/>
+<polyline fill="none" stroke="#7c3aed" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="322,142 338,142"/>
+<polyline fill="none" stroke="#7c3aed" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" points="330,128 330,172"/>
+<text x="310" y="94" font-size="14" fill="#dc2626" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">S</text>
+<text x="310" y="218" font-size="14" fill="#dc2626" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">D</text>
+<text x="242" y="175" font-size="14" fill="#2563eb" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">G</text>
+<text x="300" y="245" font-size="14" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Kênh P</text>
+<text x="300" y="268" font-size="12" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Mở khi VG thấp hơn VS</text>
+<text x="210" y="300" font-size="12" fill="#7c3aed" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Mũi tên tím = diode thân (có sẵn bên trong)</text>
+<polyline fill="none" stroke="#e2e8f0" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" points="420,46 420,340"/>
+<text x="450" y="66" font-size="14" fill="#1e293b" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Đo MOSFET kênh N (đã tháo ra, thang diode)</text>
+<rect x="450" y="100" width="420" height="42" rx="8" fill="#fff" stroke="#e2e8f0" stroke-width="1.2"/>
+<text x="464" y="126" font-size="13" fill="#1e293b" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Que đỏ S – que đen D</text>
+<text x="690" y="126" font-size="14" fill="#0f766e" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">0,4 – 0,7V</text>
+<text x="740" y="126" font-size="12" fill="#0f766e" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">diode thân — tốt</text>
+<rect x="450" y="152" width="420" height="42" rx="8" fill="#fff" stroke="#e2e8f0" stroke-width="1.2"/>
+<text x="464" y="178" font-size="13" fill="#1e293b" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Que đỏ D – que đen S</text>
+<text x="690" y="178" font-size="14" fill="#0f766e" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">OL</text>
+<text x="740" y="178" font-size="12" fill="#0f766e" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">bình thường</text>
+<rect x="450" y="204" width="420" height="42" rx="8" fill="#fff" stroke="#e2e8f0" stroke-width="1.2"/>
+<text x="464" y="230" font-size="13" fill="#1e293b" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">G – S, G – D (2 chiều)</text>
+<text x="690" y="230" font-size="14" fill="#0f766e" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">OL</text>
+<text x="740" y="230" font-size="12" fill="#0f766e" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">bình thường</text>
+<rect x="450" y="256" width="420" height="42" rx="8" fill="#fef2f2" stroke="#e2e8f0" stroke-width="1.2"/>
+<text x="464" y="282" font-size="13" fill="#1e293b" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">D – S cả 2 chiều ≈ 0</text>
+<text x="690" y="282" font-size="14" fill="#dc2626" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">0,00x</text>
+<text x="740" y="282" font-size="12" fill="#dc2626" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">CHẬP — thay MOSFET</text>
+<text x="450" y="325" font-size="12" fill="#64748b" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Chập 3 chân để xả gate trước khi đo. Đo trên main: so với main tốt.</text>
+</svg>

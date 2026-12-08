@@ -1,0 +1,87 @@
+<%- include('../app/_top') %>
+<%# Một bài giáo trình (Đào tạo - HTKT). edit = true: form sửa / thêm bài (quản lý) %>
+<div class="page-title">
+  <h1><%- icon('book', 'h-6 w-6 text-brand-600') %><%= edit ? (l.slug === 'new' ? 'Thêm bài giáo trình' : 'Sửa bài') : l.title %></h1>
+  <div class="flex gap-2">
+    <a href="/staff/training?tab=course" class="btn-secondary"><%- icon('arrowLeft', 'h-4 w-4') %>Mục lục</a>
+    <% if (isManager && !edit) { %><a href="/staff/training/lesson/<%= l.slug %>/edit" class="btn-secondary"><%- icon('edit', 'h-4 w-4') %>Sửa</a><% } %>
+  </div>
+</div>
+
+<div class="grid gap-4 lg:grid-cols-[17rem_1fr]">
+  <%# mục lục bên trái (máy tính); điện thoại: thu gọn %>
+  <aside class="order-2 lg:order-1" x-data="{ open: false }">
+    <button type="button" class="btn-secondary mb-2 w-full lg:hidden" @click="open = !open"><%- icon('list', 'h-4 w-4') %><span x-text="open ? 'Ẩn mục lục' : 'Xem mục lục'"></span></button>
+    <nav class="card max-h-[75vh] space-y-3 overflow-y-auto p-3 text-sm lg:sticky lg:top-20 lg:block" :class="open ? '' : 'hidden'">
+      <% let k = 0; toc.forEach(g => { %>
+        <div>
+          <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500"><%= g.chapter %></p>
+          <% g.lessons.forEach(x => { k++; %>
+            <a href="/staff/training/lesson/<%= x.slug %>" class="block rounded-md px-2 py-1 <%= x.slug === l.slug ? 'bg-brand-600 text-white' : 'hover:bg-slate-100 dark:hover:bg-slate-800' %>"><%= k %>. <%= x.title %><% if (!edit && done.has(x.id)) { %> <span class="<%= x.slug === l.slug ? '' : 'text-brand-600' %>">✓</span><% } %></a>
+          <% }) %>
+        </div>
+      <% }) %>
+    </nav>
+  </aside>
+
+  <div class="order-1 min-w-0 lg:order-2">
+  <% if (!edit) { %>
+    <article class="card">
+      <p class="mb-1 text-xs font-medium uppercase tracking-wide text-brand-600"><%= l.chapter %> · Bài <%= pos %>/<%= total %></p>
+      <% if (l.summary) { %><p class="mb-4 text-sm text-slate-500"><%= l.summary %></p><% } %>
+      <div class="lesson"><%- html %></div>
+      <form method="post" action="/staff/training/lesson/<%= l.slug %>/done" class="mt-6 flex flex-wrap items-center gap-3 border-t border-slate-200 pt-4 dark:border-slate-800">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <% if (done.has(l.id)) { %>
+          <span class="badge-green"><%- icon('check', 'h-3.5 w-3.5') %> Đã học bài này</span>
+          <button class="text-xs text-slate-500 hover:underline">Bỏ đánh dấu</button>
+        <% } else { %>
+          <% if (next) { %><input type="hidden" name="next" value="<%= next.slug %>"><% } %>
+          <button class="btn-primary"><%- icon('check', 'h-4 w-4') %>Đánh dấu đã học<%= next ? ' → bài sau' : '' %></button>
+        <% } %>
+      </form>
+      <p class="mt-4 text-xs text-slate-400">Cập nhật <%= fmt.date(l.updated_at) %><%= l.editor ? ' · ' + l.editor : '' %></p>
+    </article>
+    <nav class="mt-4 grid grid-cols-2 gap-3">
+      <% if (prev) { %><a href="/staff/training/lesson/<%= prev.slug %>" class="card p-3 hover:border-brand-400"><span class="block text-xs text-slate-500">← Bài trước</span><span class="font-medium"><%= prev.title %></span></a><% } else { %><span></span><% } %>
+      <% if (next) { %><a href="/staff/training/lesson/<%= next.slug %>" class="card p-3 text-right hover:border-brand-400"><span class="block text-xs text-slate-500">Bài sau →</span><span class="font-medium"><%= next.title %></span></a><% } %>
+    </nav>
+  <% } else { %>
+    <form method="post" action="/staff/training/lesson/<%= l.slug %>" class="card space-y-3" x-data="{ body: <%= JSON.stringify(l.body) %> }">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="grid gap-3 sm:grid-cols-[1fr_6rem]">
+        <label class="block"><span class="label req">Chương</span>
+          <input name="chapter" value="<%= l.chapter %>" class="input" required maxlength="120" list="chapters"></label>
+        <label class="block"><span class="label">Thứ tự chương</span><input name="chapter_sort" type="number" min="0" value="<%= l.chapter_sort %>" class="input"></label>
+      </div>
+      <datalist id="chapters"><% (chapters || []).forEach(c => { %><option value="<%= c.chapter %>"><% }) %></datalist>
+      <div class="grid gap-3 sm:grid-cols-[1fr_6rem]">
+        <label class="block"><span class="label req">Tiêu đề bài</span><input name="title" value="<%= l.title %>" class="input" required maxlength="200"></label>
+        <label class="block"><span class="label">Thứ tự bài</span><input name="sort" type="number" min="0" value="<%= l.sort %>" class="input"></label>
+      </div>
+      <label class="block"><span class="label">Tóm tắt <span class="font-normal text-slate-400">(1 dòng, hiện ở mục lục)</span></span>
+        <input name="summary" value="<%= l.summary %>" class="input" maxlength="300"></label>
+      <label class="block"><span class="label">Nội dung</span>
+        <textarea name="body" x-model="body" rows="22" class="input font-mono text-sm" maxlength="60000"></textarea></label>
+      <details class="text-xs text-slate-500"><summary class="cursor-pointer">Cách viết nội dung</summary>
+        <ul class="mt-1 list-disc space-y-0.5 pl-5">
+          <li><code>## Tiêu đề mục</code>, <code>### Tiêu đề nhỏ</code></li>
+          <li><code>- gạch đầu dòng</code> (thụt 2 dấu cách = cấp 2), <code>1. danh sách số</code></li>
+          <li><code>**chữ đậm**</code>, <code>*nghiêng*</code>, <code>`mã`</code>, <code>[chữ](https://link)</code></li>
+          <li><code>&gt; ghi chú</code> → khung vàng lưu ý</li>
+          <li>Bảng: <code>| Cột 1 | Cột 2 |</code>, dòng 2 <code>|---|---|</code></li>
+          <li>Hình: <code>![chú thích](/img/lessons/ten.svg)</code> (chỉ ảnh trong web: /img/ hoặc /uploads/)</li>
+        </ul></details>
+      <div class="flex flex-wrap justify-end gap-2">
+        <a href="<%= l.slug === 'new' ? '/staff/training?tab=course' : '/staff/training/lesson/' + l.slug %>" class="btn-secondary">Hủy</a>
+        <button class="btn-primary">Lưu</button>
+      </div>
+    </form>
+    <% if (l.slug !== 'new') { %>
+      <form method="post" action="/staff/training/lesson/<%= l.slug %>/delete" class="mt-3 text-right" data-confirm="Xóa bài này khỏi giáo trình?">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="text-xs text-red-600 hover:underline">Xóa bài</button></form>
+    <% } %>
+  <% } %>
+  </div>
+</div>
+<%- include('../app/_bottom') %>

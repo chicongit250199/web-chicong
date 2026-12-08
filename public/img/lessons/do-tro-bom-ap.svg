@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 340"><rect width="920" height="340" rx="14" fill="#fffdf7"/>
+<text x="460.0" y="28" font-size="16" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Đo trở kháng rail và bơm áp tìm chập</text>
+<text x="40" y="62" font-size="14" fill="#1e293b" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">A. Đo trở kháng (máy đã ngắt nguồn)</text>
+<rect x="60" y="90" width="120" height="170" rx="14" fill="#fde68a" stroke="#b45309" stroke-width="2"/>
+<rect x="76" y="106" width="88" height="44" rx="4" fill="#ecfccb" stroke="#4d7c0f" stroke-width="1.5"/>
+<text x="120" y="136" font-size="18" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">0,512</text>
+<text x="120" y="180" font-size="11" fill="#1e293b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">thang diode</text>
+<circle cx="95" cy="235" r="8" fill="#111" stroke="none" stroke-width="2"/>
+<circle cx="145" cy="235" r="8" fill="#dc2626" stroke="none" stroke-width="2"/>
+<rect x="250" y="110" width="150" height="50" rx="6" fill="#fff" stroke="#1e293b" stroke-width="2"/>
+<text x="325.0" y="131.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Rail (VD +3VALW)</text>
+<text x="325.0" y="148.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">chân cuộn cảm / tụ</text>
+<rect x="250" y="200" width="150" height="50" rx="6" fill="#fff" stroke="#1e293b" stroke-width="2"/>
+<text x="325.0" y="221.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">GND</text>
+<text x="325.0" y="238.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">vỏ cổng USB, lỗ ốc</text>
+<polyline fill="none" stroke="#111" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="95,235 95,290 215,290 215,135 250,135"/>
+<text x="222" y="104" font-size="11" fill="#1e293b" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">que đen</text>
+<polyline fill="none" stroke="#dc2626" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="145,235 145,275 230,275 230,225 250,225"/>
+<text x="205" y="268" font-size="11" fill="#dc2626" text-anchor="end" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">que đỏ</text>
+<text x="40" y="320" font-size="12" fill="#0f766e" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Ghi giá trị → so với main tốt. ≈ 0 cả 2 chiều = chập.</text>
+<polyline fill="none" stroke="#e2e8f0" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" points="450,46 450,330"/>
+<text x="480" y="62" font-size="14" fill="#1e293b" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">B. Bơm áp (rail đã chập)</text>
+<rect x="480" y="90" width="170" height="120" rx="10" fill="#e2e8f0" stroke="#475569" stroke-width="2"/>
+<text x="565" y="118" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Nguồn đo DC</text>
+<text x="565" y="146" font-size="16" fill="#dc2626" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">1,00 V</text>
+<text x="565" y="170" font-size="12" fill="#2563eb" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">giới hạn 2,00 A</text>
+<circle cx="525" cy="192" r="7" fill="#111" stroke="none" stroke-width="2"/>
+<circle cx="605" cy="192" r="7" fill="#dc2626" stroke="none" stroke-width="2"/>
+<polyline fill="none" stroke="#dc2626" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="605,192 605,240 700,240 700,160 730,160"/>
+<polyline fill="none" stroke="#111" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="525,192 525,280 730,280"/>
+<rect x="730" y="130" width="160" height="60" rx="6" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
+<text x="810.0" y="156.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Rail chập</text>
+<text x="810.0" y="173.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">bơm vào chân cuộn cảm</text>
+<rect x="730" y="255" width="160" height="50" rx="6" fill="#fff" stroke="#1e293b" stroke-width="2"/>
+<text x="810.0" y="285.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">GND</text>
+<text x="810" y="225" font-size="12" fill="#ea580c" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">→ dò linh kiện nóng</text>
+<text x="480" y="325" font-size="11" fill="#64748b" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Áp ≤ áp rail, bắt đầu thấp, giới hạn dòng.</text>
+</svg>

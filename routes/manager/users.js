@@ -3,12 +3,13 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const db = require('../../db');
 const v = require('../../services/validate');
+const attendance = require('../../services/attendance');
 
 const router = express.Router();
 
 const q = {
   list: db.prepare(`SELECT u.*, (SELECT COUNT(*) FROM tasks t WHERE t.assigned_to = u.id AND t.status IN ('pending','processing')) AS open_tasks
-                    FROM users u ORDER BY u.role DESC, u.is_active DESC, u.full_name`),
+                    FROM users u ORDER BY u.trainee, u.role DESC, u.is_active DESC, u.full_name`),
   get: db.prepare('SELECT * FROM users WHERE id = ?'),
   activeManagers: db.prepare(`SELECT COUNT(*) c FROM users WHERE role = 'manager' AND is_active = 1 AND id <> ?`),
 };
@@ -17,20 +18,43 @@ const createSchema = v.z.object({
   username: v.z.string().trim().regex(/^[a-zA-Z0-9._-]{3,32}$/, 'Tên đăng nhập 3-32 ký tự: chữ không dấu, số, . _ -'),
   full_name: v.reqText('Nhập họ tên', 100),
   password: v.z.string().min(6, 'Mật khẩu tối thiểu 6 ký tự').max(100),
-  role: v.oneOf(['staff', 'manager'], 'Chọn vai trò'),
+  role: v.oneOf(['staff', 'trainee', 'manager'], 'Chọn vai trò'),
 });
+// Vai trò trên form -> cột DB: học viên = role 'staff' + trainee = 1 (chỉ vào mục Đào tạo - HTKT)
+const roleCols = r => (r === 'trainee' ? { role: 'staff', trainee: 1 } : { role: r, trainee: 0 });
 
 router.get('/users', (req, res) => {
   res.locals.nav = 'm-users'; // tab trong trang Hệ thống
   res.render('manager/users', { title: 'Nhân viên - Zalo', users: q.list.all(), scripts: ['/js/zalo.js'] });
 });
 
+// ---- Chấm công: ngày có thao tác trên web = có đi làm (services/attendance.js) ----
+router.get('/users/attendance', (req, res) => {
+  const now = attendance.vnDay().slice(0, 7);
+  const ym = /^\d{4}-(0[1-9]|1[0-2])$/.test(req.query.m || '') ? req.query.m : now;
+  const data = attendance.month(ym);
+  if (req.query.format === 'csv') {
+    const hm = iso => (iso ? new Date(new Date(iso).getTime() + 7 * 3600e3).toISOString().slice(11, 16) : '');
+    const esc = x => `"${String(x).replace(/"/g, '""')}"`;
+    const lines = [['Nhân viên', 'Tài khoản', ...data.cols.map(c => c.d), 'Số ngày công'].map(esc).join(',')];
+    for (const u of data.users) lines.push([u.full_name, u.username, ...data.cols.map(c => { const r = u.days[c.d]; return r ? `${hm(r.first_at)}-${hm(r.last_at)}` : ''; }), u.total].map(esc).join(','));
+    res.set('Content-Type', 'text/csv; charset=utf-8');
+    res.set('Content-Disposition', `attachment; filename="cham-cong-${ym}.csv"`);
+    return res.send('﻿' + lines.join('\r\n'));
+  }
+  const [y, m] = ym.split('-').map(Number);
+  const shift = k => { const d = new Date(Date.UTC(y, m - 1 + k, 1)); return d.toISOString().slice(0, 7); };
+  res.locals.nav = 'm-users';
+  res.render('manager/attendance', { title: 'Chấm công', ...data, prev: shift(-1), next: ym < now ? shift(1) : null, isNow: ym === now });
+});
+
 router.post('/users', (req, res) => {
   const { data, error } = v.parse(createSchema, req.body);
   if (error) { req.flash('error', error); return res.redirect('/manager/users'); }
   try {
-    db.prepare('INSERT INTO users (username, password_hash, full_name, role) VALUES (?, ?, ?, ?)')
-      .run(data.username, bcrypt.hashSync(data.password, 10), data.full_name, data.role);
+    const rc = roleCols(data.role);
+    db.prepare('INSERT INTO users (username, password_hash, full_name, role, trainee) VALUES (?, ?, ?, ?, ?)')
+      .run(data.username, bcrypt.hashSync(data.password, 10), data.full_name, rc.role, rc.trainee);
     req.flash('success', `Đã tạo tài khoản ${data.username}.`);
   } catch (e) {
     req.flash('error', /UNIQUE/.test(e.message) ? 'Tên đăng nhập đã tồn tại.' : e.message);
@@ -48,10 +72,11 @@ function guard(req, target, action) {
 
 router.post('/users/:id', (req, res) => {
   const target = q.get.get(req.params.id);
-  const { data, error } = v.parse(v.z.object({ full_name: v.reqText('Nhập họ tên', 100), role: v.oneOf(['staff', 'manager']) }), req.body);
-  const err = error || guard(req, target, target && target.role === 'manager' && data && data.role === 'staff' ? 'demote' : 'edit');
+  const { data, error } = v.parse(v.z.object({ full_name: v.reqText('Nhập họ tên', 100), role: v.oneOf(['staff', 'trainee', 'manager']) }), req.body);
+  const err = error || guard(req, target, target && target.role === 'manager' && data && data.role !== 'manager' ? 'demote' : 'edit');
   if (err) { req.flash('error', err); return res.redirect('/manager/users'); }
-  db.prepare('UPDATE users SET full_name = ?, role = ? WHERE id = ?').run(data.full_name, data.role, target.id);
+  const rc = roleCols(data.role);
+  db.prepare('UPDATE users SET full_name = ?, role = ?, trainee = ? WHERE id = ?').run(data.full_name, rc.role, rc.trainee, target.id);
   req.flash('success', `Đã cập nhật ${target.username}.`);
   res.redirect('/manager/users');
 });

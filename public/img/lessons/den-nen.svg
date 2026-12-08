@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420"><rect width="960" height="420" rx="14" fill="#fffdf7"/>
+<text x="480.0" y="28" font-size="16" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Nguồn màn hình laptop (eDP) và đèn nền</text>
+<rect x="20" y="70" width="150" height="60" rx="6" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+<text x="95.0" y="96.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">PCH / CPU</text>
+<text x="95.0" y="113.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">tín hiệu eDP</text>
+<rect x="20" y="170" width="150" height="50" rx="6" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
+<text x="95.0" y="200.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">+3VS</text>
+<rect x="20" y="260" width="150" height="50" rx="6" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
+<text x="95.0" y="290.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">B+ (19V)</text>
+<rect x="240" y="160" width="150" height="70" rx="6" fill="#fff" stroke="#1e293b" stroke-width="2"/>
+<text x="315.0" y="191.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Load switch</text>
+<text x="315.0" y="208.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">LCD VDD 3,3V</text>
+<rect x="240" y="250" width="150" height="70" rx="6" fill="#fff" stroke="#1e293b" stroke-width="2"/>
+<text x="315.0" y="281.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Cầu chì</text>
+<text x="315.0" y="298.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">BL_PWR</text>
+<polyline fill="none" stroke="#dc2626" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="170,195 240,195"/>
+<polygon points="240,195 231.7,198.5 231.7,191.5" fill="#dc2626"/>
+<polyline fill="none" stroke="#dc2626" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="170,285 240,285"/>
+<polygon points="240,285 231.7,288.5 231.7,281.5" fill="#dc2626"/>
+<polyline fill="none" stroke="#7c3aed" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4" points="95,130 95,150 315,150 315,160"/>
+<text x="200" y="145" font-size="11" fill="#7c3aed" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">EDP_VDDEN</text>
+<rect x="470" y="50" width="230" height="320" rx="10" fill="#f1f5f9" stroke="#1e293b" stroke-width="2"/>
+<text x="585" y="70" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Đầu cáp màn (eDP)</text>
+<text x="490" y="104" font-size="12" fill="#7c3aed" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Dữ liệu eDP (AUX, lane)</text>
+<text x="490" y="199" font-size="12" fill="#dc2626" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">LCD_VDD 3,3V</text>
+<text x="490" y="289" font-size="12" fill="#dc2626" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">BL_PWR (B+)</text>
+<text x="490" y="324" font-size="12" fill="#ea580c" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">BL_EN</text>
+<text x="490" y="354" font-size="12" fill="#ea580c" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">PWM độ sáng</text>
+<polyline fill="none" stroke="#7c3aed" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="170,100 470,100"/>
+<polygon points="470,100 461.7,103.5 461.7,96.5" fill="#7c3aed"/>
+<polyline fill="none" stroke="#dc2626" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="390,195 470,195"/>
+<polygon points="470,195 461.7,198.5 461.7,191.5" fill="#dc2626"/>
+<polyline fill="none" stroke="#dc2626" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="390,285 470,285"/>
+<polygon points="470,285 461.7,288.5 461.7,281.5" fill="#dc2626"/>
+<polyline fill="none" stroke="#ea580c" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4" points="95,70 95,50 440,50 440,350 470,350"/>
+<polyline fill="none" stroke="#ea580c" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4" points="440,320 470,320"/>
+<text x="300" y="66" font-size="11" fill="#ea580c" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">BL_EN, PWM từ PCH / EC</text>
+<rect x="760" y="110" width="180" height="70" rx="6" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+<text x="850.0" y="141.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Tấm nền LCD</text>
+<text x="850.0" y="158.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">cần LCD_VDD + dữ liệu</text>
+<rect x="760" y="230" width="180" height="90" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text x="850.0" y="271.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Mạch đèn nền</text>
+<text x="850.0" y="288.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">boost lên ~30–45V</text>
+<text x="850" y="340" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">thường nằm trong màn hình</text>
+<polyline fill="none" stroke="#2563eb" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="700,145 760,145"/>
+<polygon points="760,145 751.7,148.5 751.7,141.5" fill="#2563eb"/>
+<polyline fill="none" stroke="#b45309" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="700,275 760,275"/>
+<polygon points="760,275 751.7,278.5 751.7,271.5" fill="#b45309"/>
+<text x="480.0" y="395" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Màn tối, soi đèn pin thấy hình → đèn nền: đo BL_PWR, BL_EN, PWM. Không hình hẳn → LCD_VDD, cáp, tín hiệu eDP.</text>
+</svg>

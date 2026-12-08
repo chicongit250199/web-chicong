@@ -20,5 +20,6 @@ router.use(require('./pcParts'));
 router.use(require('./partners'));
 router.use(require('./debts'));
 router.use(require('./print'));
+router.use(require('./training'));
 
 module.exports = router;

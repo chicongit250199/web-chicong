@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 400"><rect width="960" height="400" rx="14" fill="#fffdf7"/>
+<text x="480.0" y="28" font-size="16" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Mainboard PC: nguồn ATX và đường kích nguồn</text>
+<rect x="20" y="140" width="150" height="120" rx="6" fill="#e2e8f0" stroke="#475569" stroke-width="2"/>
+<text x="95.0" y="205.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Nguồn ATX (PSU)</text>
+<text x="95" y="225" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">5VSB · 12V · 5V · 3,3V</text>
+<rect x="250" y="60" width="170" height="56" rx="6" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+<text x="335.0" y="84.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Super I/O / EC</text>
+<text x="335.0" y="101.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">nút nguồn, quạt, PS_ON#</text>
+<rect x="250" y="170" width="170" height="56" rx="6" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+<text x="335.0" y="194.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">PCH (chipset)</text>
+<text x="335.0" y="211.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">SLP_S3#, PLTRST#</text>
+<rect x="250" y="290" width="170" height="56" rx="6" fill="#fff" stroke="#1e293b" stroke-width="2"/>
+<text x="335.0" y="314.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Chip BIOS</text>
+<text x="335.0" y="331.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">SPI 3,3V (thường)</text>
+<rect x="520" y="60" width="180" height="56" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text x="610.0" y="84.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">VRM CPU</text>
+<text x="610.0" y="101.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">nhiều pha, từ 12V EPS</text>
+<rect x="520" y="170" width="180" height="56" rx="6" fill="#fff" stroke="#1e293b" stroke-width="2"/>
+<text x="610.0" y="194.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Nguồn RAM</text>
+<text x="610.0" y="211.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">DDR4 1,2V · DDR5 trên thanh RAM</text>
+<rect x="520" y="290" width="180" height="56" rx="6" fill="#fff" stroke="#1e293b" stroke-width="2"/>
+<text x="610.0" y="314.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Nguồn phụ</text>
+<text x="610.0" y="331.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">1,8V, 1,05V, VCCSA…</text>
+<rect x="790" y="100" width="150" height="120" rx="6" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
+<text x="865.0" y="165.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">CPU</text>
+<polyline fill="none" stroke="#7c3aed" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="170,160 210,160 210,88 250,88"/>
+<text x="214" y="80" font-size="11" fill="#7c3aed" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">5VSB</text>
+<polyline fill="none" stroke="#16a34a" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4" points="250,104 190,104 190,220 170,220"/>
+<text x="196" y="150" font-size="11" fill="#15803d" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">PS_ON#</text>
+<polyline fill="none" stroke="#475569" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="4 4" points="170,250 230,250 230,198 250,198"/>
+<text x="176" y="272" font-size="11" fill="#475569" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">PWR_OK (xám)</text>
+<polyline fill="none" stroke="#b45309" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="170,180 480,180 480,88 520,88"/>
+<text x="470" y="150" font-size="11" fill="#b45309" text-anchor="end" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">12V EPS 8 chân</text>
+<polyline fill="none" stroke="#b45309" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="700,88 750,88 750,140 790,140"/>
+<polyline fill="none" stroke="#7c3aed" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4" points="335,116 335,170"/>
+<text x="480.0" y="375" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Bấm nút → SIO báo PCH → PCH nhả SLP_S3# → SIO kéo PS_ON# xuống 0V → PSU bật 12V/5V/3,3V → PWR_OK → VRM CPU → PLTRST#</text>
+</svg>

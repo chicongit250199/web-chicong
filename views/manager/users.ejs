@@ -5,6 +5,7 @@
     <button type="button" @click="m = 'create'" class="btn-primary"><%- icon('plusSquare', 'h-4 w-4') %>Thêm tài khoản</button>
   </div>
   <%- include('_system_tabs', { sysTab: 'users' }) %>
+  <%- include('_users_subtabs', { sub: 'accounts' }) %>
   <%# ---- Thông báo Zalo: trạng thái bot ---- %>
   <section class="card mb-4">
     <div class="flex flex-wrap items-start justify-between gap-3">
@@ -49,7 +50,7 @@
         <tr class="<%= x.is_active ? '' : 'opacity-60' %>">
           <td class="font-medium"><%= x.full_name %><%= x.id === user.id ? ' (bạn)' : '' %></td>
           <td class="font-mono text-xs"><%= x.username %></td>
-          <td><span class="<%= x.role === 'manager' ? 'badge-violet' : 'badge-blue' %>"><%= x.role === 'manager' ? 'Quản lý' : 'Nhân viên' %></span></td>
+          <td><span class="<%= x.trainee ? 'badge-amber' : x.role === 'manager' ? 'badge-violet' : 'badge-blue' %>"><%= x.trainee ? 'Học viên' : x.role === 'manager' ? 'Quản lý' : 'Nhân viên' %></span></td>
           <td><span class="<%= x.is_active ? 'badge-green' : 'badge-red' %>"><%= x.is_active ? 'Hoạt động' : 'Đã khóa' %></span></td>
           <td class="whitespace-nowrap">
             <% if (x.zalo_chat_id) { %>
@@ -66,7 +67,7 @@
           <td class="text-right tabular-nums"><%= x.open_tasks %></td>
           <td class="whitespace-nowrap text-xs"><%= fmt.datetime(x.created_at) %></td>
           <td class="whitespace-nowrap text-right">
-            <button type="button" title="Sửa" @click="u = <%= JSON.stringify({ id: x.id, username: x.username, full_name: x.full_name, role: x.role }) %>; m = 'edit'" class="rounded-md p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800"><%- icon('edit', 'h-4 w-4') %></button>
+            <button type="button" title="Sửa" @click="u = <%= JSON.stringify({ id: x.id, username: x.username, full_name: x.full_name, role: x.trainee ? 'trainee' : x.role }) %>; m = 'edit'" class="rounded-md p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800"><%- icon('edit', 'h-4 w-4') %></button>
             <button type="button" title="Đổi mật khẩu" @click="u = <%= JSON.stringify({ id: x.id, username: x.username }) %>; m = 'password'" class="rounded-md p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800"><%- icon('key', 'h-4 w-4') %></button>
             <% if (x.id !== user.id) { %>
               <form method="post" action="/manager/users/<%= x.id %>/toggle" class="inline">
@@ -145,7 +146,7 @@
         <label class="block"><span class="label req">Họ tên</span><input name="full_name" class="input" required></label>
         <label class="block"><span class="label req">Tên đăng nhập</span><input name="username" class="input" required pattern="[a-zA-Z0-9._\-]{3,32}" autocomplete="off"></label>
         <label class="block"><span class="label req">Mật khẩu</span><input name="password" type="text" class="input" required minlength="6" autocomplete="new-password"></label>
-        <label class="block"><span class="label">Vai trò</span><select name="role" class="input"><option value="staff">Nhân viên</option><option value="manager">Quản lý</option></select></label>
+        <label class="block"><span class="label">Vai trò</span><select name="role" class="input"><option value="staff">Nhân viên</option><option value="trainee">Học viên (chỉ vào mục Đào tạo - HTKT)</option><option value="manager">Quản lý</option></select></label>
         <div class="flex justify-end gap-2 pt-2"><button type="button" @click="m = null" class="btn-secondary">Hủy</button><button class="btn-primary">Tạo</button></div>
       </form>
     </div>
@@ -156,7 +157,7 @@
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <h3 class="text-lg font-semibold">Sửa tài khoản <span class="font-mono text-base" x-text="u.username"></span></h3>
         <label class="block"><span class="label req">Họ tên</span><input name="full_name" :value="u.full_name" class="input" required></label>
-        <label class="block"><span class="label">Vai trò</span><select name="role" class="input"><option value="staff" :selected="u.role === 'staff'">Nhân viên</option><option value="manager" :selected="u.role === 'manager'">Quản lý</option></select></label>
+        <label class="block"><span class="label">Vai trò</span><select name="role" class="input"><option value="staff" :selected="u.role === 'staff'">Nhân viên</option><option value="trainee" :selected="u.role === 'trainee'">Học viên (chỉ vào mục Đào tạo - HTKT)</option><option value="manager" :selected="u.role === 'manager'">Quản lý</option></select></label>
         <div class="flex justify-end gap-2 pt-2"><button type="button" @click="m = null" class="btn-secondary">Hủy</button><button class="btn-primary">Lưu</button></div>
       </form>
     </div>

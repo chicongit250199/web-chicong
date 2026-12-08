@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 360"><rect width="920" height="360" rx="14" fill="#fffdf7"/>
+<text x="460.0" y="28" font-size="16" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Sạc USB-C PD: đàm phán 5V → 20V</text>
+<rect x="20" y="80" width="140" height="70" rx="6" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
+<text x="90.0" y="111.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Adapter USB-C</text>
+<text x="90.0" y="128.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">0V → 5V khi nhận máy</text>
+<rect x="200" y="70" width="110" height="220" rx="10" fill="#f1f5f9" stroke="#1e293b" stroke-width="2"/>
+<text x="255" y="62" font-size="12" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Cổng Type-C</text>
+<text x="255" y="100" font-size="13" fill="#dc2626" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">VBUS</text>
+<text x="255" y="140" font-size="13" fill="#2563eb" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">CC1 / CC2</text>
+<text x="255" y="180" font-size="13" fill="#64748b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">SBU</text>
+<text x="255" y="220" font-size="13" fill="#64748b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">D+ / D−</text>
+<text x="255" y="260" font-size="13" fill="#475569" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">GND</text>
+<polyline fill="none" stroke="#dc2626" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="160,115 200,115"/>
+<rect x="400" y="180" width="160" height="70" rx="6" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+<text x="480.0" y="211.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">IC PD</text>
+<text x="480.0" y="228.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">TPS6598x, CCGx…</text>
+<polyline fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="310,136 360,136 360,215 400,215"/>
+<text x="372" y="160" font-size="12" fill="#2563eb" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">CC</text>
+<rect x="400" y="70" width="160" height="60" rx="6" fill="#fff" stroke="#1e293b" stroke-width="2"/>
+<text x="480.0" y="105.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">MOSFET VBUS</text>
+<polyline fill="none" stroke="#dc2626" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="310,96 400,96"/>
+<polyline fill="none" stroke="#2563eb" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4" points="480,180 480,130"/>
+<text x="486" y="160" font-size="11" fill="#2563eb" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">mở</text>
+<rect x="620" y="70" width="140" height="60" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text x="690.0" y="96.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">IC sạc</text>
+<text x="690.0" y="113.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">buck-boost</text>
+<polyline fill="none" stroke="#dc2626" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="560,100 620,100"/>
+<polygon points="620,100 611.7,103.5 611.7,96.5" fill="#dc2626"/>
+<rect x="800" y="70" width="100" height="60" rx="6" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
+<text x="850.0" y="105.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">B+</text>
+<polyline fill="none" stroke="#dc2626" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="760,100 800,100"/>
+<polygon points="800,100 791.7,103.5 791.7,96.5" fill="#dc2626"/>
+<rect x="620" y="190" width="140" height="50" rx="6" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+<text x="690.0" y="220.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">EC</text>
+<polyline fill="none" stroke="#7c3aed" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4" points="560,215 620,215"/>
+<text x="590" y="208" font-size="11" fill="#7c3aed" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">I2C</text>
+<text x="400" y="290" font-size="13" fill="#1e293b" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">① Cắm: CC nhận ra máy → adapter mới cấp 5V</text>
+<text x="400" y="310" font-size="13" fill="#1e293b" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">② IC PD nói chuyện qua CC → chọn 20V</text>
+<text x="400" y="330" font-size="13" fill="#1e293b" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">③ Adapter nâng 20V, IC PD mở MOSFET VBUS → IC sạc → B+</text>
+<text x="40" y="300" font-size="13" fill="#dc2626" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Đứng 5V → lỗi đàm phán</text>
+<text x="40" y="320" font-size="12" fill="#64748b" text-anchor="start" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">(IC PD, CC, firmware PD)</text>
+</svg>

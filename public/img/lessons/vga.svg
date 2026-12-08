@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420"><rect width="960" height="420" rx="14" fill="#fffdf7"/>
+<text x="480.0" y="28" font-size="16" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Card VGA: các khối nguồn chính</text>
+<rect x="20" y="70" width="160" height="60" rx="6" fill="#e2e8f0" stroke="#475569" stroke-width="2"/>
+<text x="100.0" y="96.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Khe PCIe</text>
+<text x="100.0" y="113.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">12V (≤66W) · 3,3V</text>
+<rect x="20" y="160" width="160" height="60" rx="6" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
+<text x="100.0" y="186.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Đầu nguồn phụ</text>
+<text x="100.0" y="203.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">6 / 8 pin, 12VHPWR</text>
+<polyline fill="none" stroke="#dc2626" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="180,100 240,100"/>
+<polyline fill="none" stroke="#dc2626" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="180,190 240,190"/>
+<polyline fill="none" stroke="#dc2626" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" points="240,90 240,330"/>
+<text x="248" y="82" font-size="13" fill="#dc2626" text-anchor="start" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">12V</text>
+<rect x="300" y="60" width="230" height="66" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text x="415.0" y="89.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">VRM nhân GPU</text>
+<text x="415.0" y="106.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">NVVDD / VDDC — nhiều pha, DrMOS</text>
+<rect x="300" y="160" width="230" height="60" rx="6" fill="#fff" stroke="#1e293b" stroke-width="2"/>
+<text x="415.0" y="186.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">VRM bộ nhớ</text>
+<text x="415.0" y="203.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">FBVDDQ / MVDD (GDDR6 ≈1,35V)</text>
+<rect x="300" y="250" width="230" height="60" rx="6" fill="#fff" stroke="#1e293b" stroke-width="2"/>
+<text x="415.0" y="276.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Nguồn phụ</text>
+<text x="415.0" y="293.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">1,8V · 0,9V PEX… (tên tùy hãng)</text>
+<polyline fill="none" stroke="#dc2626" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="240,93 300,93"/>
+<polyline fill="none" stroke="#dc2626" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="240,190 300,190"/>
+<polyline fill="none" stroke="#dc2626" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="240,280 300,280"/>
+<rect x="620" y="60" width="160" height="160" rx="6" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
+<text x="700.0" y="145.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">GPU</text>
+<rect x="820" y="60" width="120" height="70" rx="6" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+<text x="880.0" y="91.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">GDDR</text>
+<text x="880.0" y="108.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">chip nhớ</text>
+<rect x="820" y="150" width="120" height="70" rx="6" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+<text x="880.0" y="181.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">GDDR</text>
+<text x="880.0" y="198.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">chip nhớ</text>
+<polyline fill="none" stroke="#b45309" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="530,93 620,93"/>
+<polyline fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="530,190 580,190 580,240 880,240 880,220"/>
+<polyline fill="none" stroke="#2563eb" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="780,95 820,95"/>
+<polyline fill="none" stroke="#2563eb" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="780,185 820,185"/>
+<polyline fill="none" stroke="#475569" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="530,280 700,280 700,220"/>
+<rect x="620" y="300" width="150" height="50" rx="6" fill="#fff" stroke="#1e293b" stroke-width="2"/>
+<text x="695.0" y="321.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">VBIOS</text>
+<text x="695.0" y="338.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">SPI 25-series</text>
+<polyline fill="none" stroke="#64748b" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="4 4" points="695,300 695,220"/>
+<rect x="800" y="300" width="140" height="50" rx="6" fill="#fff" stroke="#1e293b" stroke-width="2"/>
+<text x="870.0" y="321.0" font-size="13" fill="#1e293b" text-anchor="middle" font-weight="bold" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Quạt, đèn</text>
+<text x="870.0" y="338.0" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">điều khiển PWM</text>
+<text x="480.0" y="385" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Cắm card là PC tắt / không lên: đo 12V về GND trên card (VRM chập). Có quạt, không hình: VBIOS, nguồn GPU, VRAM.</text>
+<text x="480.0" y="405" font-size="11" fill="#64748b" text-anchor="middle" font-weight="normal" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">Đo trở kháng NVVDD rất thấp (dưới 1Ω) có thể vẫn bình thường — so với card tốt cùng loại.</text>
+</svg>
