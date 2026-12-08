@@ -153,6 +153,18 @@ router.post('/system/gsheet/sync', async (req, res) => {
   try { const r = await sheetSync.sync('manual'); res.json({ ...sheetSync.status(), result: r }); } catch (e) { res.status(400).json({ error: e.message, ...sheetSync.status() }); }
 });
 
+// ---------- Khởi động lại web (bấm tay / theo lịch) ----------
+const serverRestart = require('../../services/serverRestart');
+router.get('/system/restart', (req, res) => res.set('Cache-Control', 'no-store').json(serverRestart.status()));
+router.post('/system/restart', (req, res) => {
+  const b = serverRestart.status().busy;
+  if (b.length && req.body.force !== true && req.body.force !== '1') return res.status(409).json({ error: 'Đang ' + b.join(', ') + ' — khởi động lại sẽ ngắt ngang.', busy: b });
+  try { res.json(serverRestart.restartNow('manual', req.user && req.user.full_name)); } catch (e) { res.status(e.status || 400).json({ error: e.message }); }
+});
+router.post('/system/restart/schedule', (req, res) => {
+  try { res.json(serverRestart.setConfig({ auto: req.body.auto, at: req.body.at, days: req.body.days })); } catch (e) { res.status(e.status || 400).json({ error: e.message }); }
+});
+
 // Xem trước nội dung mail trong trình duyệt
 router.get('/system/report-email/preview', (req, res) => {
   const r = req.query.kind === 'monthly' ? revenueReport.monthlyReport() : revenueReport.dailyReport();

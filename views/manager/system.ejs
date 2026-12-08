@@ -11,6 +11,37 @@
 
   <% if (tab === 'overview') { %>
 
+  <%# ---- Khởi động lại web (bấm tay / theo lịch) ---- %>
+  <section class="card mb-4" x-data="serverRestart()">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h2 class="flex items-center gap-2 font-semibold"><%- icon('refresh', 'h-5 w-5 text-brand-600') %>Khởi động lại web</h2>
+        <p class="mt-0.5 text-sm text-slate-500">Tắt rồi chạy lại web (PM2), mất khoảng 5–10 giây; trang đang mở sẽ tự kết nối lại. Máy NUC không tắt.</p>
+        <p class="mt-1 text-xs text-slate-500">
+          <span x-show="s.startedAt" x-text="'Đã chạy từ ' + dt(s.startedAt)"></span>
+          <span x-show="s.last" x-cloak x-text="' · lần khởi động lại gần nhất ' + (s.last ? dt(s.last.at) + (s.last.reason === 'auto' ? ' (theo lịch)' : ' (bấm tay' + (s.last.by ? ' – ' + s.last.by : '') + ')') : '')"></span>
+        </p>
+      </div>
+      <button type="button" @click="restart()" :disabled="busy || waiting || s.pm2 === false" class="btn-danger px-3 py-1.5 text-sm">
+        <%- icon('refresh', 'h-4 w-4') %><span x-text="waiting ? 'Đang khởi động lại...' : 'Khởi động lại ngay'"></span></button>
+    </div>
+    <form @submit.prevent="save()" class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+      <label class="inline-flex items-center gap-2 font-medium"><input type="checkbox" x-model="f.auto" class="h-4 w-4 rounded border-slate-300">Tự khởi động lại lúc</label>
+      <input type="time" x-model="f.at" required class="input w-32 py-1">
+      <div class="inline-flex flex-wrap gap-1">
+        <template x-for="d in DAYS" :key="d[0]">
+          <button type="button" @click="toggleDay(d[0])" class="rounded-md border px-2 py-1 text-xs"
+            :class="f.days.indexOf(d[0]) >= 0 ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'" x-text="d[1]"></button>
+        </template>
+      </div>
+      <button type="submit" :disabled="busy || !dirty" class="btn-secondary px-3 py-1 text-sm" x-text="busy ? 'Đang lưu...' : 'Lưu lịch'"></button>
+      <span class="text-xs text-slate-500" x-text="s.auto ? (s.nextRunAt ? 'Lần tới: ' + dt(s.nextRunAt) : (s.enabled ? '—' : 'Tắt (máy chủ thử)')) : 'Đang tắt'"></span>
+    </form>
+    <p class="mt-1 text-xs text-slate-500">Đúng giờ hẹn mà đang quét VAT / đồng bộ Sheet / sao lưu thì lùi 5 phút một lần (tối đa 1 tiếng).</p>
+    <p x-show="err" x-cloak class="mt-2 text-sm text-red-600" x-text="err"></p>
+    <p x-show="msg" x-cloak class="mt-2 text-sm text-emerald-700 dark:text-emerald-400" x-text="msg"></p>
+  </section>
+
   <%# ---- Console máy chủ (log PM2) ---- %>
   <section class="card mb-4" x-data="serverConsole()">
     <div class="mb-3 flex flex-wrap items-center gap-2">

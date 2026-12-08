@@ -15,7 +15,8 @@
 </div>
 <%- include('_task_tabs') %>
 <div class="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-  <% tasks.forEach(t => { %><%- partial('staff/_task_card', { t, fmt, icon, alertOf }) %><% }) %>
+  <%# Tab Chờ trả: mở task là trả máy được luôn (như trang Trả máy) %>
+  <% tasks.forEach(t => { %><%- partial('staff/_task_card', { t, fmt, icon, alertOf, fromReturn: view === 'ready' }) %><% }) %>
 </div>
 <% if (!tasks.length) { %><p class="card py-12 text-center text-sm text-slate-500"><%= search ? 'Không tìm thấy task phù hợp.' : 'Không có task nào.' %></p><% } %>
 <%- include('../app/_bottom') %>

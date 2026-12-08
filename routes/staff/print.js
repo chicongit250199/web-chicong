@@ -17,6 +17,80 @@ router.get('/print', async (req, res) => {
   res.locals.nav = 'print';
   res.render('staff/print', { title: 'In tài liệu', scripts: ['/js/print.js'], p: await view(), ship: shipInfo() });
 });
+// Hợp đồng mua bán tài sản đã qua sử dụng (mẫu "Hợp đồng mua bán.docx"): Chí Công mua máy cũ của khách.
+// Nhập thông tin bên trái, xem trước khổ A4 bên phải, in bằng trình duyệt (Lưu PDF được). Không lưu vào DB —
+// bản nháp nằm ở localStorage của máy đang dùng.
+const CONTRACT = {
+  partyA: {
+    ccc: { name: 'CHÍ CÔNG COMPUTER', nameLabel: 'Tên cơ sở/cá nhân', idLabel: 'Mã số thuế / Số CCCD', id: '044099002962' },
+    company: { name: 'CÔNG TY TNHH CÔNG NGHỆ CHÍ CÔNG', nameLabel: 'Tên doanh nghiệp', idLabel: 'Mã số thuế', id: '0402341190' },
+    rep: 'Ông MAI CHÍ CÔNG', repSign: 'MAI CHÍ CÔNG',
+    address: 'K18/9 Phan Tứ, Phường Mỹ An, Quận Ngũ Hành Sơn, TP. Đà Nẵng',
+    phone: '0763.02.86.86',
+  },
+  // Mỗi dòng = 1 mục đánh số; dòng bắt đầu bằng "- " = mục con (a, b, c…)
+  bases: [
+    'Căn cứ Bộ luật Dân sự số 91/2015/QH13 ngày 24 tháng 11 năm 2015;',
+    'Căn cứ Luật Thương mại số 36/2005/QH11 ngày 14 tháng 06 năm 2005;',
+    'Căn cứ nhu cầu và sự thỏa thuận tự nguyện của các bên.',
+  ].join('\n'),
+  intro: 'Hai bên cùng thống nhất ký kết Hợp đồng mua bán tài sản đã qua sử dụng với các điều khoản chi tiết dưới đây:',
+  clauses: [
+    { title: 'ĐIỀU 1. ĐỐI TƯỢNG HỢP ĐỒNG VÀ THÔNG TIN HÀNG HÓA', body: 'Bên B đồng ý bán và Bên A đồng ý mua tài sản đã qua sử dụng bao gồm Laptop, PC hoặc linh kiện máy tính theo chi tiết danh mục sau:' },
+    { title: 'ĐIỀU 2. CAM KẾT VỀ NGUỒN GỐC VÀ QUYỀN SỞ HỮU HÀNG HÓA', body: [
+      'Bên B cam kết và bảo đảm rằng:',
+      '- Bên B là chủ sở hữu hợp pháp đối với toàn bộ tài sản nêu tại Điều 1, có đầy đủ quyền bán tài sản này.',
+      '- Tài sản không phải là tài sản trộm cắp, cướp giật, lừa đảo, chiếm đoạt bất hợp pháp hoặc do phạm tội mà có.',
+      '- Tài sản không thuộc đối tượng đang thế chấp, cầm cố, tranh chấp, bị kê biên hoặc bị hạn chế giao dịch dưới bất kỳ hình thức nào.',
+      '- Tài sản hoàn toàn không bị khóa tài khoản ẩn (iCloud, MDM, BIOS Password, tài khoản hãng, Firmware lock) hoặc thuộc danh sách bị nhà sản xuất/cơ quan quản lý thu hồi, báo mất.',
+      'Trường hợp tài sản phát sinh tranh chấp về quyền sở hữu hoặc bị cơ quan nhà nước có thẩm quyền tạm giữ, thu hồi do vi phạm pháp luật từ phía Bên B:',
+      '- Bên B chịu hoàn toàn trách nhiệm trước pháp luật hình sự và dân sự.',
+      '- Bên B có nghĩa vụ hoàn trả 100% số tiền đã nhận cho Bên A trong vòng 03 (ba) ngày kể từ khi nhận được thông báo của Bên A hoặc cơ quan chức năng.',
+      '- Bên B phải bồi thường toàn bộ thiệt hại thực tế phát sinh cho Bên A (bao gồm nhưng không giới hạn chi phí pháp lý, uy tín kinh doanh và các tổn thất tài chính khác).',
+    ].join('\n') },
+    { title: 'ĐIỀU 3. GIÁ TRỊ HỢP ĐỒNG VÀ PHƯƠNG THỨC THANH TOÁN', body: [
+      'Giá bán nêu trên là giá trọn gói. Bên B không được yêu cầu Bên A thanh toán thêm bất kỳ khoản phí nào khác.',
+      'Phương thức thanh toán: Thanh toán bằng tiền mặt hoặc chuyển khoản vào tài khoản ngân hàng của Bên B chỉ định tại phần thông tin các bên.',
+      'Thời điểm thanh toán: Bên A sẽ thanh toán cho Bên B ngay sau khi hoàn tất thủ tục kiểm tra, bàn giao hàng hóa và ký biên bản hợp đồng.',
+      'Bên A có quyền tạm dừng hoặc từ chối thanh toán nếu phát hiện tài sản không đúng mô tả hoặc vi phạm cam kết tại Điều 2.',
+    ].join('\n') },
+    { title: 'ĐIỀU 4. GIAO NHẬN VÀ KIỂM TRA TÀI SẢN', body: [
+      'Việc giao nhận tài sản được thực hiện ngay sau khi hai bên ký kết Hợp đồng này tại địa chỉ của Bên A.',
+      'Rủi ro đối với tài sản được chuyển từ Bên B sang Bên A kể từ thời điểm hai bên hoàn tất việc giao nhận và ký xác nhận vào hợp đồng.',
+      'Bên A đã tiến hành kiểm tra kỹ thuật, ngoại hình và các chức năng của tài sản trước khi tiếp nhận.',
+    ].join('\n') },
+    { title: 'ĐIỀU 5. BẢO HÀNH VÀ TRÁCH NHIỆM BẢO HÀNH (NẾU CÓ)', body: 'Hai bên thống nhất thỏa thuận về chế độ trách nhiệm sau mua bán:' },
+    { title: 'ĐIỀU 6. PHẠT VI PHẠM VÀ BỒI THƯỜNG THIỆT HẠI', body: [
+      'Việc một bên không thực hiện hoặc thực hiện không đúng, không đầy đủ nghĩa vụ theo hợp đồng này được coi là vi phạm hợp đồng.',
+      'Bên vi phạm phải chịu mức phạt vi phạm hợp đồng bằng 8% giá trị hợp đồng bị vi phạm (theo quy định của Luật Thương mại) và phải bồi toàn bộ thiệt hại thực tế phát sinh cho bên bị vi phạm.',
+    ].join('\n') },
+    { title: 'ĐIỀU 7. BẢO MẬT THÔNG TIN', plain: true, body: 'Hai bên cam kết bảo mật toàn bộ thông tin cá nhân và thông tin giao dịch trong hợp đồng này. Không bên nào được phép tiết lộ thông tin cho bên thứ ba, trừ trường hợp có sự đồng ý bằng văn bản của bên còn lại hoặc theo yêu cầu bằng văn bản của cơ quan nhà nước có thẩm quyền theo quy định của pháp luật.' },
+    { title: 'ĐIỀU 8. GIẢI QUYẾT TRANH CHẤP', body: [
+      'Trong quá trình thực hiện Hợp đồng, nếu phát sinh tranh chấp, hai bên cùng nhau bàn bạc, thương lượng giải quyết trên tinh thần hợp tác và tôn trọng lẫn nhau.',
+      'Trường hợp không thể tự thương lượng giải quyết được trong thời hạn 15 (mười lăm) ngày kể từ ngày phát sinh tranh chấp, một trong hai bên có quyền đưa tranh chấp ra giải quyết tại Tòa án nhân dân có thẩm quyền tại TP. Đà Nẵng để giải quyết theo quy định của pháp luật.',
+      'Bên thua kiện phải chịu toàn bộ án phí, chi phí tố tụng và chi phí luật sư hợp lý của bên thắng kiện.',
+    ].join('\n') },
+    { title: 'ĐIỀU 9. ĐIỀU KHOẢN CHUNG', body: [
+      'Hợp đồng này có hiệu lực kể từ thời điểm đại diện hợp pháp của hai bên ký kết.',
+      'Mọi sửa đổi, bổ sung nội dung của Hợp đồng này đều phải được lập thành văn bản và có chữ ký xác nhận của cả hai bên.',
+      'Hợp đồng được lập thành 02 (hai) bản có giá trị pháp lý như nhau, Bên A giữ 01 bản, Bên B giữ 01 bản.',
+    ].join('\n') },
+  ],
+  warrantyNo: 'Không bảo hành: Bên A đã kiểm tra, chấp nhận tình trạng thực tế của tài sản tại thời điểm bàn giao. Bên B không chịu trách nhiệm bảo hành kỹ thuật phát sinh sau thời điểm giao nhận (ngoại trừ cam kết pháp lý về nguồn gốc tài sản tại Điều 2).',
+  warrantyYes: 'Có bảo hành: Bên B cam kết bảo hành trách nhiệm kỹ thuật cho Bên A trong thời hạn {thang} tháng, kể từ ngày ký hợp đồng.',
+};
+
+// Số "ĐIỀU n." tự đánh theo thứ tự (thêm / bớt điều khoản không phải sửa số); kind: điều có phần nhập riêng
+const CONTRACT_VIEW = {
+  ...CONTRACT,
+  clauses: CONTRACT.clauses.map((c, i) => ({ ...c, title: c.title.replace(/^ĐIỀU \d+\.\s*/, ''), kind: ['goods', '', 'price', '', 'warranty'][i] || '' })),
+};
+
+router.get('/print/contract', (req, res) => {
+  res.locals.nav = 'print';
+  res.render('staff/contract', { title: 'Hợp đồng mua bán', scripts: ['/js/contract.js'], contract: CONTRACT_VIEW });
+});
+
 router.get('/print/status', async (req, res) => res.set('Cache-Control', 'no-store').json(await view()));
 
 router.post('/print', upload.array('files', 10), async (req, res) => {
@@ -50,7 +124,7 @@ const settings = require('../../services/settings');
 const db = require('../../db');
 const PRINT_BASE = /^\/staff\/(tasks\/\d+\/print|sell\/receipt\/[\w-]{1,40}|build\/\d+\/print)$/;
 const PRINT_QUERY = { lang: /^(vi|en)$/, doc: /^(quote|receipt)$/, paper: /^(80|a4)$/ };
-const DOC_KINDS = { intake: 'Phiếu nhận máy', return: 'Phiếu trả máy (thanh toán sửa chữa)', sale: 'Phiếu bán hàng', quote: 'Báo giá Build PC', ship: 'Phiếu gửi hàng' };
+const DOC_KINDS = { intake: 'Phiếu nhận máy', return: 'Phiếu trả máy (thanh toán sửa chữa)', sale: 'Phiếu bán hàng', quote: 'Báo giá Build PC', ship: 'Phiếu gửi hàng', contract: 'Hợp đồng mua bán' };
 const THERMAL_KINDS = new Set(['intake', 'return', 'sale']); // loại phiếu có mẫu 80mm
 
 function cleanPath(raw) {
@@ -177,6 +251,49 @@ router.post('/print/ship', async (req, res) => {
   } catch (e) {
     console.error('[print] phiếu gửi hàng lỗi:', e.message);
     res.status(400).json({ error: e.message });
+  }
+});
+
+// In hợp đồng ra máy in A4 trên NUC: Chrome trên NUC dựng bản hợp đồng (dữ liệu người bấm gửi lên, giữ tạm 2 phút)
+// thành 1 file PDF -> gửi 1 lệnh in duy nhất (không tách trang). Mặc định 2 bản (mỗi bên giữ 1 bản).
+const contractDrafts = new Map(); // token -> { data, at }
+function cleanDraft(d) {
+  if (!d || typeof d !== 'object' || !Array.isArray(d.clauses) || !Array.isArray(d.items) || !d.b) return null;
+  if (JSON.stringify(d).length > 200000) return null;
+  return d;
+}
+router.get('/print/contract/doc', (req, res) => {
+  const hit = contractDrafts.get(String(req.query.t || ''));
+  if (!hit) return res.status(404).send('Hết hạn — bấm in lại');
+  res.render('staff/contract_doc', { title: 'Hợp đồng mua bán', scripts: ['/js/contract.js'], contract: CONTRACT_VIEW, draft: hit.data });
+});
+router.post('/print/contract', async (req, res) => {
+  const data = cleanDraft(req.body && req.body.data);
+  if (!data) return res.status(400).json({ error: 'Dữ liệu hợp đồng không hợp lệ.' });
+  const token = require('crypto').randomBytes(16).toString('hex');
+  try {
+    const st = await printers.status();
+    const ready = st.printers.filter(x => x.state !== 'disabled' && !printers.isThermal(x));
+    const want = settings.get('print_to_contract');
+    const name = [req.body.printer, want].find(n => n && ready.some(x => x.name === n))
+      || (ready.find(x => /2035/.test(x.name + ' ' + (x.info || ''))) || ready.find(x => x.isDefault) || ready[0] || {}).name;
+    if (!name) throw new Error('Không có máy in A4 nào sẵn sàng — báo quản lý.');
+    const pr = st.printers.find(x => x.name === name);
+    await printers.ensureOnline(name);
+    const copies = Math.min(Math.max(parseInt(req.body.copies, 10) || 2, 1), 10);
+    contractDrafts.set(token, { data, at: Date.now() });
+    setTimeout(() => contractDrafts.delete(token), 120000).unref();
+    const pdf = await require('../../services/pagePdf').render('/staff/print/contract/doc?t=' + token, req.get('cookie'));
+    const who = String((data.b && data.b.name) || '').slice(0, 60);
+    const title = `Hợp đồng mua bán${who ? ' ' + who : ''} (${req.user.full_name})`;
+    const job = await printers.printFile(name, { mimetype: 'application/pdf', buffer: Buffer.from(pdf), originalname: title }, { copies, fit: false, title });
+    console.log(`[print] ${req.user.full_name} in hợp đồng mua bán "${who}" ra ${name} × ${copies} (job ${job})`);
+    res.json({ ok: true, job, copies, printer: (pr && pr.info) || name });
+  } catch (e) {
+    console.error('[print] hợp đồng lỗi:', e.message);
+    res.status(400).json({ error: e.message });
+  } finally {
+    contractDrafts.delete(token);
   }
 });
 

@@ -159,7 +159,12 @@ router.get('/:slug', (req, res, next) => {
 });
 
 // Script "Kiểm tra cấu hình máy" gửi kết quả lên (không cần đăng nhập — chỉ máy trong LAN vào được)
-router.post('/shel/report', express.json({ limit: '512kb' }), (req, res) => {
+// Không cần đăng nhập → giới hạn 30 lần / 10 phút mỗi máy (chống spam làm đầy DB)
+const reportLimiter = require('express-rate-limit').rateLimit({
+  windowMs: 10 * 60 * 1000, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false,
+  handler: (req, res) => res.status(429).json({ ok: false, error: 'Gửi quá nhiều lần, thử lại sau 10 phút' }),
+});
+router.post('/shel/report', reportLimiter, express.json({ limit: '512kb' }), (req, res) => {
   try {
     const r = pcReports.add(req.body, req.ip);
     res.json({ ok: true, id: r.id, model: r.model });

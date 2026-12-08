@@ -1,0 +1,10 @@
+<%# Trang riêng để Chrome trên NUC dựng hợp đồng thành PDF (POST /staff/print/contract) — chỉ có bản hợp đồng %>
+<%- include('../partials/head') %>
+<style>html, body { background: #fff !important; margin: 0; } html.dark { color-scheme: light; }</style>
+<script type="application/json" id="contract-data"><%- JSON.stringify(contract).replace(/</g, '\\u003c') %></script>
+<script type="application/json" id="contract-draft"><%- JSON.stringify(draft).replace(/</g, '\\u003c') %></script>
+<div x-data="contractPage()">
+  <%- include('_contract_doc') %>
+</div>
+</body>
+</html>

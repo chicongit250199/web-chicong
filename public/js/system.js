@@ -241,6 +241,49 @@ window.gsheetSync = function () {
   };
 };
 
+// Khởi động lại web: bấm tay (hỏi lại; đang có việc nền thì hỏi thêm lần nữa) + lịch tự khởi động lại theo giờ / thứ
+window.serverRestart = function () {
+  return {
+    DAYS: [['1', 'T2'], ['2', 'T3'], ['3', 'T4'], ['4', 'T5'], ['5', 'T6'], ['6', 'T7'], ['0', 'CN']],
+    s: {}, f: { auto: false, at: '04:00', days: '0123456' }, busy: false, waiting: false, err: '', msg: '',
+    init: function () { var self = this; api('/manager/system/restart').then(function (d) { self.set(d); }).catch(function (e) { self.err = e.message; }); },
+    set: function (d) { this.s = d; this.f = { auto: d.auto, at: d.at, days: d.days }; },
+    get dirty() { return this.f.auto !== this.s.auto || this.f.at !== this.s.at || this.f.days !== this.s.days; },
+    dt: function (iso) { return new Date(iso).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }); },
+    toggleDay: function (d) {
+      var a = this.f.days.split('').filter(function (x) { return x !== d; });
+      if (a.length === this.f.days.length) a.push(d);
+      this.f.days = a.sort().join('');
+    },
+    save: function () {
+      var self = this; this.busy = true; this.err = ''; this.msg = '';
+      api('/manager/system/restart/schedule', { method: 'POST', body: this.f }).then(function (d) { self.set(d); self.msg = d.auto ? 'Đã lưu lịch tự khởi động lại.' : 'Đã tắt tự khởi động lại.'; })
+        .catch(function (e) { self.err = e.message; }).finally(function () { self.busy = false; });
+    },
+    restart: function (force) {
+      if (!force && !confirm('Khởi động lại web ngay? Mọi người đang dùng sẽ bị gián đoạn khoảng 5–10 giây.')) return;
+      var self = this, before = this.s.startedAt; this.busy = true; this.err = ''; this.msg = '';
+      api('/manager/system/restart', { method: 'POST', body: { force: !!force } }).then(function () {
+        self.waiting = true; self.msg = 'Đang khởi động lại, trang sẽ tự tải lại...';
+        var t0 = Date.now();
+        var poll = function () {
+          api('/manager/system/restart').then(function (d) {
+            if (d.startedAt !== before && !d.pending) return location.reload();
+            throw new Error('chưa');
+          }).catch(function () {
+            if (Date.now() - t0 > 60000) { self.waiting = false; self.err = 'Sau 1 phút web vẫn chưa chạy lại — xem log PM2 trên NUC.'; return; }
+            setTimeout(poll, 1500);
+          });
+        };
+        setTimeout(poll, 3000);
+      }).catch(function (e) {
+        if (!force && /^Đang /.test(e.message) && confirm(e.message + '\nVẫn khởi động lại?')) { self.busy = false; return self.restart(true); }
+        self.err = e.message;
+      }).finally(function () { self.busy = false; });
+    },
+  };
+};
+
 window.gitBackup = function () {
   return {
     s: {}, busy: false, err: '', msg: '', pass: '',

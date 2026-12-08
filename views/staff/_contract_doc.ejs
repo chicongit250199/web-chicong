@@ -1,0 +1,85 @@
+<%# Bản hợp đồng (Alpine, dữ liệu từ contractPage()) — dùng cho xem trước và bản NUC dựng PDF để in %>
+<div id="contract-paper" class="contract-doc">
+  <p class="c-center c-b">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</p>
+  <p class="c-center c-b">Độc lập – Tự do – Hạnh phúc</p>
+  <p class="c-center">—o0o—</p>
+  <p class="c-center c-b c-title">HỢP ĐỒNG MUA BÁN TÀI SẢN</p>
+  <p class="c-center c-i">(Laptop / PC / Thiết bị điện tử đã qua sử dụng)</p>
+  <p class="c-right" x-text="'Số: ' + (f.no || '……') + '/' + year + '/HĐMB-CCCC'"></p>
+  <ol class="c-ol"><template x-for="l in lines(f.bases)"><li class="c-i" x-text="l.text"></li></template></ol>
+  <p class="c-right" x-text="'Hôm nay, ngày ' + dd + ' tháng ' + mm + ' năm ' + year + ', tại ' + (f.place || '……') + ', chúng tôi gồm có:'"></p>
+
+  <p class="c-b">BÊN MUA (BÊN A):</p>
+  <ul class="c-ul">
+    <li><span x-text="A.nameLabel + ': '"></span><b x-text="A.name"></b></li>
+    <li>Đại diện: <b x-text="D.partyA.rep"></b></li>
+    <li x-text="'Địa chỉ: ' + D.partyA.address"></li>
+    <li x-text="'Điện thoại: ' + D.partyA.phone"></li>
+    <li x-text="A.idLabel + ': ' + A.id"></li>
+    <li x-text="'Số tài khoản: ' + dots(f.aBank) + '   Tại Ngân hàng: ' + dots(f.aBankName)"></li>
+  </ul>
+  <p class="c-b">BÊN BÁN (BÊN B):</p>
+  <ul class="c-ul">
+    <li>Họ và tên: <b x-text="f.b.name ? f.b.name.toUpperCase() : dots('', 40)"></b></li>
+    <li x-text="'Ngày tháng năm sinh: ' + dots(f.b.dob)"></li>
+    <li x-text="'Số CCCD/ Hộ Chiếu: ' + dots(f.b.idNo)"></li>
+    <li x-text="'Địa chỉ thường trú: ' + dots(f.b.addr, 60)"></li>
+    <li x-text="'Chỗ ở hiện tại: ' + dots(f.b.cur, 60)"></li>
+    <li x-text="'Điện thoại: ' + dots(f.b.phone)"></li>
+    <li x-text="'Số tài khoản: ' + dots(f.b.bank) + '   Tại Ngân hàng: ' + dots(f.b.bankName)"></li>
+  </ul>
+  <p x-text="f.intro"></p>
+
+  <template x-for="(c, ci) in f.clauses" :key="ci">
+    <div>
+      <p class="c-b c-clause" x-text="'ĐIỀU ' + (ci + 1) + '. ' + c.title"></p>
+      <template x-if="c.kind === 'price'">
+        <ol class="c-ol">
+          <li>Tổng giá trị hợp đồng: <b x-text="(money(total) || '……………') + ' VNĐ'"></b> <i x-text="'(Bằng chữ: ' + (total ? words(total) : '…………………………') + ')'"></i></li>
+          <template x-for="l in lines(c.body)"><li><span x-text="l.text"></span><ol x-show="l.subs.length" class="c-ol-a"><template x-for="s in l.subs"><li x-text="s"></li></template></ol></li></template>
+        </ol>
+      </template>
+      <template x-if="c.kind !== 'price' && !c.plain && c.kind !== 'warranty'">
+        <ol class="c-ol">
+          <template x-for="l in lines(c.body)"><li><span x-text="l.text"></span><ol x-show="l.subs.length" class="c-ol-a"><template x-for="s in l.subs"><li x-text="s"></li></template></ol></li></template>
+        </ol>
+      </template>
+      <template x-if="c.plain || c.kind === 'warranty'">
+        <div><template x-for="l in c.body.split('\n').filter(x => x.trim())"><p class="c-just" x-text="l"></p></template></div>
+      </template>
+
+      <template x-if="c.kind === 'goods'">
+        <div>
+          <table class="c-table">
+            <thead><tr><th style="width:6%">STT</th><th style="width:19%">Tên sản phẩm / Model</th><th style="width:24%">Cấu hình / Thông số kỹ thuật</th><th style="width:16%">Số Serial / IMEI (S/N)</th><th style="width:6%">SL</th><th style="width:14%">Đơn giá (VNĐ)</th><th style="width:15%">Thành tiền (VNĐ)</th></tr></thead>
+            <tbody>
+              <template x-for="(it, i) in tableRows" :key="i">
+                <tr><td class="c-center" x-text="i + 1"></td><td x-text="it.name"></td><td class="c-pre" x-text="it.cfg"></td><td x-text="it.sn"></td>
+                  <td class="c-center" x-text="it.name || it.price ? it.qty : ''"></td><td class="c-right" x-text="money(it.price)"></td><td class="c-right" x-text="money(lineTotal(it))"></td></tr>
+              </template>
+              <tr><td colspan="6" class="c-right c-b">Tổng cộng</td><td class="c-right c-b" x-text="money(total)"></td></tr>
+            </tbody>
+          </table>
+          <p>Tình trạng thực tế thiết bị:&nbsp;
+            <span x-text="box(f.kinds.laptop) + ' Laptop cũ'"></span>&nbsp;&nbsp;&nbsp;
+            <span x-text="box(f.kinds.pc) + ' PC / Workstation cũ'"></span>&nbsp;&nbsp;&nbsp;
+            <span x-text="box(f.kinds.part) + ' Linh kiện rời'"></span>&nbsp;&nbsp;&nbsp;
+            <span x-text="box(f.kinds.other) + ' Khác: ' + dots(f.kinds.otherText, 16)"></span></p>
+        </div>
+      </template>
+      <template x-if="c.kind === 'warranty'">
+        <div>
+          <p class="c-just c-opt"><span x-text="box(f.warranty === 'no') + ' '"></span><span x-text="f.warrantyNo"></span></p>
+          <p class="c-just c-opt"><span x-text="box(f.warranty === 'yes') + ' '"></span><span x-text="f.warrantyYes.replace(/\{thang\}/g, f.warranty === 'yes' && f.months ? f.months : '……')"></span></p>
+        </div>
+      </template>
+    </div>
+  </template>
+
+  <table class="c-sign">
+    <tr><td class="c-b">ĐẠI DIỆN BÊN A</td><td class="c-b">ĐẠI DIỆN BÊN B</td></tr>
+    <tr><td class="c-i">(Ký, ghi rõ họ tên và đóng dấu nếu có)</td><td class="c-i">(Ký, ghi rõ họ tên và điểm chỉ nếu cần)</td></tr>
+    <tr><td class="c-sign-space"></td><td class="c-sign-space"></td></tr>
+    <tr><td class="c-b" x-text="D.partyA.repSign"></td><td class="c-b" x-text="(f.b.name || '').toUpperCase()"></td></tr>
+  </table>
+</div>

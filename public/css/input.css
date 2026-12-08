@@ -150,6 +150,39 @@
 @media (prefers-reduced-motion: reduce) { .bg-logo-float, .notif-in, .notif-out, .toast-top-in, .toast-top-out, .bell-ring, .badge-pop { animation: none; } }
 @media print { .bg-logos { display: none; } }
 
+/* ---- Hợp đồng mua bán (In tài liệu → Hợp đồng): trang A4, chữ như file Word (Arial 11pt) ---- */
+.contract-paper { width: 210mm; padding: 15mm 15mm 15mm 20mm; color: #000; }
+.contract-doc { font-family: Arial, Helvetica, sans-serif; font-size: 11pt; line-height: 1.4; color: #000; }
+.contract-doc p { margin: 0 0 4pt; }
+.contract-doc .c-center { text-align: center; }
+.contract-doc .c-right { text-align: right; }
+.contract-doc .c-just { text-align: justify; }
+.contract-doc .c-b { font-weight: 700; }
+.contract-doc .c-i { font-style: italic; }
+.contract-doc .c-title { font-size: 13pt; margin-top: 8pt; }
+.contract-doc .c-clause { margin-top: 8pt; break-after: avoid; page-break-after: avoid; }
+.contract-doc .c-pre { white-space: pre-line; }
+.contract-doc .c-opt { padding-left: 18pt; text-indent: -12pt; }
+.contract-doc ol, .contract-doc ul { margin: 0 0 4pt; padding-left: 36pt; }
+.contract-doc li { margin-bottom: 2pt; text-align: justify; }
+.contract-doc .c-ol { list-style: decimal; }
+.contract-doc .c-ol-a { list-style: lower-alpha; padding-left: 24pt; margin-top: 2pt; }
+.contract-doc .c-ul { list-style: disc; }
+.contract-doc .c-table { width: calc(100% - 1px); table-layout: fixed; border-collapse: collapse; margin: 4pt 0 6pt; font-size: 10pt; }
+.contract-doc .c-table th, .contract-doc .c-table td { border: 1px solid #000; padding: 3pt 4pt; vertical-align: top; }
+.contract-doc .c-table th { font-weight: 700; text-align: center; vertical-align: middle; }
+.contract-doc .c-table td:empty::after { content: '\00a0'; }
+.contract-doc .c-sign { width: 100%; margin-top: 14pt; text-align: center; page-break-inside: avoid; }
+.contract-doc .c-sign td { width: 50%; padding: 1pt 4pt; }
+.contract-doc .c-sign-space { height: 30mm; }
+#contract-print-root { display: none; }
+@media print {
+  @page { size: A4; margin: 15mm 15mm 15mm 20mm; }
+  html.print-contract body > *:not(#contract-print-root) { display: none !important; }
+  html.print-contract #contract-print-root { display: block !important; }
+  html.print-contract body { background: #fff !important; }
+}
+
 /* Giáo trình (Đào tạo - HTKT): nội dung bài do services/lessons.js render */
 @layer components {
   .lesson { @apply space-y-3 text-[0.97rem] leading-relaxed text-slate-700 dark:text-slate-200; }

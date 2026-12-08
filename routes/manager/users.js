@@ -17,7 +17,7 @@ const q = {
 const createSchema = v.z.object({
   username: v.z.string().trim().regex(/^[a-zA-Z0-9._-]{3,32}$/, 'Tên đăng nhập 3-32 ký tự: chữ không dấu, số, . _ -'),
   full_name: v.reqText('Nhập họ tên', 100),
-  password: v.z.string().min(6, 'Mật khẩu tối thiểu 6 ký tự').max(100),
+  password: v.z.string().min(8, 'Mật khẩu tối thiểu 8 ký tự').max(100),
   role: v.oneOf(['staff', 'trainee', 'manager'], 'Chọn vai trò'),
 });
 // Vai trò trên form -> cột DB: học viên = role 'staff' + trainee = 1 (chỉ vào mục Đào tạo - HTKT)
@@ -85,7 +85,7 @@ router.post('/users/:id/password', (req, res) => {
   const target = q.get.get(req.params.id);
   const pw = String(req.body.password || '');
   if (!target) { req.flash('error', 'Không tìm thấy tài khoản.'); return res.redirect('/manager/users'); }
-  if (pw.length < 6) { req.flash('error', 'Mật khẩu tối thiểu 6 ký tự.'); return res.redirect('/manager/users'); }
+  if (pw.length < 8) { req.flash('error', 'Mật khẩu tối thiểu 8 ký tự.'); return res.redirect('/manager/users'); }
   db.transaction(() => {
     db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(bcrypt.hashSync(pw, 10), target.id);
     // Đăng xuất mọi phiên của tài khoản đó (trừ phiên hiện tại)

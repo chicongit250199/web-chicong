@@ -143,9 +143,13 @@ router.post('/revenues/:id/delete', (req, res) => {
     require('../../services/debts').cleanupOrphans();
     if (r.type === 'repair' && r.ref_id) {
       const t = db.prepare('SELECT ticket_code FROM tasks WHERE id = ?').get(r.ref_id);
-      db.prepare(`DELETE FROM revenues WHERE type = 'repair' AND ref_id = ?`).run(r.ref_id);
+      const rest = db.prepare(`DELETE FROM revenues WHERE type = 'repair' AND ref_id = ? RETURNING order_code`).all(r.ref_id);
+      // Hàng bán kèm lúc trả máy (cùng số phiếu): xóa doanh thu + trả món về kho — trước đây bị bỏ sót, hàng vẫn "đã bán"
+      const sales = require('../../services/sales');
+      const extra = [...new Set([r.order_code, ...rest.map(x => x.order_code)].filter(Boolean))].reduce((sum, code) => sum + sales.removeOrderExtras(code), 0);
       db.prepare('DELETE FROM tasks WHERE id = ?').run(r.ref_id);
-      return t ? `và máy đã trả ${t.ticket_code}` : '';
+      require('../../services/debts').cleanupOrphans();
+      return (t ? `và máy đã trả ${t.ticket_code}` : '') + (extra ? `, kèm hàng bán kèm ${fmt.money(extra)} (món hàng quay lại tồn kho)` : '');
     }
     if (r.type === 'sale' && r.ref_id) {
       const u = db.prepare(`UPDATE inventory_items SET status = 'in_stock', sold_date = NULL, customer_name = NULL, customer_phone = NULL

@@ -17,13 +17,17 @@ router.get('/inventory', (req, res) => {
   const tab = req.query.tab === 'sold' ? 'sold' : 'in_stock';
   const s = String(req.query.q || '').trim();
   const where = ['status = @tab'];
-  // Tồn kho: hàng không serial cùng mã gộp 1 dòng (đại diện = món nhập sớm nhất)
-  if (tab === 'in_stock') where.push(`(COALESCE(serial,'') <> '' OR item_code IS NULL OR id = (SELECT MIN(g.id) FROM inventory_items g
-    WHERE g.item_code = inventory_items.item_code AND g.status = 'in_stock' AND COALESCE(g.serial,'') = ''))`);
-  if (s) where.push('(name LIKE @s OR item_code LIKE @s OR serial LIKE @s OR supplier LIKE @s OR customer_phone LIKE @s OR customer_name LIKE @s OR specs LIKE @s)');
+  const match = (t) => `(${t}.name LIKE @s OR ${t}.item_code LIKE @s OR ${t}.serial LIKE @s OR ${t}.supplier LIKE @s OR ${t}.customer_phone LIKE @s OR ${t}.customer_name LIKE @s OR ${t}.specs LIKE @s)`;
+  if (tab === 'in_stock') {
+    // Tồn kho: mọi món cùng mã hàng + cùng tên gộp 1 dòng (có serial hay không), đại diện = món nhập sớm nhất; bấm dòng để xem từng serial.
+    // Phải trùng cả tên: 1 mã có thể đang dùng chung cho 2 loại khác nhau (VD RAM 2400 / 3200) — trang Bán hàng cũng nhóm theo mã + tên
+    where.push(`(item_code IS NULL OR id = (SELECT MIN(g.id) FROM inventory_items g WHERE g.item_code = inventory_items.item_code AND g.name = inventory_items.name AND g.status = 'in_stock'))`);
+    // Tìm theo serial của bất kỳ món nào trong nhóm
+    if (s) where.push(`EXISTS (SELECT 1 FROM inventory_items m WHERE m.status = 'in_stock' AND (m.id = inventory_items.id OR (m.item_code = inventory_items.item_code AND m.name = inventory_items.name)) AND ${match('m')})`);
+  } else if (s) where.push(match('inventory_items'));
   const params = { tab, s: `%${s}%` };
   // Tab danh mục (Main, CPU, RAM...): số món theo danh mục trong tab + từ khóa hiện tại
-  const catCounts = Object.fromEntries(db.prepare(`SELECT inv_cat(name) k, COUNT(*) c FROM inventory_items WHERE status = @tab${s ? ' AND ' + where[where.length - 1] : ''} GROUP BY k`).all(params).map(r => [r.k, r.c]));
+  const catCounts = Object.fromEntries(db.prepare(`SELECT inv_cat(name) k, COUNT(*) c FROM inventory_items WHERE status = @tab${s ? ' AND ' + match('inventory_items') : ''} GROUP BY k`).all(params).map(r => [r.k, r.c]));
   const cat = invCat.isCategory(req.query.cat) ? req.query.cat : '';
   if (cat) { where.push('inv_cat(name) = @cat'); params.cat = cat; }
   const total = db.prepare(`SELECT COUNT(*) c FROM inventory_items WHERE ${where.join(' AND ')}`).get(params).c;
@@ -35,6 +39,18 @@ router.get('/inventory', (req, res) => {
       AND (s3.item_code = inventory_items.item_code OR s3.id = inventory_items.id)) END AS nos_count
     FROM inventory_items WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ${PAGE} OFFSET ${(page - 1) * PAGE}`).all(params)
     .map(i => ({ ...i, cat: invCat.categorize(i.name), warranty_end: inv.warrantyEnd(i.sold_date, i.warranty_out_months) }));
+  // Các món trong nhóm gộp (cùng mã + tên, đang tồn) — hiện trong popup chi tiết để bán / sửa / xóa từng serial
+  const members = new Map();
+  const gkey = (code, name) => code + '\u0000' + name;
+  const codes = tab === 'in_stock' ? [...new Set(items.filter(i => i.item_code && i.same_count > 0).map(i => i.item_code))] : [];
+  if (codes.length) {
+    for (const m of db.prepare(`SELECT * FROM inventory_items WHERE status = 'in_stock' AND item_code IN (${codes.map(() => '?').join(',')}) ORDER BY id`).all(...codes)) {
+      const k = gkey(m.item_code, m.name);
+      if (!members.has(k)) members.set(k, []);
+      members.get(k).push({ ...m, cat: invCat.categorize(m.name), warranty_end: null });
+    }
+  }
+  for (const i of items) i.members = (i.item_code && members.get(gkey(i.item_code, i.name))) || null;
   const counts = Object.fromEntries(db.prepare('SELECT status, COUNT(*) c FROM inventory_items GROUP BY status').all().map(r => [r.status, r.c]));
   const stockValue = db.prepare(`SELECT COALESCE(SUM(tech_price),0) tech, COALESCE(SUM(retail_price),0) retail FROM inventory_items WHERE status = 'in_stock'`).get();
   res.render('staff/inventory', { title: 'Xem kho', scripts: ['/js/pc-reports.js'], tab, search: s, items, total, page, pages, counts, stockValue, cat, catCounts, categories: invCat.CATEGORIES, today: fmt.todayYmd() });

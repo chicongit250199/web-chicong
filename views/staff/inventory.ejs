@@ -23,12 +23,25 @@
   <button class="btn-primary"><%- icon('search', 'h-4 w-4') %></button>
 </form>
 <% const canDel = tab === 'in_stock' || isManager; const backUrl = `/staff/inventory?tab=${tab}${search ? '&q=' + encodeURIComponent(search) : ''}${cat ? '&cat=' + cat : ''}${page > 1 ? '&page=' + page : ''}`; %>
-<% const rowData = Object.fromEntries(items.map(i => [i.id, { id: i.id, item_code: i.item_code || '', name: i.name, serial: i.serial || '', import_date: i.import_date || '', condition: i.condition || '', supplier: i.supplier || '',
+<% const toRow = (i, inGroup) => ({ id: i.id, item_code: i.item_code || '', name: i.name, serial: i.serial || '', import_date: i.import_date || '', condition: i.condition || '', supplier: i.supplier || '',
      warranty_in_months: i.warranty_in_months ?? '', tech_price: i.tech_price ?? '', retail_price: i.retail_price ?? '', warranty_out_months: i.warranty_out_months ?? '', note: i.note || '', specs: i.specs || '',
      status: i.status, sold_date: i.sold_date || '', customer_name: i.customer_name || '', customer_phone: i.customer_phone || '', same: i.same_count, qty: i.nos_count ?? '', cat: i.cat,
-     shown_qty: tab === 'sold' ? (i.item_code ? i.same_count : null) : (i.nos_count != null ? i.nos_count : i.same_count + 1),
+     shown_qty: tab === 'sold' ? (i.item_code ? i.same_count : null) : (i.members ? i.members.length : i.nos_count != null ? i.nos_count : i.same_count + 1),
      d_import: i.import_date ? fmt.date(i.import_date) : '', d_sold: i.sold_date ? fmt.date(i.sold_date) : '', d_wend: i.warranty_end ? fmt.date(i.warranty_end) : '', w_ok: !!(i.warranty_end && i.warranty_end >= today),
-     del_label: ((i.nos_count > 1 ? i.nos_count + ' × ' : '') + i.name + (i.serial ? ' (SN ' + i.serial + ')' : '')).slice(0, 90) }])); %>
+     del_label: ((i.nos_count > 1 ? i.nos_count + ' × ' : '') + i.name + (i.serial ? ' (SN ' + i.serial + ')' : '')).slice(0, 90) });
+   const rowData = {};
+   items.forEach(i => {
+     const r = rowData[i.id] = toRow(i);
+     if (i.members && i.members.length > 1) {
+       // Dòng gộp: mở popup xem từng món; xóa dòng = xóa cả nhóm
+       r.members = i.members.map(m => m.id);
+       r.one_label = r.del_label;
+       r.del_label = (i.members.length + ' × ' + i.name).slice(0, 90);
+       i.members.forEach(m => { if (!rowData[m.id]) rowData[m.id] = { ...toRow({ ...m, same_count: i.members.length - 1, nos_count: null }), qty: '' }; });
+       if (r.qty !== '') r.qty = '';
+       r.serials = i.members.map(m => m.serial).filter(Boolean);
+     }
+   }); %>
 <div @keydown.escape.window="view ? view = null : ed = null" x-data="{ ed: null, view: null, reps: [], repLoading: false, sel: [], all: <%= JSON.stringify(items.map(i => i.id)) %>, rows: <%= JSON.stringify(rowData) %>,
                openView(id, e) {
                  if (e.target.closest('a,button,input,select,label')) return;
@@ -41,7 +54,9 @@
                arr(x) { return Array.isArray(x) ? x : (x && typeof x === 'object' ? [x] : []); },
                when(s) { return new Date(s).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }); },
                toggleAll(e) { this.sel = e.target.checked ? [...this.all] : [] },
-               ask(ids, label) {
+               expand(ids) { return [...new Set(ids.flatMap(id => (this.rows[id] && this.rows[id].members) || [id]))]; },
+               ask(ids, label, single) {
+                 if (!single) ids = this.expand(ids);
                  const msg = 'Xóa ' + label + ' khỏi kho?<%= tab === 'sold' ? '\\nDoanh thu của các lần bán vẫn được giữ, chỉ xóa bản ghi trong kho.' : '' %>\nKhông thể hoàn tác.';
                  const f = $refs.delForm;
                  uiConfirm(msg).then(ok => {
@@ -56,10 +71,10 @@
   </form>
   <% if (canDel) { %>
     <div x-show="sel.length" x-cloak x-transition class="sticky top-16 z-20 mb-2 flex items-center justify-between gap-3 rounded-lg bg-slate-900 px-4 py-2.5 text-sm text-white shadow-lg dark:bg-slate-100 dark:text-slate-900">
-      <span x-text="'Đã chọn ' + sel.length + ' món'"></span>
+      <span x-text="'Đã chọn ' + expand(sel).length + ' món'"></span>
       <span class="flex gap-2">
         <button type="button" @click="sel = []" class="rounded-md px-3 py-1 hover:bg-white/10 dark:hover:bg-black/10">Bỏ chọn</button>
-        <button type="button" @click="ask(sel, sel.length + ' món đã chọn')" class="flex items-center gap-1.5 rounded-md bg-red-600 px-3 py-1 font-semibold text-white hover:bg-red-700"><%- icon('trash', 'h-4 w-4') %>Xóa</button>
+        <button type="button" @click="ask(sel, expand(sel).length + ' món đã chọn')" class="flex items-center gap-1.5 rounded-md bg-red-600 px-3 py-1 font-semibold text-white hover:bg-red-700"><%- icon('trash', 'h-4 w-4') %>Xóa</button>
       </span>
     </div>
   <% } %>
@@ -78,9 +93,10 @@
             <% if (canDel) { %><td><input type="checkbox" class="h-4 w-4" value="<%= i.id %>" x-model.number="sel" aria-label="Chọn"></td><% } %>
             <td class="max-w-[6rem] truncate text-xs" title="<%= i.item_code %>"><%= i.item_code %></td>
             <td class="min-w-40 font-medium"><span class="line-clamp-2" title="<%= i.name %>"><%= i.name %></span><% if (i.specs) { %><span class="line-clamp-1 text-[11px] font-normal text-slate-500" title="<%= i.specs %>"><%= i.specs.split('\n').filter(l => !/^S\/N:/.test(l)).join(' · ') %></span><% } %></td>
-            <% const qty = tab === 'sold' ? (i.item_code ? i.same_count : null) : (i.nos_count != null ? i.nos_count : i.same_count + 1); %>
+            <% const qty = rowData[i.id].shown_qty; const grpSerials = rowData[i.id].serials; %>
             <td class="whitespace-nowrap text-right font-semibold tabular-nums <%= qty === 0 ? 'text-red-600' : qty === 1 ? 'text-amber-600' : '' %>"><%= qty == null ? '' : qty %></td>
-            <td class="max-w-[7.5rem] truncate font-mono text-[11px]" title="<%= i.serial || '' %>"><%= i.serial || '' %></td>
+            <% if (grpSerials) { %><td class="max-w-[7.5rem] font-mono text-[11px]" title="<%= grpSerials.join('\n') %>"><% if (grpSerials.length > 1) { %><span class="badge-gray font-sans"><%= grpSerials.length %> serial</span><% } else { %><span class="block truncate"><%= grpSerials[0] || '' %></span><% } %></td>
+            <% } else { %><td class="max-w-[7.5rem] truncate font-mono text-[11px]" title="<%= i.serial || '' %>"><%= i.serial || '' %></td><% } %>
             <td class="whitespace-nowrap text-xs" title="<%= fmt.date(i.import_date) %>"><%= fmt.dateShort(i.import_date) %></td>
             <td class="text-xs"><%= i.condition || '' %></td>
             <td class="max-w-[11rem] truncate text-sm" title="<%= i.supplier || '' %>"><%= i.supplier || '' %></td>
@@ -169,7 +185,7 @@
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
             <h3 class="text-lg font-semibold" x-text="view.name"></h3>
-            <p class="mt-0.5 text-xs text-slate-500"><span x-text="view.item_code ? 'Mã ' + view.item_code : 'Chưa có mã'"></span><span x-show="view.serial" class="font-mono" x-text="' · SN ' + view.serial"></span></p>
+            <p class="mt-0.5 text-xs text-slate-500"><span x-text="view.item_code ? 'Mã ' + view.item_code : 'Chưa có mã'"></span><span x-show="view.serial && !view.members" class="font-mono" x-text="' · SN ' + view.serial"></span></p>
           </div>
           <span class="flex shrink-0 items-center gap-2">
             <span :class="view.status === 'sold' ? 'badge-violet' : 'badge-green'" x-text="view.status === 'sold' ? 'Đã bán' : 'Tồn kho'"></span>
@@ -196,6 +212,26 @@
           </template>
           <div x-show="view.note" class="col-span-2 sm:col-span-3"><dt class="text-slate-500">Ghi chú</dt><dd class="whitespace-pre-line" x-text="view.note"></dd></div>
         </dl>
+        <template x-if="view.members">
+          <div class="rounded-xl border border-slate-200 text-sm dark:border-slate-700">
+            <p class="border-b border-slate-100 px-3 py-2 font-semibold dark:border-slate-800" x-text="'Các món trong kho (' + view.members.length + ')'"></p>
+            <div class="max-h-72 divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800">
+              <template x-for="mid in view.members" :key="mid">
+                <div class="flex items-center gap-3 px-3 py-2">
+                  <div class="min-w-0 flex-1">
+                    <p class="font-mono text-xs" x-text="rows[mid].serial ? 'SN ' + rows[mid].serial : '(không serial)'"></p>
+                    <p class="truncate text-[11px] text-slate-500" x-text="[rows[mid].d_import, rows[mid].condition, rows[mid].supplier, rows[mid].retail_price !== '' ? formatVnd(rows[mid].retail_price) + ' ₫' : '', rows[mid].note].filter(Boolean).join(' · ')"></p>
+                  </div>
+                  <% if (canDel) { %>
+                    <a :href="'/staff/sell?item=' + mid" class="inline-grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-emerald-50 hover:text-emerald-600 dark:hover:bg-slate-800" title="Bán món này"><%- icon('cart', 'h-4 w-4') %></a>
+                    <button type="button" @click="editRow(mid)" class="inline-grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-brand-50 hover:text-brand-600 dark:hover:bg-slate-800" title="Sửa món này"><%- icon('edit', 'h-4 w-4') %></button>
+                    <button type="button" @click="ask([mid], rows[mid].one_label || rows[mid].del_label, true)" class="inline-grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950" title="Xóa món này"><%- icon('trash', 'h-4 w-4') %></button>
+                  <% } %>
+                </div>
+              </template>
+            </div>
+          </div>
+        </template>
         <template x-if="view.specs || reps.length || repLoading">
           <div class="rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
             <p class="flex items-center gap-2 font-semibold"><%- icon('cpu', 'h-4 w-4 text-brand-600') %>Cấu hình</p>
@@ -243,7 +279,7 @@
   <nav class="mt-4 flex flex-wrap items-center justify-center gap-1 text-sm">
     <% const link = p => `?tab=${tab}&page=${p}${search ? '&q=' + encodeURIComponent(search) : ''}${cat ? '&cat=' + cat : ''}`; %>
     <% if (page > 1) { %><a href="<%= link(page - 1) %>" class="btn-secondary px-3 py-1.5">‹</a><% } %>
-    <span class="px-3">Trang <%= page %> / <%= pages %> · <%= fmt.num(total) %> món</span>
+    <span class="px-3">Trang <%= page %> / <%= pages %> · <%= fmt.num(total) %> <%= tab === 'in_stock' ? 'dòng' : 'món' %></span>
     <% if (page < pages) { %><a href="<%= link(page + 1) %>" class="btn-secondary px-3 py-1.5">›</a><% } %>
   </nav>
 <% } %>

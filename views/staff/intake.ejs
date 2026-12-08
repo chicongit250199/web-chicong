@@ -26,6 +26,14 @@
     <form method="post" action="/staff/tasks" class="card space-y-4" x-data="pcPick('intake')" x-ref="form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <input type="hidden" name="pc_report_id" value="<%= val('pc_report_id') %>">
+      <% if (warranty) { %>
+        <input type="hidden" name="warranty_of" value="<%= warranty.id %>">
+        <div class="rounded-lg px-4 py-3 text-sm ring-1 <%= warranty.valid ? 'bg-emerald-50 text-emerald-900 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-900' : 'bg-amber-50 text-amber-900 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900' %>">
+          <p class="font-semibold"><%- icon('shield', 'inline h-4 w-4') %> Nhận bảo hành cho phiếu <a href="/staff/tasks/<%= warranty.id %>" class="underline"><%= warranty.ticket_code %></a></p>
+          <p>Trả máy <%= fmt.date(warranty.returned_on) %> · BH <%= warranty.warranty_months || 0 %> tháng ·
+            <% if (!warranty.end) { %><strong>không có bảo hành</strong><% } else if (warranty.valid) { %>còn hạn đến <strong><%= fmt.date(warranty.end) %></strong><% } else { %><strong>đã hết hạn từ <%= fmt.date(warranty.end) %></strong> — báo giá cho khách như sửa mới<% } %></p>
+        </div>
+      <% } %>
       <div class="grid gap-4 sm:grid-cols-2">
         <label class="block"><span class="label">Ngày giờ nhận</span>
           <input class="input bg-slate-50 dark:bg-slate-800/50" value="<%= fmt.datetime(now) %>" disabled></label>

@@ -1,5 +1,7 @@
 // JS dùng chung toàn site (nạp trước Alpine)
 (function () {
+  // Phiên bản tài nguyên (?v=) của chính file này — dùng cho sse-worker.js
+  var ASSET_V = (function () { try { return new URL(document.currentScript.src).searchParams.get('v') || ''; } catch (e) { return ''; } })();
   var mq = window.matchMedia('(prefers-color-scheme: dark)');
   function getMode() { try { return localStorage.getItem('theme') || 'auto'; } catch (e) { return 'auto'; } }
   function apply(mode) {
@@ -202,38 +204,67 @@
         var unlock = function () { chime.unlock(); window.removeEventListener('pointerdown', unlock); window.removeEventListener('keydown', unlock); };
         window.addEventListener('pointerdown', unlock); window.addEventListener('keydown', unlock);
         self.es = null;
-        // Chỉ giữ kết nối SSE khi tab đang hiển thị: trình duyệt giới hạn 6 kết nối/máy chủ,
-        // mở nhiều tab mà tab nào cũng giữ SSE thì trang mới sẽ bị treo.
-        var connect = function () {
-          if (self.es) return;
-          var es = new EventSource(self.base + '/events');
-          self.es = es;
-          es.onopen = function () { self.live = true; };
-          es.onerror = function () { self.live = false; };
-          es.addEventListener('notification', function (ev) {
-            var n = JSON.parse(ev.data);
-            if (self.items.some(function (x) { return x.id === n.id; })) return;
-            liveRefresh.schedule(); // cập nhật nội dung trang (danh sách task, số trên menu) theo thay đổi mới
-            self.items.unshift(n);
-            if (self.items.length > 60) self.items.pop();
-            self.unread++;
-            self.alert();
-            if (self.sound && n.actor_name !== self.me) chime.play(); // không kêu với thao tác của chính mình
-            if (self.open) return; // đang mở khung thì không cần banner
-            var t = Object.assign({ leaving: false }, n);
-            self.toasts.push(t);
-            setTimeout(function () { self.dismiss(t); }, 2000);
-          });
+        // Tin thông báo mới (từ SSE riêng của tab hoặc worker dùng chung)
+        var onNotif = function (raw) {
+          var n = JSON.parse(raw);
+          if (self.items.some(function (x) { return x.id === n.id; })) return;
+          self.items.unshift(n);
+          if (self.items.length > 60) self.items.pop();
+          self.unread++;
+          if (document.hidden) return; // tab ẩn: chỉ cập nhật số, không kêu / không hiện banner
+          liveRefresh.schedule(); // cập nhật nội dung trang (danh sách task, số trên menu) theo thay đổi mới
+          self.alert();
+          // Nhiều cửa sổ cùng hiện: chỉ 1 cửa sổ kêu chuông
+          var first = true;
+          try { var k = 'notifChime'; if (localStorage.getItem(k) === String(n.id)) first = false; else localStorage.setItem(k, String(n.id)); } catch (e) {}
+          if (first && self.sound && n.actor_name !== self.me) chime.play(); // không kêu với thao tác của chính mình
+          if (self.open) return; // đang mở khung thì không cần banner
+          var t = Object.assign({ leaving: false }, n);
+          self.toasts.push(t);
+          setTimeout(function () { self.dismiss(t); }, 2000);
         };
-        var disconnect = function () { if (self.es) { self.es.close(); self.es = null; self.live = false; } };
         var refresh = function () {
           api(self.base + '/notifications.json').then(function (d) { self.items = d.items; self.unread = d.unread; }).catch(function () {});
         };
-        document.addEventListener('visibilitychange', function () {
-          if (document.hidden) disconnect(); else { refresh(); connect(); liveRefresh.schedule(); }
-        });
-        window.addEventListener('pagehide', disconnect);
-        if (!document.hidden) connect();
+        // Trình duyệt chỉ mở tối đa 6 kết nối tới 1 máy chủ: mỗi tab giữ 1 SSE thì mở nhiều tab là trang mới bị treo chờ.
+        // Có SharedWorker (máy tính): mọi tab dùng chung 1 kết nối. Không có (điện thoại): chỉ giữ SSE khi tab đang hiện.
+        if (window.SharedWorker) {
+          var port = null;
+          var join = function () {
+            if (port) return;
+            try {
+              var w = new SharedWorker('/js/sse-worker.js?v=' + ASSET_V, { name: 'notif' + self.base });
+              port = w.port;
+              port.onmessage = function (m) {
+                var d = m.data || {};
+                if (d.t === 'live') self.live = !!d.v;
+                else if (d.t === 'n') onNotif(d.d);
+              };
+              port.start();
+              port.postMessage({ t: 'hello', url: self.base + '/events' });
+            } catch (e) { port = null; }
+          };
+          window.addEventListener('pagehide', function () { if (port) { port.postMessage({ t: 'bye' }); port.close(); port = null; } });
+          window.addEventListener('pageshow', function (e) { if (e.persisted) { join(); refresh(); } }); // quay lại trang từ bộ nhớ đệm
+          document.addEventListener('visibilitychange', function () { if (!document.hidden) { refresh(); liveRefresh.schedule(); } });
+          join();
+        } else {
+          var connect = function () {
+            if (self.es) return;
+            var es = new EventSource(self.base + '/events');
+            self.es = es;
+            es.onopen = function () { self.live = true; };
+            es.onerror = function () { self.live = false; };
+            es.addEventListener('notification', function (ev) { onNotif(ev.data); });
+          };
+          var disconnect = function () { if (self.es) { self.es.close(); self.es = null; self.live = false; } };
+          document.addEventListener('visibilitychange', function () {
+            if (document.hidden) disconnect(); else { refresh(); connect(); liveRefresh.schedule(); }
+          });
+          window.addEventListener('pagehide', disconnect);
+          window.addEventListener('pageshow', function (e) { if (e.persisted && !document.hidden) { refresh(); connect(); } });
+          if (!document.hidden) connect();
+        }
         setInterval(function () { self.items = self.items.slice(); }, 60000); // cập nhật "x phút trước"
       },
       // chuông lắc + số chưa đọc nảy lên

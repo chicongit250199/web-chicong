@@ -2,9 +2,10 @@
 <% const st = fmt.status(task.status); const nowStr = fmt.datetime(new Date().toISOString()); %>
 <div x-data="{ m: null }" @keydown.escape.window="m = null">
   <div class="page-title">
-    <h1><%- icon('wrench', 'h-6 w-6 text-brand-600') %><%= task.ticket_code %> <span class="<%= st.cls %> text-sm"><%= st.label %></span><% if (task.partner_name) { %><a href="/staff/partners?p=<%= task.partner_id %>" class="badge-violet text-sm hover:underline">Đối tác: <%= task.partner_name %></a><% } %></h1>
+    <h1><%- icon('wrench', 'h-6 w-6 text-brand-600') %><%= task.ticket_code %> <span class="<%= st.cls %> text-sm"><%= st.label %></span><% if (task.partner_name) { %><a href="/staff/partners?p=<%= task.partner_id %>" class="badge-violet text-sm hover:underline">Đối tác: <%= task.partner_name %></a><% } %><% if (warrantyOf) { %><a href="/staff/tasks/<%= warrantyOf.id %>" class="<%= warrantyOf.valid ? 'badge-green' : 'badge-amber' %> text-sm hover:underline">Bảo hành <%= warrantyOf.ticket_code %><%= warrantyOf.valid ? '' : ' (hết hạn)' %></a><% } %></h1>
     <div class="flex gap-2">
       <a href="/staff/tasks/<%= task.id %>/print" target="_blank" class="btn-secondary"><%- icon('receipt', 'h-4 w-4') %>In phiếu</a>
+      <% if (task.status === 'completed') { %><a href="/staff/tasks/new?warranty=<%= task.id %>" class="btn-secondary"><%- icon('shield', 'h-4 w-4') %>Nhận bảo hành</a><% } %>
       <% const payRev = task.status === 'completed' && revenues.find(r => r.order_code); if (payRev) { %><a href="/staff/sell/receipt/<%= payRev.order_code %>" target="_blank" class="btn-secondary"><%- icon('printer', 'h-4 w-4') %>Phiếu thanh toán</a><% } %>
     </div>
   </div>
@@ -52,6 +53,20 @@
               <% } %>
             <% } %>
           </dl>
+        </section>
+      <% } %>
+
+      <% if (warrantyKids.length) { %>
+        <section class="card">
+          <h2 class="mb-3 font-semibold">Máy quay lại bảo hành (<%= warrantyKids.length %>)</h2>
+          <ul class="divide-y divide-slate-100 text-sm dark:divide-slate-800">
+            <% warrantyKids.forEach(k => { %>
+              <li class="flex flex-wrap items-center gap-2 py-2"><a href="/staff/tasks/<%= k.id %>" class="font-medium text-brand-600 hover:underline"><%= k.ticket_code %></a>
+                <span class="<%= fmt.status(k.status).cls %>"><%= fmt.status(k.status).label %></span>
+                <span class="text-slate-500">nhận <%= fmt.datetime(k.created_at) %></span>
+                <span class="w-full truncate text-slate-600 dark:text-slate-400"><%= k.issue_desc %></span></li>
+            <% }) %>
+          </ul>
         </section>
       <% } %>
 
@@ -103,10 +118,10 @@
               <button type="button" @click="m = 'complete'" class="btn-primary"><%- icon('checkCircle', 'h-4 w-4') %>Hoàn thành</button>
             </div>
           <% } else { %>
-            <p class="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">Máy đang <b>chờ trả máy</b>. Khi khách tới nhận, vào <b>Nhận - Trả → Trả máy</b> để hoàn thành.</p>
+            <p class="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">Máy đang <b>chờ trả máy</b>. Khách tới nhận thì bấm <b>Trả máy</b> bên dưới.</p>
             <div class="grid grid-cols-2 gap-2">
               <button type="button" @click="m = 'redo'" class="btn-secondary"><%- icon('refresh', 'h-4 w-4') %>Sửa lại</button>
-              <a href="/staff/return" class="btn-secondary"><%- icon('checkCircle', 'h-4 w-4') %>Trang Trả máy</a>
+              <a href="/staff/tasks/<%= task.id %>?from=return" class="btn-primary"><%- icon('checkCircle', 'h-4 w-4') %>Trả máy</a>
             </div>
           <% } %>
         <% } else { %>

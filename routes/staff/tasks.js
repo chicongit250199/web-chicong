@@ -18,9 +18,13 @@ const q = {
                    LEFT JOIN users u ON u.id = t.assigned_to LEFT JOIN users r ON r.id = t.received_by LEFT JOIN partners p ON p.id = t.partner_id WHERE t.id = ?`),
   histories: db.prepare('SELECT * FROM task_histories WHERE task_id = ? ORDER BY attempt_no DESC, id DESC'),
   insert: db.prepare(`INSERT INTO tasks (ticket_code, customer_name, customer_phone, device_model, specs, issue_desc, estimated_price,
-                      expected_return_date, accessories, note, status, received_by, partner_id)
+                      expected_return_date, accessories, note, status, received_by, partner_id, warranty_of)
                       VALUES (@ticket_code, @customer_name, @customer_phone, @device_model, @specs, @issue_desc, @estimated_price,
-                      @expected_return_date, @accessories, @note, 'pending', @received_by, @partner_id)`),
+                      @expected_return_date, @accessories, @note, 'pending', @received_by, @partner_id, @warranty_of)`),
+  // phiếu gốc (máy đã trả) của phiếu bảo hành
+  warrantySrc: db.prepare(`SELECT id, ticket_code, customer_name, customer_phone, device_model, specs, accessories, completed_at, warranty_months, status
+                           FROM tasks WHERE id = ?`),
+  warrantyKids: db.prepare(`SELECT id, ticket_code, status, created_at, issue_desc FROM tasks WHERE warranty_of = ? ORDER BY id`),
   staff: db.prepare(`SELECT id, full_name FROM users WHERE is_active = 1 AND trainee = 0 ORDER BY role DESC, full_name`),
   revenue: db.prepare(`SELECT * FROM revenues WHERE type = 'repair' AND ref_id = ? ORDER BY id DESC`),
 };
@@ -112,31 +116,54 @@ const createSchema = v.z.object({
   note: v.text(1000),
 });
 
+// Hạn bảo hành của phiếu đã trả: ngày trả (giờ VN) + số tháng BH
+function warrantyInfo(src) {
+  if (!src || src.status !== 'completed' || !src.completed_at) return null;
+  const vnDay = new Date(Date.parse(src.completed_at) + 7 * 3600e3).toISOString().slice(0, 10);
+  const end = require('../../services/inventory').warrantyEnd(vnDay, src.warranty_months);
+  const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+  return { ...src, returned_on: vnDay, end, valid: !!end && end >= today };
+}
+function warrantyNote(w) {
+  return `Bảo hành phiếu ${w.ticket_code} (trả ${fmt.date(w.returned_on)}, ${w.end ? (w.valid ? 'còn BH đến ' : 'HẾT BH từ ') + fmt.date(w.end) : 'không BH'})`;
+}
+
 // Trang Nhận - Trả: form nhận máy (trái) + danh sách chờ trả (phải). ioTab chọn cột hiện trên điện thoại.
 function renderIntake(req, res, ioTab, { values = {}, error = null, status = 200 } = {}) {
   const search = String(req.query.q || '').trim();
   const sort = pickSort(req, 'return');
   res.locals.nav = ioTab === 'return' ? 'return' : 'task-new';
+  const warranty = values.warranty_of ? warrantyInfo(q.warrantySrc.get(Number(values.warranty_of))) : null;
   res.status(status).render('staff/intake', {
-    title: ioTab === 'return' ? 'Trả máy' : 'Nhận máy', ioTab, values, error, now: new Date().toISOString(), scripts: ['/js/pc-reports.js'],
+    title: ioTab === 'return' ? 'Trả máy' : 'Nhận máy', ioTab, values, error, warranty, now: new Date().toISOString(), scripts: ['/js/pc-reports.js'],
     partnerNames: db.prepare('SELECT name FROM partners ORDER BY name COLLATE NOCASE').all().map(p => p.name),
     search, sort, sorts: SORTS, tasks: listTasks('ready', req.user, search, sort),
   });
 }
 
-router.get('/tasks/new', (req, res) => renderIntake(req, res, 'new'));
+router.get('/tasks/new', (req, res) => {
+  // ?warranty=<id>: nhận lại máy đã trả để bảo hành — điền sẵn thông tin khách / máy từ phiếu cũ
+  const w = req.query.warranty ? warrantyInfo(q.warrantySrc.get(Number(req.query.warranty))) : null;
+  if (req.query.warranty && !w) { req.flash('error', 'Chỉ nhận bảo hành cho máy đã trả.'); return res.redirect('/staff/tasks/new'); }
+  const values = w ? {
+    warranty_of: w.id, customer_name: w.customer_name, customer_phone: w.customer_phone, device_model: w.device_model,
+    specs: w.specs, accessories: w.accessories, note: warrantyNote(w), estimated_price: w.valid ? 0 : '',
+  } : {};
+  renderIntake(req, res, 'new', { values });
+});
 
 router.post('/tasks', (req, res) => {
   const { data, error } = v.parse(createSchema, req.body);
   if (error) return renderIntake(req, res, 'new', { values: req.body, error, status: 422 });
+  const w = req.body.warranty_of ? warrantyInfo(q.warrantySrc.get(Number(req.body.warranty_of))) : null;
   const task = db.transaction(() => {
     const ticket_code = nextTicketCode();
-    const { lastInsertRowid } = q.insert.run({ ...data, ticket_code, received_by: req.user.id, partner_id: partners.detect(data.customer_name, data.customer_phone) });
+    const { lastInsertRowid } = q.insert.run({ ...data, ticket_code, received_by: req.user.id, partner_id: partners.detect(data.customer_name, data.customer_phone), warranty_of: w ? w.id : null });
     return { id: lastInsertRowid, ticket_code };
   })();
   // Chọn từ báo cáo "Kiểm tra cấu hình máy" → gắn vào task (giữ luôn, không tự xóa sau 1 ngày)
   if (req.body.pc_report_id) { try { pcReports.link(Number(req.body.pc_report_id), task.id); } catch { /* báo cáo đã hết hạn */ } }
-  notify('task_new', `${req.user.full_name} nhận máy ${data.device_model} (${task.ticket_code}) — KH ${data.customer_name || data.customer_phone || 'khách lẻ'}`, `/staff/tasks/${task.id}`, req.user.full_name);
+  notify('task_new', `${req.user.full_name} nhận ${w ? 'bảo hành' : 'máy'} ${data.device_model} (${task.ticket_code}${w ? ' ← ' + w.ticket_code : ''}) — KH ${data.customer_name || data.customer_phone || 'khách lẻ'}`, `/staff/tasks/${task.id}`, req.user.full_name);
   req.flash('success', `Đã lưu phiếu ${task.ticket_code}.`);
   res.redirect(req.body.print ? `/staff/tasks/${task.id}/print` : '/staff/tasks/new');
 });
@@ -160,7 +187,8 @@ router.get('/tasks/:id', (req, res, next) => {
   if (!task) return next();
   res.locals.nav = { done: 'return', unrepairable: 'return' }[task.status] || 'm-tasks'; // chờ trả -> Nhận - Trả, còn lại -> Quản lý task
   res.render('staff/task_detail', {
-    title: task.ticket_code, task, histories: q.histories.all(task.id), staffList: q.staff.all(),
+    title: task.ticket_code, task, histories: q.histories.all(task.id),
+    warrantyOf: task.warranty_of ? warrantyInfo(q.warrantySrc.get(task.warranty_of)) : null, warrantyKids: q.warrantyKids.all(task.id), staffList: q.staff.all(),
     revenues: q.revenue.all(task.id), extras: extrasOf(task.id), canWork: canWork(task, req.user), canEdit: canEdit(task, req.user), canDelete: canDelete(task, req.user), warrantyOptions: v.WARRANTY_OPTIONS,
     scripts: ['/js/task-complete.js'],
     fromReturn: req.query.from === 'return', // nút Hoàn thành (trả máy) chỉ hiện khi mở từ trang Trả máy — tránh bấm nhầm ngay sau khi sửa xong
@@ -223,7 +251,9 @@ router.post('/tasks/:id/done', (req, res, next) => {
     .run(data.repair_detail, data.replaced_parts, data.final_price ?? task.estimated_price ?? 0, req.user.full_name, new Date().toISOString(), task.id);
   if (!r.changes) return back(req, res, task.id, 'error', 'Task không ở trạng thái đang sửa.');
   notify('task_done', `${req.user.full_name} sửa xong ${task.device_model} (${task.ticket_code}) — ${fmt.money(data.final_price ?? task.estimated_price ?? 0)}`, `/staff/tasks/${task.id}`, req.user.full_name, null, { taskId: task.id });
-  back(req, res, task.id, 'success', 'Đã cập nhật: sửa xong. Task chuyển sang chờ trả máy.');
+  // Sang luôn thẻ trả máy của task này (có nút Hoàn thành), khỏi phải về trang Nhận - Trả tìm lại
+  req.flash('success', 'Đã cập nhật: sửa xong. Task chuyển sang chờ trả máy.');
+  res.redirect(`/staff/tasks/${task.id}?from=return`);
 });
 
 // ---------- "Không sửa được": processing -> unrepairable ----------
@@ -239,7 +269,8 @@ router.post('/tasks/:id/fail', (req, res, next) => {
     .run(data.fail_reason, data.note, req.user.full_name, new Date().toISOString(), task.id);
   if (!r.changes) return back(req, res, task.id, 'error', 'Task không ở trạng thái đang sửa.');
   notify('task_unrepairable', `${req.user.full_name}: không sửa được ${task.device_model} (${task.ticket_code}) — ${data.fail_reason}`, `/staff/tasks/${task.id}`, req.user.full_name, null, { taskId: task.id });
-  back(req, res, task.id, 'success', 'Đã cập nhật: không sửa được. Task chuyển sang chờ trả máy.');
+  req.flash('success', 'Đã cập nhật: không sửa được. Task chuyển sang chờ trả máy.');
+  res.redirect(`/staff/tasks/${task.id}?from=return`);
 });
 
 // ---------- Trả máy "Hoàn thành": done/unrepairable -> completed + doanh thu ----------
@@ -253,7 +284,7 @@ const completeSchema = v.z.object({
   extra_items: v.z.preprocess(x => {
     if (x == null || x === '') return [];
     try { return JSON.parse(x); } catch { return null; }
-  }, v.z.array(sales.lineSchema, { invalid_type_error: 'Danh sách bán kèm không hợp lệ' }).max(30, 'Tối đa 30 món bán kèm')),
+  }, v.z.array(sales.lineSchema, { message: 'Danh sách bán kèm không hợp lệ' }).max(30, 'Tối đa 30 món bán kèm')),
 }).refine(d => sales.noDupSerial(d.extra_items), { message: 'Một món (serial) bị chọn 2 lần trong đơn' });
 router.post('/tasks/:id/complete', (req, res, next) => {
   const task = q.get.get(req.params.id);
@@ -313,9 +344,12 @@ router.post('/tasks/:id/redo', (req, res, next) => {
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(cur.id, attempt, cur.status, cur.technician_name, cur.repair_detail, cur.replaced_parts, cur.final_price, cur.fail_reason,
         [cur.note, note && `Lý do sửa lại: ${note}`].filter(Boolean).join('\n') || null);
+    // Giao lại cho thợ đã sửa lần trước (người bấm "Sửa lại" thường là người ở quầy trả máy); chưa có thợ thì người bấm nhận
+    const techId = cur.assigned_to || req.user.id;
+    const techName = (db.prepare('SELECT full_name FROM users WHERE id = ?').get(techId) || {}).full_name || req.user.full_name;
     db.prepare(`UPDATE tasks SET status = 'processing', repair_detail = NULL, replaced_parts = NULL, fail_reason = NULL,
-                technician_name = ?, assigned_to = COALESCE(assigned_to, ?), updated_at = ? WHERE id = ?`)
-      .run(req.user.full_name, req.user.id, new Date().toISOString(), cur.id);
+                technician_name = ?, assigned_to = ?, updated_at = ? WHERE id = ?`)
+      .run(techName, techId, new Date().toISOString(), cur.id);
     return true;
   })();
   if (!ok) return back(req, res, task.id, 'error', 'Task không ở trạng thái chờ trả máy.');

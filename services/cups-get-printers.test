@@ -1,0 +1,11 @@
+# Danh sách máy in + trạng thái trong 1 lệnh IPP (~0,1s) — lpstat -p/-v/-a và lpoptions mất ~1,1s mỗi lệnh
+# vì thư viện CUPS dò thêm máy in mạng qua Bonjour. Dùng: ipptool -tv ipp://localhost/ cups-get-printers.test
+{
+  NAME "CUPS-Get-Printers"
+  OPERATION CUPS-Get-Printers
+  GROUP operation-attributes-tag
+  ATTR charset attributes-charset utf-8
+  ATTR naturalLanguage attributes-natural-language en
+  ATTR keyword requested-attributes printer-name,printer-info,printer-location,printer-make-and-model,printer-state,printer-state-reasons,printer-state-message,printer-is-shared,printer-is-accepting-jobs,device-uri
+  STATUS successful-ok
+}

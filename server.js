@@ -16,6 +16,9 @@ const csrf = require('./middleware/csrf');
 const locals = require('./middleware/locals');
 const flash = require('./middleware/flash');
 
+// File mới tạo (DB, bản sao lưu, ảnh tải lên...) chỉ user chạy web đọc được
+process.umask(0o077);
+
 const app = express();
 app.disable('x-powered-by');
 // Trang HTML có nonce/CSRF đổi mỗi lần -> ETag không bao giờ khớp, chỉ tốn công băm SHA1 cả trang
@@ -129,7 +132,13 @@ const server = app.listen(config.port, config.host, () => {
   require('./services/revenueReport').schedule();
   require('./services/sheetSync').schedule();
   require('./services/priceFeed').schedule();
+  require('./services/serverRestart').schedule();
   require('./services/zaloBot').start();
+  // Nạp sẵn thư viện dựng phiếu in (~0,75s chặn luồng trên Celeron) lúc vừa khởi động, khỏi bắt người bấm in đầu tiên chờ
+  setTimeout(() => {
+    try { require('puppeteer-core'); } catch { /* chưa cài */ }
+    require('./services/printers').status().catch(() => {}); // nhớ sẵn khổ giấy các máy in
+  }, 20000).unref();
 });
 
 // Giữ kết nối lâu hơn để trình duyệt dùng lại (nhiều người dùng LAN)

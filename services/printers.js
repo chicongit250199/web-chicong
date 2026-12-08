@@ -43,8 +43,69 @@ function vnTime(s) {
 const suggestName = s => String(s || 'MayIn').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd')
   .replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'MayIn';
 
+// Danh sách máy in qua IPP (ipptool, ~0,1s). null = không dùng được → quay về lpstat (chậm ~1,1s mỗi lệnh)
+const IPP_TEST = path.join(__dirname, 'cups-get-printers.test');
+async function ippPrinters() {
+  if (!has('ipptool')) return null;
+  const out = await run('ipptool', ['-tv', '-T', '5', 'ipp://localhost/', IPP_TEST], { timeout: 10000 }).catch(() => null);
+  if (!out || !/status-code = successful-ok/.test(out)) return null;
+  const body = out.slice(out.indexOf('status-code ='));
+  const list = [];
+  let cur = null;
+  for (const line of body.split('\n')) {
+    if (/^\s*-- separator --/.test(line)) { cur = null; continue; }
+    const m = line.match(/^\s*([a-z-]+) \([^)]*\) = ?(.*)$/);
+    if (!m || /^(attributes-|status-code)/.test(m[1])) continue;
+    if (!cur) list.push(cur = {});
+    cur[m[1]] = m[2];
+  }
+  return list.filter(x => x['printer-name']);
+}
+
+// Khổ giấy (lpoptions -l, ~1,1s/máy): nhớ 10 phút, hết hạn thì trả bản cũ và lấy lại ngầm; đổi khổ / thêm / xóa máy là xóa nhớ
+const sizeCache = new Map();
+function loadSizes(name) {
+  const p = run('lpoptions', ['-p', name, '-l']).catch(() => '').then(l => {
+    const ps = l.match(/^PageSize\/[^:]*:\s*(.+)$/m);
+    const v = { pageSizes: ps ? ps[1].trim().split(/\s+/).map(x => x.replace(/^\*/, '')) : [], pageSize: ps ? ((ps[1].match(/\*(\S+)/) || [])[1] || '') : '' };
+    sizeCache.set(name, { at: Date.now(), v });
+    return v;
+  });
+  const c = sizeCache.get(name);
+  sizeCache.set(name, { at: c ? c.at : 0, v: c && c.v, p });
+  return p;
+}
+function pageSizesOf(name) {
+  const c = sizeCache.get(name);
+  if (c && c.v) {
+    if (Date.now() - c.at > 10 * 60 * 1000 && !c.p) loadSizes(name);
+    return Promise.resolve(c.v);
+  }
+  return (c && c.p) || loadSizes(name);
+}
+const forgetSizes = name => { if (name) sizeCache.delete(name); else sizeCache.clear(); };
+
 async function status() {
   if (!available()) return { available: false, printers: [], jobs: [] };
+  const ipp = await ippPrinters();
+  if (ipp) {
+    const [d, o] = await Promise.all([run('lpstat', ['-d']).catch(() => ''), run('lpstat', ['-o']).catch(() => '')]);
+    const def = (d.match(/system default destination: (\S+)/) || [])[1] || null;
+    const printers = await Promise.all(ipp.map(async x => {
+      const uri = x['device-uri'] || '';
+      return {
+        name: x['printer-name'],
+        state: { idle: 'idle', processing: 'printing', stopped: 'disabled' }[x['printer-state']] || x['printer-state'] || '',
+        reason: (x['printer-state-message'] || '').trim(), isDefault: x['printer-name'] === def, uri,
+        accepting: x['printer-is-accepting-jobs'] !== 'false',
+        info: x['printer-info'] || '', model: x['printer-make-and-model'] || '', location: x['printer-location'] || '',
+        reasons: x['printer-state-reasons'] || '', connection: /^usb:|^ippusb:/.test(uri) ? 'USB' : uri ? 'Mạng' : '',
+        shared: x['printer-is-shared'] === 'true',
+        ...(await pageSizesOf(x['printer-name'])),
+      };
+    }));
+    return { available: true, running: true, printers, jobs: await jobsOf(o), sharing: await serverSharing(), host: os.hostname() };
+  }
   let cupsRunning = true;
   const [p, d, v, a, o] = await Promise.all([
     run('lpstat', ['-p']).catch(e => { if (/scheduler/i.test(e.message)) cupsRunning = false; return ''; }),
@@ -87,15 +148,19 @@ async function status() {
     pr.pageSize = ps ? ((ps[1].match(/\*(\S+)/) || [])[1] || '') : '';
   }));
 
+  return { available: true, running: true, printers, jobs: await jobsOf(o), sharing: await serverSharing(), host: os.hostname() };
+}
+
+// Lệnh in đang chờ (lpstat -o) + tên tài liệu (lpstat -o không có → lấy từ lpq của từng máy đang có lệnh in)
+async function jobsOf(o) {
   const jobs = [...o.matchAll(/^(\S+)-(\d+)\s+(\S+)\s+(\d+)\s+(.+)$/gm)].map(m => ({ id: `${m[1]}-${m[2]}`, printer: m[1], user: m[3], size: Number(m[4]), time: vnTime(m[5].trim()) }));
-  // Tên tài liệu (lpstat -o không có) -> lấy từ lpq của từng máy đang có lệnh in
   const titles = {};
   await Promise.all([...new Set(jobs.map(j => j.printer))].map(async name => {
     const q = await run('lpq', ['-P', name]).catch(() => '');
     for (const m of q.matchAll(/^\S+\s+\S+\s+(\d+)\s+(.+?)\s+\d+ bytes\s*$/gm)) titles[`${name}-${m[1]}`] = m[2].trim();
   }));
   for (const j of jobs) j.title = titles[j.id] || '';
-  return { available: true, running: true, printers, jobs, sharing: await serverSharing(), host: os.hostname() };
+  return jobs;
 }
 
 // Tìm máy in: cắm USB + mạng LAN (Bonjour / IPP). Cần quyền lpadmin.
@@ -147,10 +212,11 @@ async function add({ name, uri, driver, info, location, makeDefault }) {
     throw e;
   }
   if (makeDefault) await run('lpadmin', ['-d', name]);
+  forgetSizes(name);
   return name;
 }
 
-const remove = name => run('lpadmin', ['-x', checkName(name)]);
+const remove = name => { forgetSizes(name); return run('lpadmin', ['-x', checkName(name)]); };
 const setDefault = name => run('lpadmin', ['-d', checkName(name)]);
 async function setEnabled(name, on) {
   checkName(name);
@@ -251,6 +317,7 @@ async function printFile(name, file, { copies = 1, fit = true, title = '', duple
   const args = ['-d', name, '-n', String(n), '-t', String(title || file.originalname || 'file').slice(0, 100)];
   if (fit && type !== 'text/plain') args.push('-o', 'fit-to-page');
   if (duplex) args.push('-o', 'sides=two-sided-long-edge');
+  if (n > 1) args.push('-o', 'collate=true'); // nhiều bản tài liệu nhiều trang: ra từng bộ 1-2-3, 1-2-3
   args.push('-'); // đọc từ stdin
   const out = await lpStdin(args, file.buffer);
   return (out.match(/request id is (\S+)/) || [])[1] || '';
@@ -281,6 +348,7 @@ async function setPageSize(name, size) {
   const ps = (l.match(/^PageSize\/[^:]*:\s*(.+)$/m) || [])[1] || '';
   if (!ps.split(/\s+/).map(x => x.replace(/^\*/, '')).includes(size)) throw Object.assign(new Error('Máy in không hỗ trợ khổ ' + size), { status: 400 });
   await run('lpadmin', ['-p', name, '-o', `PageSize=${size}`]);
+  forgetSizes(name);
 }
 
 const cancelJob = id => run('cancel', [checkJob(id)]);

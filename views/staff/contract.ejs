@@ -1,0 +1,162 @@
+<%- include('../app/_top') %>
+<div class="page-title"><h1><%- icon('printer', 'h-6 w-6 text-brand-600') %>In tài liệu</h1></div>
+<script type="application/json" id="contract-data"><%- JSON.stringify(contract).replace(/</g, '\\u003c') %></script>
+
+<nav class="tabs" aria-label="In tài liệu">
+  <a href="/staff/print" class="tab flex items-center gap-1.5"><%- icon('box', 'h-4 w-4') %>Phiếu gửi hàng</a>
+  <a href="/staff/print#file" class="tab flex items-center gap-1.5"><%- icon('upload', 'h-4 w-4') %>In file</a>
+  <a href="/staff/print/contract" class="tab tab-active flex items-center gap-1.5"><%- icon('edit', 'h-4 w-4') %>Hợp đồng mua bán</a>
+</nav>
+
+<div x-data="contractPage()" class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+  <%# ================= Cột trái: nhập thông tin ================= %>
+  <div class="space-y-4">
+    <div class="card flex flex-wrap items-center gap-2">
+      <button type="button" @click="sendPrint()" :disabled="busy" class="btn-primary"><%- icon('printer', 'h-4 w-4') %><span x-text="busy ? 'Đang gửi…' : 'In ra máy in cửa hàng'"></span></button>
+      <label class="flex items-center gap-1.5 text-sm"><input type="number" min="1" max="10" x-model.number="copies" class="input w-16 py-1.5 text-center" aria-label="Số bản"> bản</label>
+      <button type="button" @click="print()" class="btn-secondary" title="Mở hộp thoại in của trình duyệt (lưu PDF / in bằng máy đang dùng)"><%- icon('download', 'h-4 w-4') %>Lưu PDF</button>
+      <button type="button" @click="newContract()" class="btn-secondary"><%- icon('plusSquare', 'h-4 w-4') %>Hợp đồng mới</button>
+      <p x-show="msg" x-cloak class="w-full text-sm" :class="ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600'" x-text="msg"></p>
+      <p class="w-full text-xs text-slate-500">Tự lưu nháp trên máy này · In ra máy in cửa hàng: gửi cả hợp đồng thành 1 lệnh in (mặc định 2 bản, mỗi bên giữ 1 bản)</p>
+    </div>
+
+    <section class="card space-y-3">
+      <h2 class="font-semibold">Thông tin chung</h2>
+      <div class="grid gap-3 sm:grid-cols-3">
+        <label class="block"><span class="label">Số hợp đồng</span><input x-model="f.no" class="input" placeholder="để trống = ……"></label>
+        <label class="block"><span class="label">Ngày ký</span><input type="date" x-model="f.date" class="input"></label>
+        <label class="block"><span class="label">Tại</span><input x-model="f.place" class="input"></label>
+      </div>
+    </section>
+
+    <section class="card space-y-3">
+      <h2 class="font-semibold">Bên A — Bên mua</h2>
+      <div class="grid gap-2 sm:grid-cols-2">
+        <template x-for="opt in [['ccc', 'Chí Công Computer'], ['company', 'Công ty TNHH Công nghệ Chí Công']]" :key="opt[0]">
+          <label class="flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm"
+                 :class="f.party === opt[0] ? 'border-brand-500 bg-brand-50 font-medium text-brand-800 dark:bg-brand-950/40 dark:text-brand-200' : 'border-slate-200 dark:border-slate-700'">
+            <input type="radio" x-model="f.party" :value="opt[0]" class="accent-brand-600"><span x-text="opt[1]"></span>
+          </label>
+        </template>
+      </div>
+      <dl class="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
+        <dt class="text-slate-500">Đại diện</dt><dd x-text="D.partyA.rep"></dd>
+        <dt class="text-slate-500" x-text="A.idLabel"></dt><dd x-text="A.id"></dd>
+        <dt class="text-slate-500">Địa chỉ</dt><dd x-text="D.partyA.address"></dd>
+        <dt class="text-slate-500">Điện thoại</dt><dd x-text="D.partyA.phone"></dd>
+      </dl>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <label class="block"><span class="label">Số tài khoản (không bắt buộc)</span><input x-model="f.aBank" class="input"></label>
+        <label class="block"><span class="label">Tại ngân hàng</span><input x-model="f.aBankName" class="input"></label>
+      </div>
+    </section>
+
+    <section class="card space-y-3">
+      <h2 class="font-semibold">Bên B — Bên bán</h2>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <label class="block"><span class="label">Họ và tên</span><input x-model="f.b.name" class="input"></label>
+        <label class="block"><span class="label">Ngày tháng năm sinh</span><input x-model="f.b.dob" class="input" placeholder="dd/mm/yyyy"></label>
+        <label class="block"><span class="label">Số CCCD / Hộ chiếu</span><input x-model="f.b.idNo" class="input"></label>
+        <label class="block"><span class="label">Điện thoại</span><input x-model="f.b.phone" class="input" inputmode="tel"></label>
+        <label class="block sm:col-span-2"><span class="label">Địa chỉ thường trú</span><input x-model="f.b.addr" class="input"></label>
+        <label class="block sm:col-span-2"><span class="label">Chỗ ở hiện tại</span><input x-model="f.b.cur" class="input"></label>
+        <label class="block"><span class="label">Số tài khoản</span><input x-model="f.b.bank" class="input"></label>
+        <label class="block"><span class="label">Tại ngân hàng</span><input x-model="f.b.bankName" class="input"></label>
+      </div>
+    </section>
+
+    <section class="card space-y-3">
+      <h2 class="font-semibold">Hàng hóa</h2>
+      <template x-for="(it, i) in f.items" :key="i">
+        <div class="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+          <div class="flex items-center gap-2">
+            <span class="badge-gray" x-text="i + 1"></span>
+            <input x-model="it.name" class="input flex-1" placeholder="Tên sản phẩm / Model">
+            <button type="button" @click="f.items.splice(i, 1)" x-show="f.items.length > 1" class="rounded p-1.5 text-red-600 hover:bg-red-50 dark:hover:bg-red-950" aria-label="Xóa dòng"><%- icon('trash', 'h-4 w-4') %></button>
+          </div>
+          <textarea x-model="it.cfg" rows="2" class="input" placeholder="Cấu hình / Thông số kỹ thuật"></textarea>
+          <div class="grid grid-cols-[1fr_4.5rem_9rem] gap-2">
+            <input x-model="it.sn" class="input" placeholder="Số Serial / IMEI">
+            <input x-model.number="it.qty" type="number" min="1" class="input text-center" aria-label="Số lượng">
+            <input :value="money(it.price)" @input="it.price = $event.target.value.replace(/\D/g, ''); $event.target.value = money(it.price)" inputmode="numeric" class="input text-right" placeholder="Đơn giá">
+          </div>
+          <p class="text-right text-sm text-slate-500">Thành tiền: <b class="text-slate-800 dark:text-slate-100" x-text="money(lineTotal(it)) || '0'"></b></p>
+        </div>
+      </template>
+      <button type="button" @click="f.items.push(blankItem())" class="btn-soft"><%- icon('plusSquare', 'h-4 w-4') %>Thêm dòng</button>
+      <div class="rounded-lg bg-brand-50 px-3 py-2 text-sm dark:bg-brand-950/40">
+        <div class="flex items-center justify-between"><span class="font-medium">Tổng cộng</span><b class="text-lg text-brand-700 dark:text-brand-300" x-text="(money(total) || '0') + ' đ'"></b></div>
+        <p class="text-xs italic text-slate-600 dark:text-slate-300" x-text="words(total)"></p>
+      </div>
+      <div>
+        <span class="label">Tình trạng thực tế thiết bị</span>
+        <div class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+          <label class="flex items-center gap-1.5"><input type="checkbox" x-model="f.kinds.laptop" class="accent-brand-600">Laptop cũ</label>
+          <label class="flex items-center gap-1.5"><input type="checkbox" x-model="f.kinds.pc" class="accent-brand-600">PC / Workstation cũ</label>
+          <label class="flex items-center gap-1.5"><input type="checkbox" x-model="f.kinds.part" class="accent-brand-600">Linh kiện rời</label>
+          <label class="flex items-center gap-1.5"><input type="checkbox" x-model="f.kinds.other" class="accent-brand-600">Khác:</label>
+          <input x-model="f.kinds.otherText" @input="f.kinds.other = !!f.kinds.otherText" class="input w-40 py-1">
+        </div>
+      </div>
+      <div>
+        <span class="label">Bảo hành (Điều 5)</span>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+          <label class="flex items-center gap-1.5"><input type="radio" x-model="f.warranty" value="no" class="accent-brand-600">Không bảo hành</label>
+          <label class="flex items-center gap-1.5"><input type="radio" x-model="f.warranty" value="yes" class="accent-brand-600">Có bảo hành</label>
+          <label x-show="f.warranty === 'yes'" class="flex items-center gap-1.5"><input x-model="f.months" class="input w-16 py-1 text-center" inputmode="numeric"> tháng</label>
+          <label class="flex items-center gap-1.5 text-slate-500"><input type="radio" x-model="f.warranty" value="" class="accent-brand-600">Để trống cho khách đánh dấu</label>
+        </div>
+      </div>
+    </section>
+
+    <section class="card space-y-3" x-data="{ open: false }">
+      <button type="button" @click="open = !open" class="flex w-full items-center justify-between font-semibold">
+        <span>Nội dung điều khoản <span class="text-xs font-normal text-slate-500">(đã có sẵn — bấm để sửa)</span></span>
+        <span x-text="open ? '▲' : '▼'" class="text-xs text-slate-400"></span>
+      </button>
+      <div x-show="open" x-cloak class="space-y-4">
+        <p class="text-xs text-slate-500">Mỗi dòng là 1 mục đánh số (1, 2, 3…). Dòng bắt đầu bằng <b>- </b> là mục con (a, b, c…). Số "ĐIỀU" tự đánh theo thứ tự.</p>
+        <label class="block"><span class="label">Căn cứ</span><textarea x-model="f.bases" rows="3" class="input text-sm"></textarea></label>
+        <label class="block"><span class="label">Câu dẫn trước Điều 1</span><textarea x-model="f.intro" rows="2" class="input text-sm"></textarea></label>
+        <template x-for="(c, i) in f.clauses" :key="i">
+          <div class="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+            <div class="flex items-center gap-2">
+              <span class="shrink-0 text-sm font-semibold" x-text="'ĐIỀU ' + (i + 1) + '.'"></span>
+              <input x-model="c.title" class="input flex-1 text-sm font-medium">
+              <button type="button" @click="move(i, -1)" :disabled="!i" class="rounded p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30 dark:hover:bg-slate-800" aria-label="Lên">▲</button>
+              <button type="button" @click="move(i, 1)" :disabled="i === f.clauses.length - 1" class="rounded p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30 dark:hover:bg-slate-800" aria-label="Xuống">▼</button>
+              <button type="button" x-show="!c.kind" @click="removeClause(i)" class="rounded p-1.5 text-red-600 hover:bg-red-50 dark:hover:bg-red-950" aria-label="Xóa điều khoản"><%- icon('trash', 'h-4 w-4') %></button>
+            </div>
+            <p x-show="c.kind === 'goods'" class="text-xs text-slate-500">Bảng hàng hóa và tình trạng thiết bị tự chèn sau đoạn này.</p>
+            <p x-show="c.kind === 'price'" class="text-xs text-slate-500">Mục 1 "Tổng giá trị hợp đồng … (Bằng chữ …)" tự điền từ bảng hàng hóa.</p>
+            <textarea x-model="c.body" :rows="Math.min(12, c.body.split('\n').length + 1)" class="input text-sm"></textarea>
+            <label class="flex items-center gap-1.5 text-xs text-slate-500"><input type="checkbox" x-model="c.plain" class="accent-brand-600">Không đánh số các dòng</label>
+            <template x-if="c.kind === 'warranty'">
+              <div class="space-y-2">
+                <label class="block"><span class="label">Lựa chọn "Không bảo hành"</span><textarea x-model="f.warrantyNo" rows="3" class="input text-sm"></textarea></label>
+                <label class="block"><span class="label">Lựa chọn "Có bảo hành" — <code>{thang}</code> = số tháng</span><textarea x-model="f.warrantyYes" rows="2" class="input text-sm"></textarea></label>
+              </div>
+            </template>
+          </div>
+        </template>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" @click="addClause()" class="btn-soft"><%- icon('plusSquare', 'h-4 w-4') %>Thêm điều khoản</button>
+          <button type="button" @click="restoreClauses()" class="btn-secondary"><%- icon('refresh', 'h-4 w-4') %>Khôi phục điều khoản gốc</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <%# ================= Cột phải: xem trước A4 ================= %>
+  <div class="min-w-0">
+    <div class="xl:sticky xl:top-20">
+      <p class="mb-2 text-sm font-medium text-slate-500">Xem trước (khổ A4)</p>
+      <div x-ref="frame" class="overflow-hidden rounded-xl border border-slate-200 bg-slate-100 p-3 dark:border-slate-800 dark:bg-slate-800/60 xl:max-h-[calc(100vh-7.5rem)] xl:overflow-y-auto">
+        <div class="contract-paper mx-auto bg-white shadow-md" :style="'zoom:' + zoom">
+          <%- include('_contract_doc') %>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<%- include('../app/_bottom') %>

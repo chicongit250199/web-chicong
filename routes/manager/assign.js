@@ -24,8 +24,10 @@ router.post('/assign', (req, res) => {
   const staff = userId ? db.prepare('SELECT * FROM users WHERE id = ? AND is_active = 1 AND trainee = 0').get(userId) : null;
   if (!task || (userId && !staff)) { req.flash('error', 'Task hoặc nhân viên không hợp lệ.'); return res.redirect(back); }
   if (!['pending', 'processing'].includes(task.status)) { req.flash('error', 'Chỉ phân được task chưa xong.'); return res.redirect(back); }
-  db.prepare('UPDATE tasks SET assigned_to = ?, technician_name = CASE WHEN status = ? THEN ? ELSE technician_name END, updated_at = ? WHERE id = ?')
-    .run(userId, 'processing', staff ? staff.full_name : null, new Date().toISOString(), task.id);
+  // Bỏ phân công task đang sửa → trả về Chưa làm (không để task "đang sửa" mà không ai phụ trách — nhân viên không thấy trong danh sách)
+  db.prepare(`UPDATE tasks SET assigned_to = ?, status = CASE WHEN status = 'processing' AND ? IS NULL THEN 'pending' ELSE status END,
+              technician_name = CASE WHEN status = 'processing' THEN ? ELSE technician_name END, updated_at = ? WHERE id = ?`)
+    .run(userId, userId, staff ? staff.full_name : null, new Date().toISOString(), task.id);
   notify('task_processing', staff ? `${req.user.full_name} giao ${task.device_model} (${task.ticket_code}) cho ${staff.full_name}` : `${req.user.full_name} bỏ phân công ${task.ticket_code}`,
     `/staff/tasks/${task.id}`, req.user.full_name, null, staff ? { kind: 'task_assigned', taskId: task.id, userId: staff.id } : { kind: 'task_unassigned' });
   req.flash('success', staff ? `Đã giao ${task.ticket_code} cho ${staff.full_name}.` : `Đã bỏ phân công ${task.ticket_code}.`);
