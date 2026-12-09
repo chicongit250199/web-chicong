@@ -9,6 +9,7 @@
 //  - Nhóm Zalo đối tác: máy của đối tác đó bắt đầu sửa / sửa xong / không sửa được (lời lẽ gửi khách);
 //    đối tác nhắn hỏi tên máy → bot tự trả lời tình trạng máy của đối tác đó (xem partnerAnswer)
 //  - Nhân viên / quản lý nhắn riêng tên linh kiện → bot trả giá trong kho + bảng báo giá (xem priceAnswer)
+//  - Nhân viên / quản lý nhắn "qr zalo" / "qr whatsapp" (hoặc "qr") → bot gửi ảnh mã QR (ảnh đặt ở Hệ thống → Cài đặt)
 //  - Bật "Trả lời bằng AI": 2 loại trả lời trên do Gemini viết, hỏi tự nhiên được (services/zaloAi.js, chỉ đọc dữ liệu);
 //    AI lỗi / hết lượt → quay về câu trả lời theo luật
 //  - Mỗi ngày lúc giờ đặt (mặc định 8:00, trừ Chủ nhật): danh sách task quá hạn đang giao cho từng người
@@ -19,6 +20,9 @@
 const db = require('../db');
 const settings = require('./settings');
 const fmt = require('./format');
+const fs = require('fs');
+const path = require('path');
+const UPLOAD_DIR = require('../config').uploadDir;
 
 const TOKEN = (process.env.ZALO_BOT_TOKEN || '').trim();
 const BASE = (process.env.ZALO_API_BASE || 'https://bot-api.zaloplatforms.com').replace(/\/+$/, '');
@@ -75,8 +79,10 @@ async function call(method, params, timeoutMs = 15000) {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), timeoutMs);
   try {
+    const form = params instanceof FormData; // gửi ảnh: multipart/form-data (fetch tự đặt Content-Type)
     const res = await fetch(`${BASE}/bot${TOKEN}/${method}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(params || {}), signal: ctl.signal,
+      method: 'POST', headers: form ? {} : { 'Content-Type': 'application/json' },
+      body: form ? params : JSON.stringify(params || {}), signal: ctl.signal,
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || data.ok === false) {
@@ -132,7 +138,7 @@ function enqueue(chatId, text, meta) {
     record({ dir: 'out', kind: meta.kind || 'notify', chat_id: chatId, text: clip(text), reply_to: meta.replyTo, ai: meta.ai, ok: false, error: 'Hàng đợi gửi đầy' });
     return false;
   }
-  queue.push({ chatId: String(chatId), text: clip(text), meta });
+  queue.push({ chatId: String(chatId), text: clip(text), meta, photo: meta.photo || null });
   pump();
   return true;
 }
@@ -143,15 +149,56 @@ async function pump() {
   try {
     while (queue.length) {
       const m = queue.shift();
-      const rec = { dir: 'out', kind: m.meta.kind || 'notify', chat_id: m.chatId, text: m.text, reply_to: m.meta.replyTo, ai: m.meta.ai };
+      const rec = { dir: 'out', kind: m.meta.kind || 'notify', chat_id: m.chatId, text: m.photo ? `🖼 [ảnh] ${m.text}` : m.text, reply_to: m.meta.replyTo, ai: m.meta.ai };
       try {
-        await call('sendMessage', { chat_id: m.chatId, text: m.text });
+        if (m.photo) await call('sendPhoto', photoForm(m.chatId, m.photo, m.text), 30000);
+        else await call('sendMessage', { chat_id: m.chatId, text: m.text });
         state.sent++; state.lastSentAt = new Date().toISOString();
         record(rec);
       } catch (e) { state.failed++; fail('gửi tin', e); record({ ...rec, ok: false, error: String(e.message || e).slice(0, 300) }); }
       await new Promise(r => setTimeout(r, GAP_MS));
     }
   } finally { sending = false; }
+}
+
+// Ảnh tải thẳng lên Zalo (web chỉ chạy trong LAN, Zalo không tải được ảnh theo URL của web)
+function photoForm(chatId, file, caption) {
+  const ext = path.extname(file).toLowerCase();
+  const type = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+  const f = new FormData();
+  f.append('chat_id', chatId);
+  if (caption) f.append('caption', caption);
+  f.append('photo', new Blob([fs.readFileSync(file)], { type }), path.basename(file));
+  return f;
+}
+
+// ---------- Mã QR Zalo / WhatsApp của cửa hàng (cùng ảnh ở trang Nhận máy) ----------
+const QR = {
+  zalo: { label: 'Zalo', key: 'qr_zalo_url', def: '/uploads/zalo.jpeg' },
+  whatsapp: { label: 'WhatsApp', key: 'qr_whatsapp_url', def: '/uploads/whatsaap.jpeg' },
+};
+function qrFile(k) {
+  const url = String(settings.get(QR[k].key) || QR[k].def).split('?')[0];
+  if (!url.startsWith('/uploads/')) return null;
+  const p = path.join(UPLOAD_DIR, path.basename(url));
+  return fs.existsSync(p) ? p : null;
+}
+// Tin hỏi mã QR → danh sách ['zalo', 'whatsapp']; không phải → null
+function qrWanted(text) {
+  const w = words(text);
+  if (!w.length || w.length > 6 || !w.includes('qr')) return null;
+  const wa = w.some(x => /^(whatsapp|whatsap|whatapp|whats|what|wa|wts|watsapp)$/.test(x));
+  const za = w.some(x => /^(zalo|zl|za)$/.test(x));
+  return wa && !za ? ['whatsapp'] : za && !wa ? ['zalo'] : ['zalo', 'whatsapp'];
+}
+function sendQr(chatId, kinds, replyTo) {
+  const missing = [];
+  for (const k of kinds) {
+    const file = qrFile(k);
+    if (!file) { missing.push(QR[k].label); continue; }
+    enqueue(chatId, `Mã QR ${QR[k].label} của Chí Công Computer`, { kind: 'reply', replyTo, photo: file });
+  }
+  if (missing.length) enqueue(chatId, `Chưa có ảnh mã QR ${missing.join(', ')} — quản lý đặt ở Hệ thống → Cài đặt.`, { kind: 'reply', replyTo });
 }
 
 function absLink(link) {
@@ -445,7 +492,7 @@ function handleUpdate(up) {
     log(`liên kết ${c.kind === 'user' ? 'tài khoản' : 'đối tác'} ${row.name} ↔ ${chatName || chatId}`);
     noteIn(inId, `Liên kết ${c.kind === 'user' ? 'tài khoản' : 'đối tác'} "${row.name}"`);
     return reply(c.kind === 'user'
-      ? `✅ Đã liên kết Zalo với tài khoản "${row.name}". Từ giờ thông báo của web sẽ gửi về đây; muốn tra giá linh kiện, kho, máy đang sửa thì nhắn hỏi bot (VD: \"giá ram 8gb\", \"máy của anh Hùng xong chưa\").`
+      ? `✅ Đã liên kết Zalo với tài khoản "${row.name}". Từ giờ thông báo của web sẽ gửi về đây; muốn tra giá linh kiện, kho, máy đang sửa thì nhắn hỏi bot (VD: \"giá ram 8gb\", \"máy của anh Hùng xong chưa\"); nhắn \"qr zalo\" hoặc \"qr whatsapp\" để lấy mã QR cửa hàng.`
       : `✅ Đã liên kết với đối tác "${row.name}". Nhóm sẽ nhận thông báo khi máy của ${row.name} bắt đầu sửa và sửa xong; muốn hỏi tình trạng máy thì nhắn tên máy (VD: "main b760 sao rồi").`);
   }
   const partner = q.partnerByChat.get(chatId);
@@ -464,6 +511,8 @@ function handleUpdate(up) {
     if (!owner.is_active) return reply('Tài khoản này đã bị khóa trên web.');
     if (!text) return noteIn(inId, 'Tin không có chữ — bot không trả lời');
     if (!canReply(chatId, 60)) return noteIn(inId, 'Vượt giới hạn 60 tin trả lời/giờ — bot không trả lời');
+    const qr = qrWanted(text);
+    if (qr) { noteIn(inId, `Gửi mã QR ${qr.map(k => QR[k].label).join(' + ')}`); return sendQr(chatId, qr, inId); }
     log(`${owner.full_name} hỏi: "${text.slice(0, 60)}"`);
     const u = { ...owner, role: q.userRole.get(owner.id).role };
     viaAi(chatId, () => priceAnswer(owner, text), () => require('./zaloAi').staffAnswer(u, chatId, text), inId);
