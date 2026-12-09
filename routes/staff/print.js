@@ -311,7 +311,7 @@ router.post('/print/contract', async (req, res) => {
 // ---------- Bảng kê thu mua không có hóa đơn (Mẫu 02/TNDN) của công ty ----------
 const purchase = require('../../services/purchaseList');
 const pcWords = () => require('../../services/pcParts').vnWords;
-const COMPANY = () => ({ name: CONTRACT.partyA.company.name, taxId: CONTRACT.partyA.company.id, address: CONTRACT.partyA.address, phone: CONTRACT.partyA.phone });
+const COMPANY = () => ({ name: CONTRACT.partyA.company.name, taxId: CONTRACT.partyA.company.id, address: CONTRACT.partyA.address, phone: '096.154.3911' }); // SĐT riêng của bảng kê (hợp đồng vẫn dùng SĐT chung ở partyA)
 const vnToday = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 const ymOf = v => (/^\d{4}-(0[1-9]|1[0-2])$/.test(v || '') ? v : vnToday().slice(0, 7));
 // Ngày lập bảng kê: mặc định ngày cuối tháng (tháng đang chạy thì hôm nay)
