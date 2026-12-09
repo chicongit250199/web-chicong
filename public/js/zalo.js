@@ -61,7 +61,7 @@ window.zaloLink = function (base, extra) {
   }, extra || {});
 };
 
-// Nhật ký Zalo (Hệ thống → Nhân viên - Zalo): tin người nhắn + bot trả lời, tin bot tự gửi
+// Nhật ký Zalo (Hệ thống → Zalo Bot): tin người nhắn + bot trả lời, tin bot tự gửi
 window.zaloLog = function () {
   var KIND = { notify: ['Thông báo', 'badge-blue'], partner: ['Gửi nhóm đối tác', 'badge-green'], overdue: ['Nhắc quá hạn', 'badge-amber'], test: ['Tin thử', 'badge-gray'], reply: ['Trả lời', 'badge-gray'] };
   return {

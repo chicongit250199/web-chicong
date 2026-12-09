@@ -25,7 +25,7 @@ const roleCols = r => (r === 'trainee' ? { role: 'staff', trainee: 1 } : { role:
 
 router.get('/users', (req, res) => {
   res.locals.nav = 'm-users'; // tab trong trang Hệ thống
-  res.render('manager/users', { title: 'Nhân viên - Zalo', users: q.list.all(), scripts: ['/js/zalo.js'] });
+  res.render('manager/users', { title: 'Nhân viên', users: q.list.all() });
 });
 
 // ---- Chấm công: ngày có thao tác trên web = có đi làm (services/attendance.js) ----
@@ -122,6 +122,16 @@ const zj = fn => async (req, res) => {
   res.set('Cache-Control', 'no-store');
   try { res.json(await fn(req)); } catch (e) { res.status(e.status || 400).json({ error: e.message }); }
 };
+// Tab Zalo Bot: trạng thái, cài đặt, liên kết tài khoản (nhân viên / quản lý đang hoạt động, không gồm học viên), nhật ký
+router.get('/users/zalo', (req, res) => {
+  res.locals.nav = 'm-zalo';
+  res.render('manager/zalo', {
+    title: 'Zalo Bot', scripts: ['/js/zalo.js'],
+    users: db.prepare(`SELECT id, full_name, role, zalo_chat_id, zalo_name, zalo_enabled FROM users
+                       WHERE is_active = 1 AND trainee = 0 ORDER BY role DESC, full_name`).all(),
+    partners: db.prepare('SELECT id FROM partners WHERE zalo_chat_id IS NOT NULL').all(),
+  });
+});
 router.get('/users/zalo/status', zj(() => zalo.status()));
 router.get('/users/zalo/log', zj(req => zalo.listLog(req.query)));
 router.post('/users/zalo/overdue-at', zj(req => zalo.setOverdueAt(req.body.at)));

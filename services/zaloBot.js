@@ -97,7 +97,7 @@ async function call(method, params, timeoutMs = 15000) {
   } finally { clearTimeout(t); }
 }
 
-// ---------- Nhật ký tin nhắn (bảng zalo_messages, xem ở Hệ thống → Nhân viên - Zalo) ----------
+// ---------- Nhật ký tin nhắn (bảng zalo_messages, xem ở Hệ thống → Zalo Bot) ----------
 const LOG_KEEP_DAYS = 2; // chỉ giữ 2 ngày gần nhất
 const lq = {
   insert: db.prepare(`INSERT INTO zalo_messages (created_at, dir, kind, chat_id, chat_name, sender, is_group, text, reply_to, ai, ok, error)
@@ -410,7 +410,7 @@ function priceAnswer(user, text) {
   return head + out.join('\n\n');
 }
 
-// Trả lời bằng AI (nếu bật trong Hệ thống → Nhân viên - Zalo); AI tắt / lỗi → câu trả lời theo luật (fallback)
+// Trả lời bằng AI (nếu bật trong Hệ thống → Zalo Bot); AI tắt / lỗi → câu trả lời theo luật (fallback)
 function viaAi(chatId, fallback, aiCall, replyTo) {
   const plain = () => (typeof fallback === 'function' ? fallback() : fallback);
   const meta = { kind: 'reply', replyTo };
@@ -591,7 +591,7 @@ function status() {
   };
 }
 
-// Nhật ký cho trang Nhân viên - Zalo. type: 'all' | 'chat' (tin người nhắn + bot trả lời) | 'notify' (bot tự gửi)
+// Nhật ký cho trang Zalo Bot. type: 'all' | 'chat' (tin người nhắn + bot trả lời) | 'notify' (bot tự gửi)
 // Tin trả lời không đứng riêng mà nằm trong .replies của tin nhận tương ứng.
 function listLog({ type = 'all', q: search = '', before = 0, limit = 50 } = {}) {
   limit = Math.min(Math.max(Number(limit) || 50, 1), 200);

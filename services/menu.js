@@ -48,7 +48,7 @@ const GROUPS = [
     title: 'Công cụ',
     items: [
       { key: 'print', href: '/staff/print', icon: 'printer', label: 'In tài liệu', kw: 'in phieu gui hang in file may in hop dong', roles: ['staff', 'manager'] },
-      { key: 'm-system', also: ['m-users', 'm-import'], href: '/manager/system', icon: 'cpu', label: 'Hệ thống', kw: 'cai dat quan tri', roles: ['manager'] },
+      { key: 'm-system', also: ['m-users', 'm-zalo', 'm-import'], href: '/manager/system', icon: 'cpu', label: 'Hệ thống', kw: 'cai dat quan tri', roles: ['manager'] },
     ],
   },
 ];
@@ -82,7 +82,8 @@ const EXTRAS = [
   { label: 'Script Windows', parent: 'Hệ thống', href: '/manager/system/scripts', icon: 'terminal', kw: 'powershell script shel cai win', roles: ['manager'] },
   { label: 'Sao lưu', parent: 'Hệ thống', href: '/manager/system?tab=backup', icon: 'lock', kw: 'sao luu backup', roles: ['manager'] },
   { label: 'Import Excel', parent: 'Hệ thống', href: '/manager/import', icon: 'fileSheet', kw: 'import excel nhap file', roles: ['manager'] },
-  { label: 'Nhân viên - Zalo', parent: 'Hệ thống', href: '/manager/users', icon: 'key', kw: 'nhan vien tai khoan zalo bot', roles: ['manager'] },
+  { label: 'Nhân viên', parent: 'Hệ thống', href: '/manager/users', icon: 'key', kw: 'nhan vien tai khoan cham cong', roles: ['manager'] },
+  { label: 'Zalo Bot', parent: 'Hệ thống', href: '/manager/users/zalo', icon: 'zalo', kw: 'zalo bot thong bao lien ket nhat ky', roles: ['manager'] },
   { label: 'Chấm công', parent: 'Hệ thống', href: '/manager/users/attendance', icon: 'calendar', kw: 'cham cong di lam ngay cong nghi nhan vien', roles: ['manager'] },
 ];
 

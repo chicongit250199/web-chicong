@@ -1,50 +1,13 @@
 <%- include('../app/_top') %>
-<div x-data="zaloLink('/manager/users')" @keydown.escape.window="closeModal()">
+<div x-data="{ m: null, u: {} }" @keydown.escape.window="m = null">
   <div class="page-title">
     <h1><%- icon('cpu', 'h-6 w-6 text-brand-600') %>Hệ thống</h1>
     <button type="button" @click="m = 'create'" class="btn-primary"><%- icon('plusSquare', 'h-4 w-4') %>Thêm tài khoản</button>
   </div>
   <%- include('_system_tabs', { sysTab: 'users' }) %>
   <%- include('_users_subtabs', { sub: 'accounts' }) %>
-  <%# ---- Thông báo Zalo: trạng thái bot ---- %>
-  <section class="card mb-4">
-    <div class="flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h2 class="flex items-center gap-2 font-semibold"><span class="text-[#0068ff]"><%- icon('zalo', 'h-5 w-5') %></span>Thông báo Zalo</h2>
-        <p class="mt-0.5 text-sm text-slate-500"><b>Quản lý</b>: giao dịch (bán hàng, trả máy), sửa xong / không sửa được, yêu cầu nhập hàng. <b>Nhân viên</b>: task mới, task được giao cho mình, mỗi sáng nhắc task quá hạn mình đang giữ. <b>Nhóm đối tác</b> (liên kết ở trang Khách đối tác): máy bắt đầu sửa / sửa xong; đối tác nhắn hỏi (VD: "main b760") thì bot tự tìm máy của đối tác đó và trả lời trạng thái. Không gửi thao tác do chính mình làm.</p>
-      </div>
-      <span x-show="zs.enabled !== undefined" x-cloak :class="zs.enabled ? (zs.polling ? 'badge-green' : 'badge-amber') : 'badge-red'"
-            x-text="!zs.configured ? 'Chưa cấu hình' : !zs.enabled ? 'Đang tắt' : zs.polling ? 'Đang hoạt động' : 'Mất kết nối'"></span>
-    </div>
-    <dl class="mt-3 grid grid-cols-[8rem_1fr] gap-x-4 gap-y-1.5 text-sm">
-      <dt class="text-slate-500">Bot</dt>
-      <dd x-text="!zs.configured ? 'Chưa có token — thêm ZALO_BOT_TOKEN vào .env rồi khởi động lại' : !zs.enabled ? 'Tắt trên máy chủ thử' : (zs.bot || '(chưa lấy được tên bot)')"></dd>
-      <dt class="text-slate-500">Đã gửi</dt>
-      <dd><span x-text="(zs.sent || 0) + ' tin'"></span><span x-show="zs.failed" x-cloak class="text-red-600" x-text="' · lỗi ' + zs.failed"></span>
-        <span class="text-xs text-slate-500" x-show="zs.lastSentAt" x-text="'— gần nhất ' + (zs.lastSentAt ? new Date(zs.lastSentAt).toLocaleString('vi-VN') : '')"></span>
-        <span class="block text-xs text-slate-500">(đếm từ lần khởi động web gần nhất)</span></dd>
-      <dt class="text-slate-500 pt-1.5">Nhắc quá hạn</dt>
-      <dd><form @submit.prevent="saveOverdueAt()" class="flex flex-wrap items-center gap-2">
-        <span>Mỗi ngày lúc</span><input type="time" x-model="overdueAt" required class="input w-32 py-1"><span class="text-xs text-slate-500">(trừ Chủ nhật)</span>
-        <button type="submit" :disabled="busy || overdueAt === zs.overdueAt" class="btn-secondary px-3 py-1 text-sm">Lưu giờ</button>
-        <button type="button" @click="overdueNow()" :disabled="busy || !zs.enabled" class="btn-secondary px-3 py-1 text-sm">Gửi nhắc ngay</button>
-      </form>
-      <span class="mt-1 block text-xs text-slate-500">Các thông báo khác (task mới, giao task, sửa xong, giao dịch...) gửi ngay lúc thay đổi.</span></dd>
-      <dt class="text-slate-500 pt-1">Trả lời bằng AI</dt>
-      <dd><label class="flex items-center gap-2">
-          <input type="checkbox" class="h-4 w-4" :checked="zs.ai && zs.ai.on" :disabled="busy || !(zs.ai && zs.ai.configured)" @change="setAi($event.target.checked)">
-          <span x-text="!(zs.ai && zs.ai.configured) ? 'Chưa cấu hình GEMINI_API_KEY' : zs.ai.on ? 'Đang bật' : 'Đang tắt'"></span>
-          <span x-show="zs.aiReplies || zs.aiFailed" x-cloak class="text-xs text-slate-500" x-text="'· đã trả lời ' + (zs.aiReplies || 0) + (zs.aiFailed ? ', lỗi ' + zs.aiFailed : '')"></span>
-        </label>
-        <span class="mt-1 block text-xs text-slate-500">Nhân viên / quản lý hỏi tự nhiên về kho, báo giá, máy đang sửa, task quá hạn (quản lý hỏi thêm doanh thu, công nợ); đối tác hỏi tình trạng máy của mình. AI chỉ đọc, không sửa dữ liệu; lỗi thì bot trả lời kiểu cũ.</span></dd>
-      <dt x-show="zs.lastError" x-cloak class="text-slate-500">Lỗi gần nhất</dt>
-      <dd x-show="zs.lastError" x-cloak class="text-xs text-red-600" x-text="zs.lastError + (zs.lastErrorAt ? ' (' + new Date(zs.lastErrorAt).toLocaleString('vi-VN') + ')' : '')"></dd>
-    </dl>
-    <p x-show="zerr" x-cloak class="mt-2 text-sm text-red-600" x-text="zerr"></p>
-    <p x-show="zmsg" x-cloak class="mt-2 text-sm text-emerald-700 dark:text-emerald-400" x-text="zmsg"></p>
-  </section>
   <div class="tbl-wrap"><table class="tbl">
-    <thead><tr><th>Họ tên</th><th>Tên đăng nhập</th><th>Vai trò</th><th>Trạng thái</th><th>Zalo</th><th class="text-right">Task đang mở</th><th>Tạo lúc</th><th class="text-right">Thao tác</th></tr></thead>
+    <thead><tr><th>Họ tên</th><th>Tên đăng nhập</th><th>Vai trò</th><th>Trạng thái</th><th><a href="/manager/users/zalo" class="hover:underline">Zalo</a></th><th class="text-right">Task đang mở</th><th>Tạo lúc</th><th class="text-right">Thao tác</th></tr></thead>
     <tbody>
       <% users.forEach(x => { %>
         <tr class="<%= x.is_active ? '' : 'opacity-60' %>">
@@ -52,18 +15,7 @@
           <td class="font-mono text-xs"><%= x.username %></td>
           <td><span class="<%= x.trainee ? 'badge-amber' : x.role === 'manager' ? 'badge-violet' : 'badge-blue' %>"><%= x.trainee ? 'Học viên' : x.role === 'manager' ? 'Quản lý' : 'Nhân viên' %></span></td>
           <td><span class="<%= x.is_active ? 'badge-green' : 'badge-red' %>"><%= x.is_active ? 'Hoạt động' : 'Đã khóa' %></span></td>
-          <td class="whitespace-nowrap">
-            <% if (x.zalo_chat_id) { %>
-              <span class="flex items-center gap-1">
-                <span class="<%= x.zalo_enabled ? 'badge-green' : 'badge-gray' %> max-w-[9rem] truncate" title="<%= x.zalo_name || '' %>"><%= x.zalo_enabled ? (x.zalo_name || 'Đã liên kết') : 'Tắt nhận tin' %></span>
-                <button type="button" title="<%= x.zalo_enabled ? 'Tắt nhận tin Zalo' : 'Bật nhận tin Zalo' %>" @click="setEnabled(<%= x.id %>, <%= x.zalo_enabled ? 'false' : 'true' %>)" class="rounded-md p-1 hover:bg-slate-100 dark:hover:bg-slate-800 <%= x.zalo_enabled ? 'text-brand-600' : 'text-slate-400' %>"><%- icon('bell', 'h-4 w-4') %></button>
-                <button type="button" title="Gửi tin thử" @click="test(<%= x.id %>)" class="rounded-md p-1 hover:bg-slate-100 dark:hover:bg-slate-800"><%- icon('chat', 'h-4 w-4') %></button>
-                <button type="button" title="Gỡ liên kết" @click="unlink(<%= x.id %>, <%= JSON.stringify(x.full_name) %>)" class="rounded-md p-1 text-red-600 hover:bg-red-50 dark:hover:bg-red-950"><%- icon('x', 'h-4 w-4') %></button>
-              </span>
-            <% } else if (x.is_active) { %>
-              <button type="button" @click="startLink(<%= JSON.stringify({ id: x.id, full_name: x.full_name }) %>)" class="btn-secondary px-2 py-1 text-xs"><span class="text-[#0068ff]"><%- icon('zalo', 'h-4 w-4') %></span>Liên kết</button>
-            <% } else { %><span class="text-xs text-slate-400">—</span><% } %>
-          </td>
+          <td class="whitespace-nowrap"><% if (x.zalo_chat_id) { %><span class="<%= x.zalo_enabled ? 'badge-green' : 'badge-gray' %>"><%= x.zalo_enabled ? 'Đã liên kết' : 'Tắt nhận tin' %></span><% } else { %><span class="text-xs text-slate-400">Chưa</span><% } %></td>
           <td class="text-right tabular-nums"><%= x.open_tasks %></td>
           <td class="whitespace-nowrap text-xs"><%= fmt.datetime(x.created_at) %></td>
           <td class="whitespace-nowrap text-right">
@@ -84,59 +36,6 @@
       <% }) %>
     </tbody>
   </table></div>
-
-  <%# ---- Nhật ký Zalo: ai nhắn gì, bot trả lời gì, bot tự gửi gì ---- %>
-  <section x-data="zaloLog()" class="card mt-4">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <h2 class="flex items-center gap-2 font-semibold"><span class="text-[#0068ff]"><%- icon('chat', 'h-5 w-5') %></span>Nhật ký Zalo</h2>
-      <button type="button" @click="load()" :disabled="loading" class="btn-secondary px-3 py-1 text-sm"><%- icon('refresh', 'h-4 w-4') %>Làm mới</button>
-    </div>
-    <div class="mt-3 flex flex-wrap items-center gap-2">
-      <div class="flex rounded-lg border border-slate-200 p-0.5 text-sm dark:border-slate-700">
-        <template x-for="t in [['all', 'Tất cả'], ['chat', 'Hỏi đáp'], ['notify', 'Bot tự gửi']]" :key="t[0]">
-          <button type="button" @click="type = t[0]; load()" x-text="t[1]"
-                  :class="type === t[0] ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'"
-                  class="rounded-md px-3 py-1 font-medium"></button>
-        </template>
-      </div>
-      <input type="search" x-model="q" @input.debounce.400ms="load()" placeholder="Tìm người, nội dung…" class="input w-full py-1 sm:w-64">
-    </div>
-    <p x-show="err" x-cloak class="mt-2 text-sm text-red-600" x-text="err"></p>
-    <ul class="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
-      <template x-for="r in items" :key="r.id">
-        <li class="py-3">
-          <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-            <template x-if="r.dir === 'in'"><span class="font-semibold" x-text="r.chat_name || r.sender || 'Không rõ'"></span></template>
-            <template x-if="r.dir === 'out'"><span class="font-semibold"><span class="text-slate-500">Bot →</span> <span x-text="r.chat_name || 'Không rõ'"></span></span></template>
-            <span x-show="r.dir === 'in' && r.is_group && r.sender" class="text-xs text-slate-500" x-text="'(' + r.sender + ')'"></span>
-            <span :class="kindBadge(r)" x-text="kindLabel(r)"></span>
-            <span class="ml-auto whitespace-nowrap text-xs text-slate-500" x-text="when(r.created_at)"></span>
-          </div>
-          <p class="mt-1 whitespace-pre-line break-words rounded-xl px-3 py-2 text-sm"
-             :class="r.dir === 'in' ? 'bg-slate-100 dark:bg-slate-800' : 'bg-blue-50 dark:bg-blue-950'" x-text="r.text"></p>
-          <p x-show="!r.ok" class="mt-1 text-xs text-red-600" x-text="'Gửi lỗi: ' + (r.error || '')"></p>
-          <p x-show="r.note" class="mt-1 text-xs italic text-slate-500" x-text="r.note"></p>
-          <template x-for="b in (r.replies || [])" :key="b.id">
-            <div class="ml-4 mt-2 border-l-2 border-blue-300 pl-3 sm:ml-8 dark:border-blue-800">
-              <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                <span class="font-semibold text-[#0068ff]">Bot trả lời</span>
-                <span x-show="b.ai" class="badge-violet">AI</span>
-                <span x-text="when(b.created_at)"></span>
-              </div>
-              <p class="mt-1 whitespace-pre-line break-words rounded-xl bg-blue-50 px-3 py-2 text-sm dark:bg-blue-950" x-text="b.text"></p>
-              <p x-show="!b.ok" class="mt-1 text-xs text-red-600" x-text="'Gửi lỗi: ' + (b.error || '')"></p>
-            </div>
-          </template>
-          <p x-show="r.dir === 'in' && !(r.replies || []).length && !r.note" class="mt-1 text-xs italic text-slate-500">Chưa có trả lời (AI có thể đang viết — bấm Làm mới).</p>
-        </li>
-      </template>
-    </ul>
-    <p x-show="!loading && !items.length" x-cloak class="py-6 text-center text-sm text-slate-500">Chưa có tin nhắn nào.</p>
-    <div class="mt-2 text-center">
-      <button type="button" x-show="more" x-cloak @click="load(true)" :disabled="loading" class="btn-secondary px-3 py-1 text-sm">Xem thêm</button>
-      <span x-show="loading" x-cloak class="text-sm text-slate-500">Đang tải…</span>
-    </div>
-  </section>
 
   <template x-if="m === 'create'">
     <div class="modal-backdrop" @click.self="m = null">
@@ -171,15 +70,6 @@
         <p class="text-xs text-slate-500">Tài khoản này sẽ bị đăng xuất khỏi các thiết bị khác.</p>
         <div class="flex justify-end gap-2 pt-2"><button type="button" @click="m = null" class="btn-secondary">Hủy</button><button class="btn-primary">Đổi mật khẩu</button></div>
       </form>
-    </div>
-  </template>
-  <%- include('_zalo_modal', { group: false }) %>
-        <template x-if="linked">
-          <p class="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">✅ Đã liên kết với Zalo <b x-text="linkedName || ''"></b>. Bot đã gửi tin xác nhận.</p>
-        </template>
-        <p x-show="zerr" class="text-sm text-red-600" x-text="zerr"></p>
-        <div class="flex justify-end gap-2 pt-2"><button type="button" @click="closeModal()" class="btn-secondary" x-text="linked ? 'Xong' : 'Đóng'"></button></div>
-      </div>
     </div>
   </template>
 </div>
