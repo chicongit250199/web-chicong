@@ -15,7 +15,7 @@ const view = async () => {
 
 router.get('/print', async (req, res) => {
   res.locals.nav = 'print';
-  res.render('staff/print', { title: 'In tài liệu', scripts: ['/js/print.js'], p: await view(), ship: shipInfo() });
+  res.render('staff/print', { title: 'Hợp đồng - In', scripts: ['/js/print.js'], p: await view(), ship: shipInfo() });
 });
 // Hợp đồng mua bán tài sản đã qua sử dụng (mẫu "Hợp đồng mua bán.docx"): Chí Công mua máy cũ của khách.
 // Nhập thông tin bên trái, xem trước khổ A4 bên phải, in bằng trình duyệt (Lưu PDF được). Không lưu vào DB —

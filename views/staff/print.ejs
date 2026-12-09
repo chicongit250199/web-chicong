@@ -1,5 +1,5 @@
 <%- include('../app/_top') %>
-<div class="page-title"><h1><%- icon('printer', 'h-6 w-6 text-brand-600') %>In tài liệu</h1></div>
+<div class="page-title"><h1><%- icon('printer', 'h-6 w-6 text-brand-600') %>Hợp đồng - In</h1></div>
 <script type="application/json" id="print-data"><%- JSON.stringify(p).replace(/</g, '\\u003c') %></script>
 <script type="application/json" id="ship-data"><%- JSON.stringify(ship).replace(/</g, '\\u003c') %></script>
 <div x-data="printPage()" class="mx-auto max-w-3xl space-y-4" :class="tab === 'ship' && 'xl:max-w-none'">

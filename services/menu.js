@@ -47,7 +47,7 @@ const GROUPS = [
   {
     title: 'Công cụ',
     items: [
-      { key: 'print', href: '/staff/print', icon: 'printer', label: 'In tài liệu', kw: 'in phieu gui hang in file may in hop dong', roles: ['staff', 'manager'] },
+      { key: 'print', href: '/staff/print/contract', icon: 'printer', label: 'Hợp đồng - In', kw: 'in tai lieu phieu gui hang in file may in hop dong bang ke', roles: ['staff', 'manager'] },
       { key: 'm-system', also: ['m-users', 'm-zalo', 'm-import'], href: '/manager/system', icon: 'cpu', label: 'Hệ thống', kw: 'cai dat quan tri', roles: ['manager'] },
     ],
   },
@@ -66,8 +66,10 @@ const EXTRAS = [
   { label: 'IC sửa chữa', parent: 'Quản lý kho', href: '/staff/ic', icon: 'cpu', kw: 'ic chip linh kien', roles: ['staff', 'manager'] },
   { label: 'Tra cứu IC', parent: 'Quản lý kho', href: '/staff/ic/lookup', icon: 'search', kw: 'ic datasheet tuong duong ky hieu', roles: ['staff', 'manager'] },
   { label: 'Tra cứu bảo hành', parent: 'Quản lý kho', href: '/staff/search', icon: 'search', kw: 'bao hanh serial', roles: ['staff', 'manager'] },
-  { label: 'Hợp đồng mua bán', parent: 'In tài liệu', href: '/staff/print/contract', icon: 'edit', kw: 'hop dong mua ban thu mua may cu', roles: ['staff', 'manager'] },
-  { label: 'Bảng kê mua hàng', parent: 'In tài liệu', href: '/staff/print/purchase-list', icon: 'list', kw: 'bang ke thu mua khong hoa don 02/tndn 01/tndn cong ty thue', roles: ['staff', 'manager'] },
+  { label: 'Hợp đồng mua bán', parent: 'Hợp đồng - In', href: '/staff/print/contract', icon: 'edit', kw: 'hop dong mua ban thu mua may cu', roles: ['staff', 'manager'] },
+  { label: 'Bảng kê mua hàng', parent: 'Hợp đồng - In', href: '/staff/print/purchase-list', icon: 'list', kw: 'bang ke thu mua khong hoa don 02/tndn 01/tndn cong ty thue', roles: ['staff', 'manager'] },
+  { label: 'Phiếu gửi hàng', parent: 'Hợp đồng - In', href: '/staff/print', icon: 'box', kw: 'phieu gui hang ship', roles: ['staff', 'manager'] },
+  { label: 'In tài liệu', parent: 'Hợp đồng - In', href: '/staff/print#file', icon: 'upload', kw: 'in file pdf anh', roles: ['staff', 'manager'] },
   { label: 'Giáo trình sửa main', parent: 'Đào tạo - HTKT', href: '/staff/training?tab=course', icon: 'book', kw: 'giao trinh hoc sua main tu tro mosfet nguon xung bios', roles: ['staff', 'manager', 'trainee'] },
   { label: 'Tra cứu BIOS / Schematic', parent: 'Đào tạo - HTKT', href: '/staff/training?tab=lookup', icon: 'search', kw: 'bios schematic boardview disk server telegram', roles: ['staff', 'manager', 'trainee'] },
   { label: 'Tài liệu học', parent: 'Đào tạo - HTKT', href: '/staff/training?tab=docs', icon: 'book', kw: 'dao tao bai hoc huong dan', roles: ['staff', 'manager', 'trainee'] },

@@ -5,7 +5,7 @@
    const vnDate = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) : '';
    const total = rows.reduce((s, r) => s + (r.total || 0), 0);
    const [yy, mm] = ym.split('-'); %>
-<div class="page-title"><h1><%- icon('printer', 'h-6 w-6 text-brand-600') %>In tài liệu</h1></div>
+<div class="page-title"><h1><%- icon('printer', 'h-6 w-6 text-brand-600') %>Hợp đồng - In</h1></div>
 <%- include('_print_tabs', { printTab: 'purchase' }) %>
 <script type="application/json" id="pl-rows"><%- JSON.stringify(rows).replace(/</g, '\\u003c') %></script>
 
