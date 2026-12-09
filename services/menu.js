@@ -47,6 +47,7 @@ const GROUPS = [
   {
     title: 'Công cụ',
     items: [
+      { key: 'translate', href: '/staff/translate', icon: 'chat', label: 'Dịch', kw: 'dich thuat phien dich tieng anh nga trung translate giong noi', roles: ['staff', 'manager'] },
       { key: 'print', href: '/staff/print/contract', icon: 'printer', label: 'Hợp đồng - In', kw: 'in tai lieu phieu gui hang in file may in hop dong bang ke', roles: ['staff', 'manager'] },
       { key: 'm-system', also: ['m-users', 'm-zalo', 'm-import'], href: '/manager/system', icon: 'cpu', label: 'Hệ thống', kw: 'cai dat quan tri', roles: ['manager'] },
     ],

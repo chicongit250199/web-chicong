@@ -378,6 +378,35 @@ async function extractStockInvoice(files) {
     'Đọc không rõ hoặc không có thì để trống, tuyệt đối không bịa.');
 }
 
+// ---- Dịch (trang Dịch): Việt ↔ Anh / Nga / Trung; nhập chữ hoặc giọng nói (file ghi âm) ----
+const LANG_NAMES = { vi: 'tiếng Việt', en: 'tiếng Anh', ru: 'tiếng Nga', zh: 'tiếng Trung (giản thể)' };
+const TRANSLATE_SCHEMA = {
+  type: 'object',
+  properties: {
+    source_text: { type: 'string', description: 'Văn bản gốc (với giọng nói: lời nói đã chép lại đúng ngôn ngữ người nói)' },
+    detected: { type: 'string', enum: ['vi', 'en', 'ru', 'zh', 'other'], description: 'Ngôn ngữ của văn bản gốc' },
+    translation: { type: 'string', description: 'Bản dịch sang ngôn ngữ đích' },
+    pronunciation: { type: 'string', description: 'Phiên âm bản dịch: pinyin có dấu thanh nếu đích là tiếng Trung, phiên âm Latin nếu đích là tiếng Nga; còn lại để trống' },
+  },
+  required: ['source_text', 'detected', 'translation'],
+};
+const translateSystem = (from, to) =>
+  `Bạn là phiên dịch viên của cửa hàng máy tính / sửa chữa laptop Chí Công Computer (Đà Nẵng), dịch hội thoại với khách nước ngoài. ` +
+  `Ngôn ngữ nguồn: ${from === 'auto' ? 'tự nhận biết' : LANG_NAMES[from]}. Ngôn ngữ đích: ${LANG_NAMES[to]}. ` +
+  `Nếu văn bản gốc vốn đã là ${LANG_NAMES[to]} thì dịch sang tiếng Việt thay vào đó. ` +
+  'Dịch tự nhiên, lịch sự, đúng ngữ cảnh mua bán và sửa chữa máy tính; giữ nguyên tên hãng, model, số serial, giá tiền, số điện thoại. ' +
+  'Thuật ngữ kỹ thuật (RAM, SSD, mainboard, BIOS…) dùng cách gọi phổ biến ở ngôn ngữ đích. Chỉ trả bản dịch, không giải thích thêm.';
+async function translateText({ text, from = 'auto', to = 'en' }) {
+  return generateJson([{ text: String(text) }], TRANSLATE_SCHEMA, translateSystem(from, to));
+}
+// Giọng nói: chép lại lời nói rồi dịch (1 lần gọi). audio: { buffer, mimeType }
+async function translateAudio({ buffer, mimeType, from = 'auto', to = 'en' }) {
+  return generateJson([
+    { inlineData: { mimeType, data: buffer.toString('base64') } },
+    { text: 'Chép lại chính xác lời nói trong đoạn ghi âm (source_text, đúng ngôn ngữ người nói), rồi dịch. Không nghe rõ lời nào thì để source_text và translation trống.' },
+  ], TRANSLATE_SCHEMA, translateSystem(from, to));
+}
+
 // ---- Chat có gọi công cụ (Zalo Bot): AI tự gọi hàm tra dữ liệu, ta chạy hàm rồi trả kết quả cho AI viết câu trả lời ----
 // tools: [{ name, description, parameters (JSON Schema) }]; run(name, args) → object kết quả (chạy đồng bộ / async)
 // history: [{ role: 'user' | 'model', text }] các lượt trước. Tối đa maxSteps lượt gọi hàm. forceTool: lượt đầu bắt buộc gọi hàm.
@@ -406,4 +435,4 @@ async function chatWithTools({ system, history = [], text, tools = [], run, maxS
   }
 }
 
-module.exports = { isEnabled, chatWithTools, writeProductDescription, researchProduct, researchPcPart, researchIc, lookupIc, translateProduct, extractInvoice, extractStockInvoice };
+module.exports = { isEnabled, chatWithTools, writeProductDescription, researchProduct, researchPcPart, researchIc, lookupIc, translateProduct, extractInvoice, extractStockInvoice, translateText, translateAudio, LANG_NAMES };

@@ -21,5 +21,6 @@ router.use(require('./partners'));
 router.use(require('./debts'));
 router.use(require('./print'));
 router.use(require('./training'));
+router.use(require('./translate'));
 
 module.exports = router;
