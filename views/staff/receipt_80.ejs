@@ -30,6 +30,11 @@
       </div>
     <% }) %>
     <div class="hr"></div>
+    <% if (b.discount) { %>
+      <div class="tot"><span style="font-weight:500"><%= en ? 'Subtotal' : 'Tạm tính' %></span><span><%= fmt.money(subtotal) %></span></div>
+      <div class="tot"><span style="font-weight:500"><%= en ? 'Discount' : 'Giảm giá / chiết khấu' %></span><span>- <%= fmt.money(b.discount) %></span></div>
+      <% if (b.vat) { %><div class="tot"><span style="font-weight:500"><%= b.vat.label %></span><span>+ <%= fmt.money(b.vat.amount) %></span></div><% } %>
+    <% } %>
     <div class="tot big"><span><%= T.total %></span><span><%= fmt.money(total) %></span></div>
     <div class="tot"><span style="font-weight:500"><%= T.pay %></span><span><%= b.payment %></span></div>
     <% if (b.deposit) { %>

@@ -7,7 +7,7 @@ window.sellForm = function (staffName, preset, build) {
     init: function () {
       if (build) {
         this.buildId = build.id; this.buildCode = build.code;
-        this.cart = build.lines; this.customer_name = build.customer_name; this.customer_phone = build.customer_phone; this.delivery_address = build.delivery_address;
+        this.cart = build.lines; this.discount = build.discount ? String(build.discount) : ''; this.customer_name = build.customer_name; this.customer_phone = build.customer_phone; this.delivery_address = build.delivery_address;
       }
       if (!preset) return;
       this.group = preset; this.q = preset.name; this.unitId = String(preset.selected);
@@ -27,11 +27,18 @@ window.sellForm = function (staffName, preset, build) {
     get total() { return this.cart.reduce(function (s, l) { return s + Number(l.price || 0); }, 0); },
     // Thuế VAT — vat: '' không tính (giữ nguyên giá linh kiện) · 'in' VAT trong (cửa hàng chịu, tổng không đổi) · 'out' VAT ngoài (khách chịu, cộng thêm)
     vat: '', vatRate: 8,
+    // Giảm giá / chiết khấu cả đơn (giá từng món giữ nguyên); VAT tính trên tiền sau giảm giá
+    discount: '',
+    get disc() { return Math.min(Number(this.discount || 0), this.total); },
+    get discDisplay() { return this.discount === '' ? '' : formatVnd(this.discount); },
+    onDiscount: function (e) { this.discount = e.target.value.replace(/\D/g, ''); e.target.value = this.discDisplay; },
+    discPct: function (p) { this.discount = String(Math.round(this.total * p / 100 / 1000) * 1000); },
+    get net() { return this.total - this.disc; },
     get vatAmount() {
       var r = Number(this.vatRate);
-      return this.vat === 'out' ? Math.round(this.total * r / 100) : this.vat === 'in' ? Math.round(this.total * r / (100 + r)) : 0;
+      return this.vat === 'out' ? Math.round(this.net * r / 100) : this.vat === 'in' ? Math.round(this.net * r / (100 + r)) : 0;
     },
-    get grand() { return this.total + (this.vat === 'out' ? this.vatAmount : 0); },
+    get grand() { return this.net + (this.vat === 'out' ? this.vatAmount : 0); },
     get inCart() { return this.cart.filter(function (l) { return l.item_id; }).map(function (l) { return l.item_id; }); },
     // Serial còn chọn được (bỏ món đã có trong đơn)
     get freeUnits() { var ids = this.inCart; return this.group ? this.group.units.filter(function (u) { return ids.indexOf(u.id) < 0; }) : []; },
@@ -134,7 +141,7 @@ window.sellForm = function (staffName, preset, build) {
       this.sending = true;
       api('/staff/sell', { method: 'POST', body: {
         items: this.cart.map(function (l) { return { item_id: l.item_id, name: l.item_id ? '' : l.name, kind: l.kind, price: l.price, warranty_months: l.warranty }; }),
-        payment_method: this.payment, paid_amount: this.payment === 'debt' ? this.paid : '', paid_method: this.paid_method, sale_date: this.sale_date, build_id: this.buildId, vat_mode: this.vat || 'none', vat_rate: this.vat ? this.vatRate : 0, customer_name: this.customer_name, customer_phone: this.customer_phone, delivery_address: this.delivery_address,
+        payment_method: this.payment, paid_amount: this.payment === 'debt' ? this.paid : '', paid_method: this.paid_method, sale_date: this.sale_date, build_id: this.buildId, discount: this.disc || '', vat_mode: this.vat || 'none', vat_rate: this.vat ? this.vatRate : 0, customer_name: this.customer_name, customer_phone: this.customer_phone, delivery_address: this.delivery_address,
       } }).then(function (d) {
         self.success = d.message; self.receipt = d.receipt || ''; self.confirm = false; self.reset(); if (window.liveRefresh) liveRefresh.schedule();
       }).catch(function (e) { self.error = e.message; self.confirm = false; })
@@ -143,7 +150,7 @@ window.sellForm = function (staffName, preset, build) {
     reset: function () {
       this.q = ''; this.results = []; this.group = null; this.unitId = ''; this.price = ''; this.payment = 'cash'; this.paid = ''; this.paid_method = 'cash';
       this.customer_name = ''; this.customer_phone = ''; this.delivery_address = ''; this.warranty = ''; this.kind = 'repair';
-      this.cart = []; this.sale_date = ''; this.buildId = null; this.buildCode = ''; this.vat = ''; this.vatRate = 8;
+      this.cart = []; this.sale_date = ''; this.buildId = null; this.buildCode = ''; this.vat = ''; this.vatRate = 8; this.discount = '';
     },
   };
 };

@@ -5,7 +5,7 @@
 } : {
   title: doc === 'receipt' ? 'PHIẾU THANH TOÁN - BẢO HÀNH' : 'BÁO GIÁ LINH KIỆN PC', name: 'Tên KH', phone: 'SĐT', addr: 'Địa chỉ', greet: 'Kính gửi quý công ty, khách hàng.',
   no: 'STT', comp: 'Tên linh kiện', qty: 'SL', unit: 'Đơn giá', amount: 'Thành tiền', war: 'Bảo hành', note: 'Ghi chú', months: 'Tháng',
-  code: 'Số phiếu', pay: 'Thanh toán', sub: 'Tổng', disc: 'Giảm giá', total: 'Tổng cộng', dep: 'Đặt cọc', rem: 'Còn lại', words: 'Bằng chữ', notes: 'Lưu ý', by: 'Người lập phiếu', cust: 'Khách hàng', sign: '(ký, ghi rõ họ tên)', tax: 'MST', tel: 'Điện thoại',
+  code: 'Số phiếu', pay: 'Thanh toán', sub: 'Tạm tính', disc: 'Giảm giá / chiết khấu', total: 'Tổng cộng', dep: 'Đặt cọc', rem: 'Còn lại', words: 'Bằng chữ', notes: 'Lưu ý', by: 'Người lập phiếu', cust: 'Khách hàng', sign: '(ký, ghi rõ họ tên)', tax: 'MST', tel: 'Điện thoại',
 }; const n = x => fmt.num(x); %><!doctype html>
 <html lang="<%= en ? 'en' : 'vi' %>">
 <head>
@@ -83,6 +83,7 @@
       <% if (b.discount) { %>
         <tr><td><%= T.sub %>:</td><td class="r"><%= n(subtotal) %> ₫</td></tr>
         <tr><td><%= T.disc %>:</td><td class="r">- <%= n(b.discount) %> ₫</td></tr>
+        <% if (b.vat) { %><tr><td><%= b.vat.label %>:</td><td class="r">+ <%= n(b.vat.amount) %> ₫</td></tr><% } %>
       <% } %>
       <tr class="big"><td><%= T.total %>:</td><td class="r"><%= n(b.total) %> ₫</td></tr>
       <% if (b.deposit) { %>
