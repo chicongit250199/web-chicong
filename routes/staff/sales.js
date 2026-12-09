@@ -25,7 +25,7 @@ function groupOf(itemId) {
   return { ...g, units, selected: it.id };
 }
 
-// Chốt bán từ Build PC: món có trong kho -> chọn sẵn serial (nhập sớm nhất); thiếu -> ghi "hàng ngoài kho"; giảm giá chia theo tỉ lệ tiền từng món
+// Chốt bán từ Build PC: món có trong kho -> chọn sẵn serial (món đã giữ cho cấu hình trước, rồi nhập sớm nhất); thiếu -> ghi "hàng ngoài kho"; giảm giá chia theo tỉ lệ tiền từng món
 function buildPreset(buildId) {
   const b = db.prepare('SELECT * FROM pc_builds WHERE id = ? AND is_template = 0').get(buildId);
   if (!b) return null;
@@ -33,7 +33,8 @@ function buildPreset(buildId) {
   const lines = [];
   for (const it of items) {
     const label = `${it.name}${it.condition ? ` (${it.condition})` : ''}`;
-    const units = it.part_id ? pc.stockUnits(it.part_id).filter(u => !lines.some(l => l.item_id === u.id)) : [];
+    // món đã giữ cho cấu hình này (hàng chờ nhập đã về) lên trước; món giữ cho cấu hình khác thì bỏ qua
+    const units = it.part_id ? require('../../services/stockOrders').unitsFor(it.part_id, b.id).filter(u => !lines.some(l => l.item_id === u.id)) : [];
     const take = Math.min(units.length, it.qty);
     for (let i = 0; i < take; i++) {
       lines.push({ item_id: units[i].id, name: label, serial: units[i].serial, kind: 'sale', price: it.price, warranty: it.warranty_months ?? '', warrantyShow: it.warranty_months ?? 0,

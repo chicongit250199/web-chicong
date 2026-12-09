@@ -122,7 +122,7 @@
             <template x-for="l in lines" :key="l.uid">
               <li><button type="button" @click="setTab(l.part_id ? l.category : 'Khác')" class="flex w-full items-start justify-between gap-2 py-1.5 text-left hover:text-brand-600">
                 <span class="min-w-0"><span class="mr-1 text-xs text-slate-400" x-text="l.part_id ? l.category : 'Khác'"></span><span x-text="(l.qty > 1 ? l.qty + '× ' : '') + (l.name || '(chưa đặt tên)')"></span>
-                  <span x-show="stockBadge(l) && !stockBadge(l).ok" class="ml-1 text-xs text-amber-600">• đặt</span></span>
+                  <span x-show="stockBadge(l) && !stockBadge(l).ok" class="ml-1 text-xs" :class="stockBadge(l) && stockBadge(l).waiting ? 'text-fuchsia-600' : 'text-amber-600'" x-text="stockBadge(l) && stockBadge(l).waiting ? '• chờ nhập' : '• đặt'"></span></span>
                 <span class="shrink-0 tabular-nums" x-text="formatVnd(l.price * l.qty)"></span></button></li>
             </template>
           </ul>
@@ -146,7 +146,11 @@
             </template>
           </ul>
         </template>
-        <p x-show="orderCount" x-cloak class="text-xs text-amber-700 dark:text-amber-400" x-text="orderCount + ' món là hàng đặt / chưa đủ trong kho.'"></p>
+        <div x-show="orderCount" x-cloak class="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900">
+          <span class="flex-1" x-text="orderCount + ' món là hàng đặt / chưa đủ trong kho' + (missingCount ? '.' : ' — đã có yêu cầu nhập hàng, hàng về sẽ tự gắn serial.')"></span>
+          <button type="button" x-show="missingCount && !is_template && !soldAt" @click="placeOrder()" :disabled="ordering || saving" class="btn-primary px-3 py-1 text-xs"
+                  title="Tạo dòng chờ nhập trong Quản lý kho → Chờ nhập; hàng về tự gắn vào cấu hình này"><%- icon('plusSquare', 'h-4 w-4') %><span x-text="ordering ? 'Đang gửi…' : 'Nhập hàng (' + missingCount + ' món)'"></span></button>
+        </div>
 
         <label class="block"><span class="label">Ghi chú</span><textarea x-model="note" rows="2" class="input"></textarea></label>
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="is_template">Lưu làm <strong>cấu hình mẫu</strong> (để chọn nhanh lần sau)</label>

@@ -28,7 +28,7 @@
       discount: String(b.discount || 0), deposit: String(b.deposit || 0),
       lines: (b.items || []).map(function (it) { return toLine(it, b.refreshPrices); }),
       onlyStock: false, tab: (P.cats[0] && P.cats[0].category) || 'Khác', q: '', hi: 0,
-      saving: false, msg: '', err: '', dirty: false,
+      saving: false, msg: '', err: '', dirty: false, orders: P.orders || {}, ordering: false,
 
       init: function () {
         var self = this;
@@ -98,19 +98,50 @@
       },
 
       // ---- nhãn kho ----
+      // o: hàng chờ nhập của cấu hình này cho linh kiện (đã đặt / đã về + serial đã giữ)
       stockBadge: function (l) {
         var p = this.part(l);
         if (!p) return null;
-        if (p.stock >= l.qty) return { cls: 'badge-green', text: 'Có sẵn ' + p.stock, ok: true };
+        var o = this.orders[p.id];
+        if (p.stock >= l.qty) return { cls: 'badge-green', text: o && o.got ? 'Đã về · SN ' + o.serials.join(', ') : 'Có sẵn ' + p.stock, ok: true };
+        if (o && o.pending > 0) return { cls: 'badge bg-fuchsia-100 text-fuchsia-800 dark:bg-fuchsia-950 dark:text-fuchsia-300', text: 'Chờ nhập ' + o.pending + (o.got ? ' · đã về ' + o.got : ''), ok: false, waiting: true };
         if (p.stock > 0) return { cls: 'badge-amber', text: 'Có sẵn ' + p.stock + '/' + l.qty, ok: false };
         return { cls: 'badge-amber', text: p.src ? 'Đặt ' + p.src : 'Hàng đặt', ok: false };
       },
       receive: function (l) {
-        var p = this.part(l);
+        var p = this.part(l), self = this;
         if (!p) return;
-        this.openReceive(p, function (stock) { p.stock = stock; });
+        // món đang chờ nhập cho cấu hình này: tải lại để thấy serial đã gắn
+        this.openReceive(p, function (stock) { if (self.orders[p.id] && !self.dirty) location.reload(); else p.stock = stock; });
       },
       get orderCount() { var self = this; return this.lines.filter(function (l) { var s = self.stockBadge(l); return s && !s.ok; }).length; },
+      // số món còn thiếu mà chưa có dòng chờ nhập (cộng theo linh kiện, giống cách server tính)
+      get missingCount() {
+        var need = {}, self = this, n = 0;
+        this.lines.forEach(function (l) { if (l.part_id) need[l.part_id] = (need[l.part_id] || 0) + Number(l.qty || 1); });
+        Object.keys(need).forEach(function (id) {
+          var p = byId[id]; if (!p) return;
+          var o = self.orders[id];
+          n += Math.max(0, need[id] - p.stock - (o ? o.pending : 0));
+        });
+        return n;
+      },
+      // Nút "Nhập hàng": lưu cấu hình (nếu cần) rồi tạo dòng chờ nhập cho các món thiếu
+      placeOrder: function () {
+        var self = this;
+        if (this.is_template) { this.err = 'Cấu hình mẫu không đặt hàng được.'; return; }
+        uiConfirm('Tạo yêu cầu nhập ' + this.missingCount + ' món còn thiếu cho cấu hình này?\nHàng về (nhập kho) sẽ tự gắn serial vào cấu hình.', { tone: 'info', ok: 'Nhập hàng' }).then(function (ok) {
+          if (!ok) return;
+          var go = function () {
+            self.ordering = true; self.err = '';
+            return api('/staff/api/build/' + self.id + '/order', { method: 'POST', body: {} })
+              .then(function (d) { self.orders = d.orders; self.msg = d.message; })
+              .catch(function (e) { self.err = e.message; })
+              .finally(function () { self.ordering = false; });
+          };
+          if (self.id && !self.dirty) go(); else self.save().then(function () { self.dirty = false; return go(); }).catch(function () {});
+        });
+      },
 
       // ---- tiền ----
       get subtotal() { return this.lines.reduce(function (s, l) { return s + Number(l.price || 0) * Number(l.qty || 1); }, 0); },

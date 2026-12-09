@@ -10,6 +10,7 @@ const settings = require('../../services/settings');
 const { notify } = require('../../services/events');
 
 const publisher = require('../../services/pcBuildPublish');
+const orders = require('../../services/stockOrders');
 const router = express.Router();
 const nav = (req, res, next) => { res.locals.nav = 'build'; next(); };
 const parseJson = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
@@ -74,12 +75,15 @@ router.get('/build', nav, (req, res) => {
 // ---------- Trình build ----------
 function renderBuilder(res, build) {
   const parts = partsData(res.locals.user && res.locals.user.role === 'manager');
+  // hàng đã giữ cho cấu hình khác không tính là có sẵn
+  const held = orders.reservedCountByPart(build.id);
+  if (held.size) parts.forEach(p => { if (held.has(p.id)) p.stock = Math.max(0, p.stock - held.get(p.id)); });
   const sources = [...new Set(parts.map(p => p.src).filter(Boolean))];
   const templates = db.prepare('SELECT id, code, name, total, items FROM pc_builds WHERE is_template = 1 ORDER BY total').all()
     .map(t => ({ id: t.id, name: t.name || t.code, total: t.total, items: parseJson(t.items, []) }));
   res.render('staff/build', {
     title: build.id ? `Cấu hình ${build.code}` : 'Build PC mới', build,
-    payload: { parts, cats: categoriesOrdered(parts), templates, build, sources },
+    payload: { parts, cats: categoriesOrdered(parts), templates, build, sources, orders: orders.statusOfBuild(build.id) },
     scripts: ['/js/pc-parts.js', '/js/build.js'],
   });
 }
@@ -150,6 +154,19 @@ router.post('/api/build', (req, res) => {
   const b = db.prepare('SELECT id, code FROM pc_builds WHERE id = ?').get(id);
   publisher.refresh(b.id); // mẫu đang trên trang chủ -> cập nhật tên / giá / cấu hình (bỏ mẫu -> gỡ)
   res.json({ ok: true, id: b.id, code: b.code, message: `Đã lưu ${data.is_template ? 'cấu hình mẫu' : 'cấu hình'} ${b.code}` });
+});
+
+// Nút "Nhập hàng": món chưa đủ trong kho -> dòng chờ nhập (Quản lý kho → Chờ nhập), báo quản lý
+router.post('/api/build/:id/order', (req, res) => {
+  try {
+    const { build, created } = orders.createForBuild(Number(req.params.id), req.user.full_name, v.parse(v.z.object({ note: v.text(300) }), req.body).data?.note);
+    if (created.length) {
+      notify('inventory', `${req.user.full_name} yêu cầu nhập hàng cho cấu hình ${build.code}${build.name ? ' — ' + build.name : ''}: ${created.map(c => `${c.qty} × ${c.name}`).join('; ')}`,
+        '/staff/inventory/orders', req.user.full_name, 'manager', { kind: 'stock_request' });
+    }
+    res.json({ ok: true, created, orders: orders.statusOfBuild(build.id),
+      message: created.length ? `Đã tạo ${created.length} dòng chờ nhập — hàng về sẽ tự gắn serial vào cấu hình này.` : 'Các món thiếu đều đã có dòng chờ nhập.' });
+  } catch (e) { res.status(e.status || 400).json({ error: e.message }); }
 });
 
 // Quản lý: đưa cấu hình mẫu lên / gỡ khỏi danh mục PC trang chủ
@@ -224,16 +241,18 @@ router.post('/pc-parts/:id/receive', (req, res) => {
   const itemCode = existing?.item_code || inv.makeItemCode(part.name);
   const ins = db.prepare(`INSERT INTO inventory_items (item_code, name, serial, import_date, condition, supplier, tech_price, retail_price, warranty_out_months, status)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'in_stock')`);
+  const newIds = [];
   db.transaction(() => {
     for (let i = 0; i < count; i++) {
-      ins.run(itemCode, part.name, serials[i] || null, data.import_date || fmt.todayYmd(), inv.normCondition(part.condition) || null, data.supplier, data.tech_price, part.price, part.warranty_months);
+      newIds.push(ins.run(itemCode, part.name, serials[i] || null, data.import_date || fmt.todayYmd(), inv.normCondition(part.condition) || null, data.supplier, data.tech_price, part.price, part.warranty_months).lastInsertRowid);
     }
     pc.link(part.name, part.id);
   })();
+  const got = orders.fulfill(newIds); // gắn vào hàng chờ nhập của các cấu hình (giữ serial)
   const stock = pc.stockInfo().byPart.get(part.id)?.qty || 0;
   db.prepare('UPDATE pc_parts SET req_at = NULL, req_by = NULL, req_qty = NULL, req_note = NULL, req_stock = NULL WHERE id = ?').run(part.id); // hàng về -> hết "Chờ nhập kho"
   notify('inventory', `${req.user.full_name} nhập kho ${count} × ${pc.displayName(part)} (hàng đặt đã về)`, '/staff/inventory?q=' + encodeURIComponent(part.name), req.user.full_name, 'all');
-  res.json({ ok: true, stock, message: `Đã nhập ${count} cái vào kho` });
+  res.json({ ok: true, stock, linked: got.linked, message: `Đã nhập ${count} cái vào kho${got.linked ? ` — ${got.linked} cái gắn vào cấu hình đang chờ` : ''}` });
 });
 
 module.exports = router;

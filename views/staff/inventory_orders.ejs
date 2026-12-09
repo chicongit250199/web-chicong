@@ -1,0 +1,34 @@
+<%- include('../app/_top') %>
+<%# Quản lý kho → Chờ nhập: hàng đặt cho cấu hình Build PC (nút "Nhập hàng"). Nhập kho món này (ở đây, ở Build PC, Nhập kho tay,
+    ảnh hóa đơn, Excel) -> tự gắn vào cấu hình, giữ serial (services/stockOrders.js) %>
+<div class="page-title"><h1><%- icon('archive', 'h-6 w-6 text-brand-600') %>Quản lý kho</h1></div>
+<%- include('_inv_tabs', { invTab: 'orders', counts: null }) %>
+<div x-data="receiveStock()">
+  <p class="mb-3 text-sm text-slate-500">Hàng đặt cho cấu hình Build PC. Khi hàng về, bấm <b>Nhập kho</b> (hoặc nhập ở trang Nhập kho như bình thường) — món mới tự gắn vào cấu hình và giữ serial cho khách đó.</p>
+  <div class="tbl-wrap"><table class="tbl">
+    <thead><tr><th>Linh kiện</th><th class="text-right">Cần</th><th class="text-right">Đã về</th><th>Cho cấu hình</th><th>Người yêu cầu</th><th class="text-right">Thao tác</th></tr></thead>
+    <tbody>
+      <% rows.forEach(o => { %>
+        <tr>
+          <td><div class="font-medium"><%= o.name %><%= o.condition ? ' (' + o.condition + ')' : '' %></div>
+            <% if (o.serials) { %><div class="text-xs text-emerald-700 dark:text-emerald-400">SN đã gắn: <%= o.serials %></div><% } %>
+            <% if (o.note) { %><div class="text-xs text-slate-500"><%= o.note %></div><% } %></td>
+          <td class="text-right tabular-nums"><%= o.qty %></td>
+          <td class="text-right tabular-nums"><%= o.got %></td>
+          <td><% if (o.build_id) { %><a href="/staff/build/<%= o.build_id %>" class="text-brand-600 hover:underline"><%= o.build_code %></a><div class="text-xs text-slate-500"><%= [o.build_name, o.customer_name].filter(Boolean).join(' · ') %></div><% } else { %><span class="text-slate-400">—</span><% } %></td>
+          <td class="text-xs"><%= o.created_by || '' %><div class="text-slate-500"><%= fmt.datetime(o.created_at) %></div></td>
+          <td class="whitespace-nowrap text-right">
+            <button type="button" class="btn-primary px-2 py-1 text-xs" @click="openReceive(<%= JSON.stringify({ id: o.part_id, name: o.name, condition: o.condition, price: o.price, warranty_months: o.warranty_months }) %>)"><%- icon('plusSquare', 'h-4 w-4') %>Nhập kho</button>
+            <form method="post" action="/staff/inventory/orders/<%= o.id %>/cancel" class="inline" data-confirm="Hủy chờ nhập <%= o.qty - o.got %> × <%= o.name %>? Món đã về vẫn giữ cho cấu hình.">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <button class="rounded-md p-1.5 text-red-600 hover:bg-red-50 dark:hover:bg-red-950" title="Hủy chờ nhập"><%- icon('x', 'h-4 w-4') %></button>
+            </form>
+          </td>
+        </tr>
+      <% }) %>
+      <% if (!rows.length) { %><tr><td colspan="6" class="py-8 text-center text-sm text-slate-500">Không có hàng nào đang chờ nhập.</td></tr><% } %>
+    </tbody>
+  </table></div>
+  <%- include('_receive_modal') %>
+</div>
+<%- include('../app/_bottom') %>

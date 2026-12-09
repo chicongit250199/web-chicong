@@ -63,12 +63,14 @@ router.post('/import/confirm', (req, res) => {
       VALUES (@item_code, @name, @serial, @import_date, @condition, @supplier, @warranty_in_months, @tech_price, @retail_price,
       @status, @sold_date, @customer_name, @customer_phone, @warranty_out_months, @note, @import_batch)`);
   const batch = 'KHO' + new Date().toISOString().slice(0, 10).replaceAll('-', '') + '-' + crypto.randomBytes(3).toString('hex');
+  const newIds = [];
   const counts = db.transaction(() => {
     const c = { in_stock: 0, sold: 0, skipped: 0 };
     const dates = [];
     for (const r of data.rows) {
       if (r.duplicate) { c.skipped++; continue; }
-      const { changes } = ins.run({ ...r, import_batch: batch });
+      const { changes, lastInsertRowid } = ins.run({ ...r, import_batch: batch });
+      if (changes && r.status === 'in_stock') newIds.push(lastInsertRowid);
       if (changes) { c[r.status]++; if (r.import_date) dates.push(r.import_date); } else c.skipped++;
     }
     dates.sort();
@@ -76,6 +78,7 @@ router.post('/import/confirm', (req, res) => {
       .run(batch, data.fileName, c.in_stock + c.sold, c.sold, dates[0] || null, dates[dates.length - 1] || null, req.user.full_name);
     return c;
   })();
+  require('../../services/stockOrders').fulfill(newIds); // hàng chờ nhập của Build PC
   fs.rmSync(tmpFile(req.session.importToken), { force: true });
   delete req.session.importToken;
   notify('inventory', `${req.user.full_name} import Excel "${data.fileName}": ${counts.in_stock} tồn kho, ${counts.sold} đã bán`, '/staff/inventory', req.user.full_name);

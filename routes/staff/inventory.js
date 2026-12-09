@@ -7,6 +7,7 @@ const inv = require('../../services/inventory');
 const { notify } = require('../../services/events');
 const invCat = require('../../services/invCategory');
 const pcReports = require('../../services/pcReports');
+const orders = require('../../services/stockOrders');
 const ai = require('../../services/aiService');
 const textMatch = require('../../services/textMatch');
 const multer = require('multer');
@@ -100,14 +101,16 @@ router.post('/inventory', (req, res) => {
   const itemCode = data.item_code || inv.makeItemCode(data.name);
   const ins = db.prepare(`INSERT INTO inventory_items (item_code, name, serial, import_date, condition, supplier, warranty_in_months, tech_price, retail_price, status, warranty_out_months, note)
                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'in_stock', ?, ?)`);
+  const newIds = [];
   db.transaction(() => {
     for (let i = 0; i < count; i++) {
-      ins.run(itemCode, data.name, serials[i] || null, data.import_date || fmt.todayYmd(), data.condition, data.supplier,
-        data.warranty_in_months, data.tech_price, data.retail_price, data.warranty_out_months, data.note);
+      newIds.push(ins.run(itemCode, data.name, serials[i] || null, data.import_date || fmt.todayYmd(), data.condition, data.supplier,
+        data.warranty_in_months, data.tech_price, data.retail_price, data.warranty_out_months, data.note).lastInsertRowid);
     }
   })();
+  const got = orders.fulfill(newIds);
   notify('inventory', `${req.user.full_name} nhập kho ${count} × ${data.name}`, `/staff/inventory?q=${encodeURIComponent(itemCode)}`, req.user.full_name, 'all');
-  req.flash('success', `Đã nhập ${count} × ${data.name} (mã ${itemCode}).`);
+  req.flash('success', `Đã nhập ${count} × ${data.name} (mã ${itemCode})${got.linked ? ` — ${got.linked} cái gắn vào cấu hình Build PC đang chờ hàng` : ''}.`);
   res.redirect('/staff/inventory/new');
 });
 
@@ -218,19 +221,34 @@ router.post('/inventory/batch', (req, res) => {
   const ins = db.prepare(`INSERT INTO inventory_items (item_code, name, serial, import_date, condition, supplier, warranty_in_months, tech_price, retail_price, status, warranty_out_months, note)
                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'in_stock', ?, ?)`);
   let total = 0;
+  const newIds = [];
   db.transaction(() => {
     for (const d of items) {
       const count = d.serials.length || d.quantity;
       for (let i = 0; i < count; i++) {
-        ins.run(d.itemCode, d.name, d.serials[i] || null, date, d.condition, head.data.supplier, d.warranty_in_months, d.tech_price, d.retail_price, d.warranty_out_months, d.note);
+        newIds.push(ins.run(d.itemCode, d.name, d.serials[i] || null, date, d.condition, head.data.supplier, d.warranty_in_months, d.tech_price, d.retail_price, d.warranty_out_months, d.note).lastInsertRowid);
       }
       total += count;
     }
   })();
+  const got = orders.fulfill(newIds);
   const what = items.length === 1 ? `${total} × ${items[0].name}` : `${total} món (${items.length} loại)`;
   notify('inventory', `${req.user.full_name} nhập kho ${what} từ hóa đơn${head.data.supplier ? ' ' + head.data.supplier : ''}`, '/staff/inventory', req.user.full_name, 'all');
-  req.flash('success', `Đã nhập kho ${what}.`);
+  req.flash('success', `Đã nhập kho ${what}${got.linked ? ` — ${got.linked} cái gắn vào cấu hình Build PC đang chờ hàng` : ''}.`);
   res.json({ ok: true, total, redirect: '/staff/inventory/new' });
+});
+
+// ---------- Hàng chờ nhập (đặt cho cấu hình Build PC) ----------
+router.get('/inventory/orders', (req, res) => {
+  res.locals.nav = 'inventory';
+  res.render('staff/inventory_orders', { title: 'Hàng chờ nhập', rows: orders.pending(), scripts: ['/js/pc-parts.js'] });
+});
+router.post('/inventory/orders/:id/cancel', (req, res) => {
+  try {
+    const o = orders.cancel(Number(req.params.id));
+    req.flash('success', `Đã hủy chờ nhập ${o.qty} × ${o.name}.`);
+  } catch (e) { req.flash('error', e.message); }
+  res.redirect('/staff/inventory/orders');
 });
 
 // ---------- Sửa hàng trong kho ----------
@@ -300,7 +318,9 @@ router.post('/inventory/:id/edit', (req, res) => {
       if (want > cur) {
         const add = db.prepare(`INSERT INTO inventory_items (item_code, name, serial, import_date, condition, supplier, warranty_in_months, tech_price, retail_price, status, warranty_out_months, note, import_batch)
           SELECT item_code, name, NULL, import_date, condition, supplier, warranty_in_months, tech_price, retail_price, 'in_stock', warranty_out_months, note, import_batch FROM inventory_items WHERE id = ?`);
-        for (let k = cur; k < want; k++) add.run(item.id);
+        const added = [];
+        for (let k = cur; k < want; k++) added.push(add.run(item.id).lastInsertRowid);
+        orders.fulfill(added);
         qtyMsg = `, thêm ${want - cur} món (tồn ${want})`;
       } else if (want < cur) {
         // giữ lại món đang sửa nếu còn ít nhất 1

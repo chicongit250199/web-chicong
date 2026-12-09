@@ -28,6 +28,7 @@ module.exports = function locals(req, res, next) {
   res.locals.contact = contact.links(s.phone);
   res.locals.fmt = fmt;
   res.locals.icon = icon;
+  res.locals.stockWaitCount = () => require('../services/stockOrders').pendingCount(); // số dòng hàng chờ nhập (tab Quản lý kho)
   res.locals.path = req.path;
   // Link đổi ngôn ngữ giữ nguyên trang hiện tại
   res.locals.langUrl = l => {
