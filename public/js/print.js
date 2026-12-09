@@ -50,9 +50,19 @@ window.printPage = function () {
 window.shipForm = function () {
   var d = JSON.parse(document.getElementById('ship-data').textContent);
   return {
-    d: d, busy: false, msg: '', ok: false, copies: 1, printer: '',
+    d: d, busy: false, msg: '', ok: false, copies: 1, printer: '', src: '', zoom: 1,
     f: { to_name: '', to_phone: '', to_addr: '', from_name: d.from.from_name, from_phone: d.from.from_phone, from_addr: d.from.from_addr, fragile: true },
     init: function () {
+      var self = this, t = null;
+      // Xem trước: cập nhật sau khi ngừng gõ 400ms (không tải lại iframe mỗi phím)
+      var upd = function () { self.src = self.f.to_name.trim() ? self.previewUrl() + '&pdf=1' : ''; };
+      this.$watch('f', function () { clearTimeout(t); t = setTimeout(upd, 400); }, { deep: true });
+      upd();
+      // Thu nhỏ trang A4 ngang (1123px) vừa khung xem trước
+      var frame = this.$refs.frame;
+      var fit = function () { if (frame.clientWidth) self.zoom = Math.min(1, Math.max(0.2, (frame.clientWidth - 24) / 1123)).toFixed(3); };
+      if (window.ResizeObserver) new ResizeObserver(fit).observe(frame);
+      fit();
       var a4 = this.a4();
       this.printer = ((a4.filter(function (p) { return /2035/.test(p.name + ' ' + (p.info || '')); })[0]) || a4.filter(function (p) { return p.isDefault; })[0] || a4[0] || {}).name || '';
     },

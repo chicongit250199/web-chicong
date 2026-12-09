@@ -8,7 +8,8 @@
     @page { size: A4 landscape; margin: 10mm; }
     * { box-sizing: border-box; }
     body { font-family: Arial, "Liberation Sans", Helvetica, sans-serif; color: #000; background: #fff; margin: 0; }
-    .label { width: 277mm; padding: 8mm 6mm; }
+    .label { width: 277mm; padding: 8mm 6mm; margin: 0 auto; }
+    @media screen { body.pdf .label { margin-top: 10mm; } } /* xem trước trong web: chừa lề như tờ in */
     table { border-collapse: collapse; width: 100%; }
     td { padding: 1.5mm 0; vertical-align: top; font-size: 30pt; line-height: 1.2; }
     td.k { width: 66mm; text-align: right; padding-right: 4mm; font-weight: 700; font-style: italic; white-space: nowrap; }
@@ -22,7 +23,7 @@
     @media print { .actions { display: none; } }
   </style>
 </head>
-<body>
+<body<%- pdf ? ' class="pdf"' : '' %>>
   <% if (!pdf) { %><div class="actions"><button type="button" id="print-btn">In bằng máy này</button></div><% } %>
   <div class="label">
     <table>
