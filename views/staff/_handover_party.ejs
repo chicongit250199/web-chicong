@@ -1,0 +1,15 @@
+<%# Ô nhập 1 bên của biên bản bàn giao: k = 'seller' | 'buyer' %>
+<div class="grid gap-3 sm:grid-cols-3">
+  <label class="block sm:col-span-2"><span class="label <%= k === 'buyer' ? 'req' : '' %>">Tên đơn vị</span>
+    <input x-model="d.<%= k %>.name" class="input" maxlength="200" <% if (k === 'buyer') { %>list="ho-buyers" @change="fillBuyer()"<% } %>></label>
+  <label class="block"><span class="label">Mã số thuế</span><input x-model="d.<%= k %>.tax" class="input font-mono" maxlength="30"></label>
+</div>
+<div class="grid gap-3 sm:grid-cols-3">
+  <label class="block sm:col-span-2"><span class="label">Địa chỉ</span><input x-model="d.<%= k %>.addr" class="input" maxlength="300"></label>
+  <label class="block"><span class="label">Điện thoại</span><input x-model="d.<%= k %>.phone" class="input" maxlength="40" inputmode="tel"></label>
+</div>
+<div class="grid gap-3 sm:grid-cols-3">
+  <label class="block"><span class="label">Người đại diện</span><input x-model="d.<%= k %>.rep" class="input" maxlength="100"></label>
+  <label class="block"><span class="label">Chức vụ</span><input x-model="d.<%= k %>.pos" class="input" maxlength="80"></label>
+  <label class="block"><span class="label">Giấy ủy quyền <span class="font-normal text-slate-400">(nếu có)</span></span><input x-model="d.<%= k %>.auth" class="input" maxlength="150" placeholder="Theo giấy ủy quyền số …"></label>
+</div>

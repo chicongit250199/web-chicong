@@ -369,6 +369,102 @@ router.post('/print/purchase-list/print', async (req, res) => {
   }
 });
 
+// ---------- Biên bản bàn giao hàng hóa (bán cho công ty cần biên bản) — lấy hàng từ phiếu thanh toán - bảo hành ----------
+// Căn cứ: BLDS 2015 (Điều 434–441 giao tài sản, chuyển rủi ro), Luật Thương mại 2005 (Điều 34–44 giao hàng, kiểm tra hàng).
+const HANDOVER_SELLERS = () => ({
+  company: { name: CONTRACT.partyA.company.name, tax: CONTRACT.partyA.company.id, addr: CONTRACT.partyA.address, phone: CONTRACT.partyA.phone, rep: 'MAI CHÍ CÔNG', pos: 'Giám đốc' },
+  shop: { name: 'CHÍ CÔNG COMPUTER', tax: '', addr: CONTRACT.partyA.address, phone: CONTRACT.partyA.phone, rep: 'MAI CHÍ CÔNG', pos: 'Chủ cửa hàng' },
+});
+const NOT_GOODS = /^(Giảm giá \/ chiết khấu$|Thuế GTGT \(VAT\)|Đã gồm thuế GTGT)/;
+// Các món của 1 phiếu bán (bỏ dòng giảm giá / VAT): tách "Tên — SN: x", "Tên x2"
+function orderGoods(code) {
+  const rows = db.prepare('SELECT * FROM revenues WHERE order_code = ? ORDER BY id').all(code);
+  if (!rows.length) return null;
+  const items = rows.filter(r => !NOT_GOODS.test(r.content || '')).map(r => {
+    let [name, sn] = String(r.content || '').split(/\s+—\s+SN:\s+/);
+    let qty = 1;
+    const m = name.match(/^(.*\S)\s+x(\d{1,2})$/);
+    if (m) { name = m[1]; qty = Number(m[2]); }
+    const used = /\((2nd|Like New)\)\s*$/i.test(name);
+    return { name, unit: r.type === 'repair' ? 'Gói' : 'Cái', qty, serial: sn || '', cond: used ? 'Đã qua sử dụng, hoạt động tốt' : 'Mới 100%',
+      note: r.warranty_months ? `BH ${r.warranty_months} tháng` : '' };
+  });
+  const f = rows[0];
+  const build = db.prepare('SELECT code FROM pc_builds WHERE order_code = ?').get(code);
+  return { code, date: new Date(new Date(f.created_at).getTime() + 7 * 3600e3).toISOString().slice(0, 10),
+    customer_name: f.customer_name || '', customer_phone: f.customer_phone || '', address: f.delivery_address || '',
+    total: rows.reduce((s, r) => s + (r.amount || 0), 0), build: build ? build.code : '', items };
+}
+const str = (x, n = 300) => String(x == null ? '' : x).slice(0, n);
+function cleanHandover(d) {
+  if (!d || typeof d !== 'object') return null;
+  const party = o => ({ name: str(o && o.name, 200), tax: str(o && o.tax, 30), addr: str(o && o.addr), phone: str(o && o.phone, 40),
+    rep: str(o && o.rep, 100), pos: str(o && o.pos, 80), auth: str(o && o.auth, 150) });
+  return {
+    no: str(d.no, 40), date: /^\d{4}-\d{2}-\d{2}$/.test(d.date || '') ? d.date : vnToday(), place: str(d.place), order: str(d.order, 40),
+    ref: str(d.ref, 200), seller: party(d.seller), buyer: party(d.buyer), docs: str(d.docs, 500), note: str(d.note, 1000),
+    items: (Array.isArray(d.items) ? d.items : []).slice(0, 80).map(i => ({ name: str(i && i.name), unit: str(i && i.unit, 20),
+      qty: str(i && i.qty, 20), serial: str(i && i.serial, 200), cond: str(i && i.cond, 120), note: str(i && i.note, 150) })),
+  };
+}
+const handoverDrafts = new Map();
+router.get('/print/handover', (req, res) => {
+  res.locals.nav = 'print';
+  const o = req.query.o ? orderGoods(String(req.query.o)) : null;
+  res.render('staff/handover', { title: 'Biên bản bàn giao hàng hóa', scripts: ['/js/handover.js'], sellers: HANDOVER_SELLERS(), order: o, today: vnToday() });
+});
+// Phiếu bán gần đây để chọn (tìm theo số phiếu / tên / SĐT khách)
+router.get('/print/handover/orders', (req, res) => {
+  const q = String(req.query.q || '').trim();
+  const like = `%${q}%`;
+  const rows = db.prepare(`SELECT order_code code, MIN(created_at) at, MAX(customer_name) customer_name, MAX(customer_phone) customer_phone,
+      SUM(amount) total, COUNT(*) n FROM revenues WHERE order_code IS NOT NULL
+      ${q ? 'AND (order_code LIKE ? OR vn(customer_name) LIKE vn(?) OR customer_phone LIKE ? OR vn(content) LIKE vn(?))' : ''}
+      GROUP BY order_code ORDER BY at DESC LIMIT 30`).all(...(q ? [like, like, like, like] : []));
+  res.json({ orders: rows.map(r => ({ ...r, date: new Date(new Date(r.at).getTime() + 7 * 3600e3).toISOString().slice(0, 10) })) });
+});
+router.get('/print/handover/order/:code', (req, res) => {
+  const o = orderGoods(String(req.params.code));
+  if (!o) return res.status(404).json({ error: 'Không tìm thấy phiếu này.' });
+  res.json(o);
+});
+router.get('/print/handover/doc', (req, res) => {
+  let d = null;
+  if (req.query.t) { const hit = handoverDrafts.get(String(req.query.t)); d = hit && hit.data; }
+  else { try { d = cleanHandover(JSON.parse(String(req.query.j || '{}'))); } catch { d = null; } }
+  if (!d) return res.status(400).send('Hết hạn — bấm in lại');
+  res.render('staff/handover_doc', { d, pdf: req.query.pdf === '1' });
+});
+router.post('/print/handover/print', async (req, res) => {
+  const data = cleanHandover(req.body && req.body.data);
+  if (!data || !data.items.length) return res.status(400).json({ error: 'Biên bản chưa có món hàng nào.' });
+  if (!data.buyer.name) return res.status(400).json({ error: 'Nhập tên bên nhận.' });
+  const token = require('crypto').randomBytes(16).toString('hex');
+  try {
+    const st = await printers.status();
+    const ready = st.printers.filter(x => x.state !== 'disabled' && !printers.isThermal(x));
+    const want = settings.get('print_to_contract');
+    const name = [req.body.printer, want].find(n => n && ready.some(x => x.name === n))
+      || (ready.find(x => /2035/.test(x.name + ' ' + (x.info || ''))) || ready.find(x => x.isDefault) || ready[0] || {}).name;
+    if (!name) throw new Error('Không có máy in A4 nào sẵn sàng — báo quản lý.');
+    const pr = st.printers.find(x => x.name === name);
+    await printers.ensureOnline(name);
+    const copies = Math.min(Math.max(parseInt(req.body.copies, 10) || 2, 1), 10);
+    handoverDrafts.set(token, { data });
+    setTimeout(() => handoverDrafts.delete(token), 120000).unref();
+    const pdf = await require('../../services/pagePdf').render('/staff/print/handover/doc?pdf=1&t=' + token, req.get('cookie'));
+    const title = `Biên bản bàn giao ${data.buyer.name.slice(0, 60)} (${req.user.full_name})`;
+    const job = await printers.printFile(name, { mimetype: 'application/pdf', buffer: Buffer.from(pdf), originalname: title }, { copies, fit: false, title });
+    console.log(`[print] ${req.user.full_name} in biên bản bàn giao "${data.buyer.name}" (${data.order}) ra ${name} × ${copies} (job ${job})`);
+    res.json({ ok: true, job, copies, printer: (pr && pr.info) || name });
+  } catch (e) {
+    console.error('[print] biên bản bàn giao lỗi:', e.message);
+    res.status(400).json({ error: e.message });
+  } finally {
+    handoverDrafts.delete(token);
+  }
+});
+
 router.post('/print/jobs/:id/cancel', async (req, res) => {
   try { await printers.cancelJob(req.params.id); res.json(await view()); } catch (e) { res.status(e.status || 400).json({ error: e.message }); }
 });

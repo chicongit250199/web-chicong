@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bien ban ban giao hang hoa</title>
+  <%# Biên bản bàn giao hàng hóa (A4 dọc). Căn cứ BLDS 2015 Điều 434–441, Luật Thương mại 2005 Điều 34–44.
+      d = dữ liệu đã lọc (cleanHandover trong routes/staff/print.js) %>
+  <% const [yy, mm, dd] = d.date.split('-');
+     const dots = (v, n = 30) => v ? v : '.'.repeat(n);
+     const S = d.seller, B = d.buyer;
+     const blank = Math.max(0, 3 - d.items.length); %>
+  <style>
+    @page { size: A4; margin: 12mm 15mm 12mm 20mm; }
+    * { box-sizing: border-box; }
+    html, body { background: #fff; }
+    body { font-family: "Times New Roman", "Liberation Serif", Times, serif; font-size: 12pt; line-height: 1.35; color: #000; margin: 0; }
+    .paper { width: 175mm; margin: 0 auto; }
+    body:not(.pdf) .paper { padding: 12mm 0; }
+    p { margin: 0 0 3pt; }
+    .c { text-align: center; } .r { text-align: right; } .b { font-weight: 700; } .i { font-style: italic; }
+    .head { display: flex; justify-content: space-between; gap: 8mm; }
+    .head > div { text-align: center; }
+    .head .l { width: 42%; font-size: 11.5pt; } .head .rr { width: 58%; }
+    .rule { width: 42mm; border-top: 1px solid #000; margin: 1pt auto 4pt; }
+    .title { font-size: 15pt; font-weight: 700; margin-top: 10pt; text-align: center; }
+    .party { margin: 2pt 0 4pt 6mm; }
+    .party p { margin-bottom: 1.5pt; }
+    table.list { width: 100%; border-collapse: collapse; margin: 4pt 0 6pt; font-size: 11.5pt; }
+    table.list th, table.list td { border: 1px solid #000; padding: 3pt 4pt; vertical-align: top; }
+    table.list th { text-align: center; vertical-align: middle; }
+    table.list td.c { text-align: center; }
+    table.list tr.empty td { height: 18pt; }
+    table.list thead { display: table-header-group; }
+    table.list tr { page-break-inside: avoid; }
+    ol.terms { margin: 2pt 0 4pt; padding-left: 6mm; }
+    ol.terms li { margin-bottom: 2pt; text-align: justify; }
+    .sign { width: 100%; margin-top: 10pt; border-collapse: collapse; page-break-inside: avoid; }
+    .sign td { width: 50%; text-align: center; vertical-align: top; padding: 0; }
+    .sign .space { height: 28mm; }
+    .actions { text-align: center; margin: 12px; font: 14px system-ui, sans-serif; }
+    .actions button { padding: 8px 16px; font-size: 14px; cursor: pointer; }
+    @media print { .actions { display: none; } body:not(.pdf) .paper { padding: 0; } }
+  </style>
+</head>
+<body class="<%= pdf ? 'pdf' : '' %>">
+  <% if (!pdf) { %><div class="actions"><button type="button" id="print-btn">In / Lưu PDF bằng máy này</button></div><% } %>
+  <div class="paper">
+    <div class="head">
+      <div class="l"><p class="b"><%= S.name || '' %></p><div class="rule"></div><p>Số: <%= d.no || '……' %>/BBBG</p></div>
+      <div class="rr"><p class="b">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</p><p class="b">Độc lập - Tự do - Hạnh phúc</p><div class="rule"></div>
+        <p class="i"><%= d.place ? d.place.split(',').pop().trim() + ', ' : '' %>ngày <%= dd %> tháng <%= mm %> năm <%= yy %></p></div>
+    </div>
+
+    <p class="title">BIÊN BẢN BÀN GIAO HÀNG HÓA</p>
+    <p class="c i" style="margin-bottom:8pt"><%= d.ref ? 'Căn cứ ' + d.ref : (d.order ? 'Căn cứ đơn hàng / phiếu thanh toán số ' + d.order : '') %></p>
+
+    <p class="i">- Căn cứ Bộ luật Dân sự số 91/2015/QH13 ngày 24/11/2015;</p>
+    <p class="i">- Căn cứ Luật Thương mại số 36/2005/QH11 ngày 14/6/2005;</p>
+    <p class="i">- Căn cứ thỏa thuận mua bán giữa hai bên.</p>
+    <p style="margin-top:4pt">Hôm nay, ngày <%= dd %> tháng <%= mm %> năm <%= yy %>, tại <%= dots(d.place, 50) %>, chúng tôi gồm:</p>
+
+    <p class="b">BÊN GIAO HÀNG (BÊN A): <%= S.name || dots('', 50) %></p>
+    <div class="party">
+      <% if (S.tax) { %><p>- Mã số thuế: <%= S.tax %></p><% } %>
+      <p>- Địa chỉ: <%= dots(S.addr, 60) %></p>
+      <p>- Điện thoại: <%= dots(S.phone) %></p>
+      <p>- Đại diện: Ông/Bà <b><%= dots(S.rep) %></b> &nbsp; Chức vụ: <%= dots(S.pos, 20) %></p>
+      <% if (S.auth) { %><p>- <%= S.auth %></p><% } %>
+    </div>
+
+    <p class="b">BÊN NHẬN HÀNG (BÊN B): <%= B.name || dots('', 50) %></p>
+    <div class="party">
+      <p>- Mã số thuế: <%= dots(B.tax, 20) %></p>
+      <p>- Địa chỉ: <%= dots(B.addr, 60) %></p>
+      <p>- Điện thoại: <%= dots(B.phone) %></p>
+      <p>- Đại diện: Ông/Bà <b><%= dots(B.rep) %></b> &nbsp; Chức vụ: <%= dots(B.pos, 20) %></p>
+      <% if (B.auth) { %><p>- <%= B.auth %></p><% } %>
+    </div>
+
+    <p>Hai bên cùng thống nhất lập biên bản bàn giao hàng hóa với nội dung như sau:</p>
+    <p class="b">1. Danh mục hàng hóa bàn giao</p>
+    <table class="list">
+      <colgroup><col style="width:7%"><col style="width:33%"><col style="width:8%"><col style="width:7%"><col style="width:19%"><col style="width:13%"><col style="width:13%"></colgroup>
+      <thead><tr><th>STT</th><th>Tên hàng hóa, quy cách</th><th>ĐVT</th><th>SL</th><th>Số serial</th><th>Tình trạng</th><th>Ghi chú</th></tr></thead>
+      <tbody>
+        <% d.items.forEach((it, i) => { %>
+          <tr><td class="c"><%= i + 1 %></td><td><%= it.name %></td><td class="c"><%= it.unit %></td><td class="c"><%= it.qty %></td>
+            <td style="word-break:break-all"><%= it.serial %></td><td><%= it.cond %></td><td><%= it.note %></td></tr>
+        <% }) %>
+        <% for (let i = 0; i < blank; i++) { %><tr class="empty"><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><% } %>
+      </tbody>
+    </table>
+
+    <p class="b">2. Chứng từ, tài liệu kèm theo</p>
+    <p style="margin-left:6mm"><%= d.docs || 'Phiếu thanh toán - bảo hành' + (d.order ? ' số ' + d.order : '') + '.' %></p>
+
+    <p class="b">3. Xác nhận của hai bên</p>
+    <ol class="terms">
+      <li>Bên A đã giao và Bên B đã nhận đủ hàng hóa đúng chủng loại, số lượng, quy cách và số serial như danh mục nêu trên.</li>
+      <li>Bên B đã kiểm tra ngoại quan, tình trạng hoạt động của hàng hóa tại thời điểm bàn giao và không có ý kiến gì khác (trừ nội dung ghi tại mục 4, nếu có).</li>
+      <li>Kể từ thời điểm hai bên ký biên bản này, rủi ro đối với hàng hóa được chuyển từ Bên A sang Bên B. Hàng hóa được bảo hành theo thời hạn ghi trên phiếu bảo hành / ghi chú của từng món.</li>
+      <li>Biên bản được lập thành 02 (hai) bản có giá trị pháp lý như nhau, mỗi bên giữ 01 (một) bản.</li>
+    </ol>
+    <p class="b">4. Ý kiến khác</p>
+    <p style="margin-left:6mm"><%= d.note || '.'.repeat(150) %></p>
+
+    <table class="sign">
+      <tr><td><b>ĐẠI DIỆN BÊN GIAO (BÊN A)</b><br><i>(Ký, ghi rõ họ tên<%= S.tax ? ', đóng dấu' : '' %>)</i></td><td><b>ĐẠI DIỆN BÊN NHẬN (BÊN B)</b><br><i>(Ký, ghi rõ họ tên<%= B.tax ? ', đóng dấu' : '' %>)</i></td></tr>
+      <tr><td class="space"></td><td class="space"></td></tr>
+      <tr><td class="b"><%= S.rep || '' %></td><td class="b"><%= B.rep || '' %></td></tr>
+    </table>
+  </div>
+  <% if (!pdf) { %><script nonce="<%= nonce %>">document.getElementById('print-btn').onclick = function () { window.print(); };</script><% } %>
+</body>
+</html>

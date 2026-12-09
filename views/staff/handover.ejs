@@ -1,0 +1,103 @@
+<%- include('../app/_top') %>
+<%# Hợp đồng - In → Biên bản bàn giao hàng hóa (bán cho công ty cần biên bản). Chọn phiếu thanh toán - bảo hành -> tự điền hàng hóa, serial.
+    Trái = nhập, phải = xem trước A4 (iframe /staff/print/handover/doc) — public/js/handover.js %>
+<div class="page-title"><h1><%- icon('printer', 'h-6 w-6 text-brand-600') %>Hợp đồng - In</h1></div>
+<%- include('_print_tabs', { printTab: 'handover' }) %>
+<script type="application/json" id="ho-init"><%- JSON.stringify({ sellers, order, today }).replace(/</g, '\\u003c') %></script>
+
+<div x-data="handover()" class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+  <%# ================= Cột trái: nhập ================= %>
+  <div class="space-y-4">
+    <div class="card flex flex-wrap items-center gap-2">
+      <button type="button" @click="sendPrint()" :disabled="busy || !d.items.length" class="btn-primary"><%- icon('printer', 'h-4 w-4') %><span x-text="busy ? 'Đang gửi…' : 'In ra máy in cửa hàng'"></span></button>
+      <label class="flex items-center gap-1 text-sm">× <input type="number" min="1" max="10" x-model.number="copies" class="input w-16 py-1"> bản</label>
+      <a :href="docUrl(false)" target="_blank" rel="noopener" class="btn-secondary" title="Mở bản in ở tab mới (in bằng máy đang dùng / Lưu PDF)"><%- icon('download', 'h-4 w-4') %>Lưu PDF</a>
+      <p x-show="msg" x-cloak class="w-full text-sm" :class="ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600'" x-text="msg"></p>
+    </div>
+
+    <section class="card space-y-3">
+      <h2 class="font-semibold">1. Chọn phiếu thanh toán - bảo hành</h2>
+      <div class="relative">
+        <input x-model="q" @input.debounce.300ms="search()" @focus="search()" class="input" placeholder="Số phiếu BH-…, tên / SĐT khách, tên hàng…" autocomplete="off">
+        <ul x-show="openList && orders.length" x-cloak @click.outside="openList = false" class="absolute z-20 mt-1 max-h-72 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white text-sm shadow-lg dark:border-slate-700 dark:bg-slate-900">
+          <template x-for="o in orders" :key="o.code">
+            <li><button type="button" @click="pick(o.code)" class="block w-full px-3 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800">
+              <span class="font-medium" x-text="o.code"></span> <span class="text-xs text-slate-500" x-text="o.date.split('-').reverse().join('/') + ' · ' + o.n + ' dòng · ' + formatVnd(o.total) + ' ₫'"></span>
+              <span class="block truncate text-xs text-slate-500" x-text="(o.customer_name || 'Khách lẻ') + (o.customer_phone ? ' · ' + o.customer_phone : '')"></span></button></li>
+          </template>
+        </ul>
+      </div>
+      <p x-show="d.order" x-cloak class="text-sm">Đang dùng phiếu <b x-text="d.order"></b> <span class="text-slate-500" x-text="orderInfo"></span></p>
+      <p class="text-xs text-slate-500">Chọn phiếu sẽ điền lại danh mục hàng hóa (tên, số lượng, serial, bảo hành). Dòng giảm giá / VAT không đưa vào biên bản.</p>
+    </section>
+
+    <section class="card space-y-3">
+      <h2 class="font-semibold">2. Thông tin biên bản</h2>
+      <div class="grid gap-3 sm:grid-cols-3">
+        <label class="block"><span class="label">Số biên bản</span><input x-model="d.no" class="input" maxlength="40" placeholder="VD: 01"></label>
+        <label class="block"><span class="label">Ngày bàn giao</span><input type="date" x-model="d.date" class="input"></label>
+        <label class="block"><span class="label">Địa điểm</span><input x-model="d.place" class="input" maxlength="300" placeholder="Địa chỉ giao hàng"></label>
+      </div>
+      <label class="block"><span class="label">Căn cứ <span class="font-normal text-slate-400">(để trống = "đơn hàng / phiếu thanh toán số …")</span></span>
+        <input x-model="d.ref" class="input" maxlength="200" placeholder="VD: Hợp đồng số 12/2026/HĐMB ngày 01/12/2026"></label>
+    </section>
+
+    <section class="card space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="font-semibold">3. Bên giao (Bên A)</h2>
+        <div class="flex gap-1 text-xs">
+          <button type="button" @click="setSeller('company')" class="rounded-md border px-2 py-1" :class="sellerKey === 'company' ? 'border-brand-600 bg-brand-50 dark:bg-brand-900/30' : 'border-slate-300 dark:border-slate-700'">Công ty</button>
+          <button type="button" @click="setSeller('shop')" class="rounded-md border px-2 py-1" :class="sellerKey === 'shop' ? 'border-brand-600 bg-brand-50 dark:bg-brand-900/30' : 'border-slate-300 dark:border-slate-700'">Cửa hàng</button>
+        </div>
+      </div>
+      <%- include('_handover_party', { k: 'seller' }) %>
+    </section>
+
+    <section class="card space-y-3">
+      <h2 class="font-semibold">4. Bên nhận (Bên B — công ty khách)</h2>
+      <%- include('_handover_party', { k: 'buyer' }) %>
+      <datalist id="ho-buyers"><template x-for="b in buyers" :key="b.name"><option :value="b.name"></option></template></datalist>
+      <p class="text-xs text-slate-500">Gõ tên công ty đã in trước đây sẽ tự điền MST, địa chỉ, người đại diện.</p>
+    </section>
+
+    <section class="card space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="font-semibold">5. Hàng hóa bàn giao (<span x-text="d.items.length"></span>)</h2>
+        <button type="button" @click="d.items.push(blankItem())" class="btn-secondary px-2 py-1 text-xs">+ Thêm dòng</button>
+      </div>
+      <template x-for="(it, i) in d.items" :key="i">
+        <div class="space-y-2 rounded-lg border border-slate-200 p-2 dark:border-slate-700">
+          <div class="flex gap-2"><span class="pt-2 text-xs text-slate-400" x-text="i + 1"></span>
+            <input x-model="it.name" class="input flex-1" placeholder="Tên hàng hóa, quy cách">
+            <button type="button" @click="d.items.splice(i, 1)" class="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950" title="Bỏ dòng"><%- icon('x', 'h-4 w-4') %></button></div>
+          <div class="grid grid-cols-[4.5rem_4rem_1fr] gap-2 pl-5">
+            <input x-model="it.unit" class="input py-1 text-sm" placeholder="ĐVT"><input x-model="it.qty" class="input py-1 text-center text-sm" placeholder="SL">
+            <input x-model="it.serial" class="input py-1 font-mono text-sm" placeholder="Số serial"></div>
+          <div class="grid grid-cols-2 gap-2 pl-5">
+            <input x-model="it.cond" list="ho-cond" class="input py-1 text-sm" placeholder="Tình trạng"><input x-model="it.note" class="input py-1 text-sm" placeholder="Ghi chú (BH…)"></div>
+        </div>
+      </template>
+      <datalist id="ho-cond"><option value="Mới 100%"><option value="Mới 100%, nguyên đai nguyên kiện"><option value="Đã qua sử dụng, hoạt động tốt"></datalist>
+      <p x-show="!d.items.length" class="py-4 text-center text-sm text-slate-500">Chọn phiếu ở mục 1 hoặc bấm Thêm dòng.</p>
+    </section>
+
+    <section class="card space-y-3">
+      <label class="block"><span class="label">Chứng từ kèm theo <span class="font-normal text-slate-400">(để trống = phiếu thanh toán - bảo hành)</span></span>
+        <input x-model="d.docs" class="input" maxlength="500" placeholder="VD: Hóa đơn GTGT số …, phiếu bảo hành, sách hướng dẫn"></label>
+      <label class="block"><span class="label">Ý kiến khác</span><textarea x-model="d.note" rows="2" class="input" maxlength="1000"></textarea></label>
+    </section>
+  </div>
+
+  <%# ================= Cột phải: xem trước A4 dọc ================= %>
+  <div class="min-w-0">
+    <div class="xl:sticky xl:top-20">
+      <p class="mb-2 text-sm font-medium text-slate-500">Xem trước (khổ A4)</p>
+      <div x-ref="frame" class="overflow-hidden rounded-xl border border-slate-200 bg-slate-100 p-3 dark:border-slate-800 dark:bg-slate-800/60 xl:max-h-[calc(100vh-7.5rem)] xl:overflow-y-auto">
+        <div class="mx-auto bg-white shadow-md" :style="'width:794px;zoom:' + zoom">
+          <iframe x-ref="doc" :src="src" title="Xem trước biên bản" class="block w-full border-0" style="height:1123px" @load="fitHeight()"></iframe>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<%- include('../app/_bottom') %>
