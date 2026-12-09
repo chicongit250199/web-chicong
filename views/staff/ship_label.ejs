@@ -18,6 +18,9 @@
     tr.gap td { height: 7mm; padding: 0; }
     .note { text-align: center; margin-top: 10mm; font-size: 38pt; font-weight: 700; line-height: 1.25; }
     .note i { display: block; }
+    /* Logo in chìm giữa trang (fixed = giữa tờ A4 khi in, giữa khung khi xem trước) */
+    .wm { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 150mm; max-height: 170mm; object-fit: contain; opacity: .2; z-index: 0; pointer-events: none; }
+    .label { position: relative; z-index: 1; }
     .actions { text-align: center; margin: 12px; font: 14px system-ui, sans-serif; }
     .actions button { padding: 8px 16px; font-size: 14px; cursor: pointer; }
     @media print { .actions { display: none; } }
@@ -25,6 +28,7 @@
 </head>
 <body<%- pdf ? ' class="pdf"' : '' %>>
   <% if (!pdf) { %><div class="actions"><button type="button" id="print-btn">In bằng máy này</button></div><% } %>
+  <% const logo = typeof settings !== 'undefined' && settings.logo_url; if (logo) { %><img src="<%= logo %>" alt="" class="wm"><% } %>
   <div class="label">
     <table>
       <tr class="head"><td class="k">Người Nhận:</td><td><%= l.to_name %></td></tr>
