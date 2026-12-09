@@ -105,6 +105,8 @@ const sellSchema = v.z.object({
   delivery_address: v.text(500),
   sale_date: v.date, // để trống = hôm nay; cho phép ghi lùi ngày bán
   build_id: v.z.preprocess(x => (x === '' || x == null ? null : Number(x)), v.z.number().int().positive().nullable()),
+  // Thuế VAT: mặc định 0 = giữ nguyên giá (không tính VAT); có VAT -> cộng thêm 1 dòng thuế vào đơn
+  vat_rate: v.z.preprocess(x => (x === '' || x == null ? 0 : Number(x)), v.z.number().refine(x => [0, 5, 8, 10].includes(x), 'Thuế suất VAT không hợp lệ')),
 }).refine(d => noDupSerial(d.items), { message: 'Một món (serial) bị chọn 2 lần trong đơn' });
 
 router.post('/sell', (req, res) => {
@@ -119,6 +121,11 @@ router.post('/sell', (req, res) => {
   const now = saleDay === today ? new Date().toISOString()
     : new Date(`${saleDay}T${new Date(Date.now() + 7 * 3600e3).toISOString().slice(11, 23)}+07:00`).toISOString();
   const orderCode = newOrderCode(); // mọi đơn đều có số phiếu (để in lại)
+  if (data.vat_rate) {
+    const goods = data.items.reduce((s, l) => s + l.price, 0);
+    const vat = Math.round(goods * data.vat_rate / 100);
+    if (vat > 0) data.items.push({ item_id: null, name: `Thuế GTGT (VAT) ${data.vat_rate}%`, kind: 'sale', price: vat, warranty_months: 0 });
+  }
   const pay = debts.split(data.items.reduce((s, l) => s + l.price, 0), data.payment_method, data.paid_amount, data.paid_method);
   const debtKey = pay.method === 'debt' ? debts.keyFor({ name: data.customer_name, phone: data.customer_phone }) : null;
   if (pay.method === 'debt' && !debtKey) return res.status(422).json({ error: debts.NEED_CUSTOMER });
@@ -138,6 +145,7 @@ router.post('/sell', (req, res) => {
   }
 
   const total = lines.reduce((s, l) => s + l.price, 0);
+  const goodsN = lines.length - (data.vat_rate && /^Thuế GTGT \(VAT\)/.test(lines[lines.length - 1].content) ? 1 : 0); // không đếm dòng VAT là 1 món
   if (data.build_id) db.prepare(`UPDATE pc_builds SET sold_at = ?, order_code = ? WHERE id = ?`).run(now, orderCode, data.build_id);
   const what = lines.length === 1 ? lines[0].content : `${lines.length} món (${lines.map(l => l.content).join('; ')})`;
   const verb = lines.every(l => l.kind === 'repair') ? 'thu dịch vụ' : 'bán';
@@ -146,7 +154,7 @@ router.post('/sell', (req, res) => {
     : `Công nợ${pay.upfront ? ` — trả trước ${fmt.money(pay.upfront)} ${fmt.payment(data.paid_method).toLowerCase()}, nợ ${fmt.money(total - pay.upfront)}` : ''}`;
   notify('sale', `${req.user.full_name} ${verb} ${what} — ${fmt.money(total)} (${payText})`,
     `/staff/search?q=${encodeURIComponent(data.customer_phone || serial || '')}`, req.user.full_name);
-  res.json({ ok: true, receipt: `/staff/sell/receipt/${orderCode}`, message: `${saleDay !== today ? '[Ngày ' + saleDay.split('-').reverse().join('/') + '] ' : ''}Đã ghi ${lines.length > 1 ? 'đơn ' + lines.length + ' món' : '"' + lines[0].content + '"'} — tổng ${fmt.money(total)}` });
+  res.json({ ok: true, receipt: `/staff/sell/receipt/${orderCode}`, message: `${saleDay !== today ? '[Ngày ' + saleDay.split('-').reverse().join('/') + '] ' : ''}Đã ghi ${goodsN > 1 ? 'đơn ' + goodsN + ' món' : '"' + lines[0].content + '"'}${data.vat_rate ? ` + VAT ${data.vat_rate}%` : ''} — tổng ${fmt.money(total)}` });
 });
 
 // ---------- In phiếu thanh toán - bảo hành cho đơn bán (mẫu giống báo giá Build PC, khổ A4) ----------
