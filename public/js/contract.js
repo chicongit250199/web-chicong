@@ -42,7 +42,7 @@
       return { bases: D.bases, intro: D.intro, clauses: clone(D.clauses).map(function (c) { c.plain = !!c.plain; return c; }), warrantyNo: D.warrantyNo, warrantyYes: D.warrantyYes };
     }
     function fresh() {
-      return Object.assign({ party: 'ccc', no: '', date: today(), place: 'Đà Nẵng', aBank: '', aBankName: '', b: blankParty(), items: [blankItem()],
+      return Object.assign({ tplVer: D.tplVer, party: 'ccc', no: '', date: today(), place: 'Đà Nẵng', aBank: '', aBankName: '', b: blankParty(), items: [blankItem()],
         kinds: { laptop: false, pc: false, part: false, other: false, otherText: '' }, warranty: 'no', months: '' }, clauseDefaults());
     }
     var f = fresh();
@@ -51,7 +51,11 @@
     if (fixed) f = Object.assign(f, JSON.parse(fixed.textContent));
     else try {
       var saved = JSON.parse(localStorage.getItem(KEY) || 'null');
-      if (saved && saved.clauses) f = Object.assign(f, saved, { b: Object.assign(blankParty(), saved.b), kinds: Object.assign(f.kinds, saved.kinds) });
+      if (saved && saved.clauses) {
+        // Mẫu điều khoản đã đổi (tplVer mới) → bỏ điều khoản của nháp cũ, giữ thông tin Bên B / hàng hóa
+        if (saved.tplVer !== D.tplVer) ['bases', 'intro', 'clauses', 'warrantyNo', 'warrantyYes', 'tplVer'].forEach(function (k) { delete saved[k]; });
+        f = Object.assign(f, saved, { b: Object.assign(blankParty(), saved.b), kinds: Object.assign(f.kinds, saved.kinds) });
+      }
     } catch (e) { /* nháp hỏng -> bắt đầu mới */ }
 
     return {

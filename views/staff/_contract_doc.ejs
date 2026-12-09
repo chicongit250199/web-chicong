@@ -1,8 +1,8 @@
 <%# Bản hợp đồng (Alpine, dữ liệu từ contractPage()) — dùng cho xem trước và bản NUC dựng PDF để in %>
 <div id="contract-paper" class="contract-doc">
   <p class="c-center c-b">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</p>
-  <p class="c-center c-b">Độc lập – Tự do – Hạnh phúc</p>
-  <p class="c-center">—o0o—</p>
+  <p class="c-center c-b">Độc lập - Tự do - Hạnh phúc</p>
+  <div class="c-rule"></div>
   <p class="c-center c-b c-title">HỢP ĐỒNG MUA BÁN TÀI SẢN</p>
   <p class="c-center c-i">(Laptop / PC / Thiết bị điện tử đã qua sử dụng)</p>
   <p class="c-right" x-text="'Số: ' + (f.no || '……') + '/' + year + '/HĐMB-CCCC'"></p>
@@ -12,7 +12,7 @@
   <p class="c-b">BÊN MUA (BÊN A):</p>
   <ul class="c-ul">
     <li><span x-text="A.nameLabel + ': '"></span><b x-text="A.name"></b></li>
-    <li>Đại diện: <b x-text="D.partyA.rep"></b></li>
+    <li x-show="!A.person">Đại diện: <b x-text="D.partyA.rep"></b></li>
     <li x-text="'Địa chỉ: ' + D.partyA.address"></li>
     <li x-text="'Điện thoại: ' + D.partyA.phone"></li>
     <li x-text="A.idLabel + ': ' + A.id"></li>
@@ -77,8 +77,8 @@
   </template>
 
   <table class="c-sign">
-    <tr><td class="c-b">ĐẠI DIỆN BÊN A</td><td class="c-b">ĐẠI DIỆN BÊN B</td></tr>
-    <tr><td class="c-i">(Ký, ghi rõ họ tên và đóng dấu nếu có)</td><td class="c-i">(Ký, ghi rõ họ tên và điểm chỉ nếu cần)</td></tr>
+    <tr><td class="c-b" x-text="A.person ? 'BÊN A' : 'ĐẠI DIỆN BÊN A'"></td><td class="c-b">BÊN B</td></tr>
+    <tr><td class="c-i" x-text="A.person ? '(Ký, ghi rõ họ tên)' : '(Ký, ghi rõ họ tên, chức vụ và đóng dấu)'"></td><td class="c-i">(Ký, ghi rõ họ tên và điểm chỉ nếu cần)</td></tr>
     <tr><td class="c-sign-space"></td><td class="c-sign-space"></td></tr>
     <tr><td class="c-b" x-text="D.partyA.repSign"></td><td class="c-b" x-text="(f.b.name || '').toUpperCase()"></td></tr>
   </table>

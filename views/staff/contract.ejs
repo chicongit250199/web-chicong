@@ -32,7 +32,7 @@
     <section class="card space-y-3">
       <h2 class="font-semibold">Bên A — Bên mua</h2>
       <div class="grid gap-2 sm:grid-cols-2">
-        <template x-for="opt in [['ccc', 'Chí Công Computer'], ['company', 'Công ty TNHH Công nghệ Chí Công']]" :key="opt[0]">
+        <template x-for="opt in [['ccc', 'Cá nhân Mai Chí Công'], ['company', 'Công ty TNHH Công nghệ Chí Công']]" :key="opt[0]">
           <label class="flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm"
                  :class="f.party === opt[0] ? 'border-brand-500 bg-brand-50 font-medium text-brand-800 dark:bg-brand-950/40 dark:text-brand-200' : 'border-slate-200 dark:border-slate-700'">
             <input type="radio" x-model="f.party" :value="opt[0]" class="accent-brand-600"><span x-text="opt[1]"></span>
@@ -40,7 +40,7 @@
         </template>
       </div>
       <dl class="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
-        <dt class="text-slate-500">Đại diện</dt><dd x-text="D.partyA.rep"></dd>
+        <dt class="text-slate-500" x-text="A.person ? 'Người mua' : 'Đại diện'"></dt><dd x-text="A.person ? A.name : D.partyA.rep"></dd>
         <dt class="text-slate-500" x-text="A.idLabel"></dt><dd x-text="A.id"></dd>
         <dt class="text-slate-500">Địa chỉ</dt><dd x-text="D.partyA.address"></dd>
         <dt class="text-slate-500">Điện thoại</dt><dd x-text="D.partyA.phone"></dd>

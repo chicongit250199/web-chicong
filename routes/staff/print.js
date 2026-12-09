@@ -20,12 +20,15 @@ router.get('/print', async (req, res) => {
 // Hợp đồng mua bán tài sản đã qua sử dụng (mẫu "Hợp đồng mua bán.docx"): Chí Công mua máy cũ của khách.
 // Nhập thông tin bên trái, xem trước khổ A4 bên phải, in bằng trình duyệt (Lưu PDF được). Không lưu vào DB —
 // bản nháp nằm ở localStorage của máy đang dùng.
+// tplVer: tăng khi sửa nội dung điều khoản mặc định → bản nháp cũ trên máy (localStorage) tự lấy điều khoản mới
 const CONTRACT = {
+  tplVer: 2,
   partyA: {
-    ccc: { name: 'CHÍ CÔNG COMPUTER', nameLabel: 'Tên cơ sở/cá nhân', idLabel: 'Mã số thuế / Số CCCD', id: '044099002962' },
+    // Cá nhân: ông Mai Chí Công trực tiếp là người mua (không có dòng "Đại diện")
+    ccc: { name: 'MAI CHÍ CÔNG', nameLabel: 'Họ và tên', idLabel: 'Số CCCD', id: '044099002962', person: true },
     company: { name: 'CÔNG TY TNHH CÔNG NGHỆ CHÍ CÔNG', nameLabel: 'Tên doanh nghiệp', idLabel: 'Mã số thuế', id: '0402341190' },
     rep: 'Ông MAI CHÍ CÔNG', repSign: 'MAI CHÍ CÔNG',
-    address: 'K18/9 Phan Tứ, Phường Mỹ An, Quận Ngũ Hành Sơn, TP. Đà Nẵng',
+    address: 'K18/9 Phan Tứ, Phường Ngũ Hành Sơn, TP. Đà Nẵng', // địa giới mới từ 01/07/2025
     phone: '0763.02.86.86',
   },
   // Mỗi dòng = 1 mục đánh số; dòng bắt đầu bằng "- " = mục con (a, b, c…)
@@ -44,34 +47,40 @@ const CONTRACT = {
       '- Tài sản không thuộc đối tượng đang thế chấp, cầm cố, tranh chấp, bị kê biên hoặc bị hạn chế giao dịch dưới bất kỳ hình thức nào.',
       '- Tài sản hoàn toàn không bị khóa tài khoản ẩn (iCloud, MDM, BIOS Password, tài khoản hãng, Firmware lock) hoặc thuộc danh sách bị nhà sản xuất/cơ quan quản lý thu hồi, báo mất.',
       'Trường hợp tài sản phát sinh tranh chấp về quyền sở hữu hoặc bị cơ quan nhà nước có thẩm quyền tạm giữ, thu hồi do vi phạm pháp luật từ phía Bên B:',
-      '- Bên B chịu hoàn toàn trách nhiệm trước pháp luật hình sự và dân sự.',
+      '- Bên B chịu hoàn toàn trách nhiệm trước pháp luật.',
       '- Bên B có nghĩa vụ hoàn trả 100% số tiền đã nhận cho Bên A trong vòng 03 (ba) ngày kể từ khi nhận được thông báo của Bên A hoặc cơ quan chức năng.',
       '- Bên B phải bồi thường toàn bộ thiệt hại thực tế phát sinh cho Bên A (bao gồm nhưng không giới hạn chi phí pháp lý, uy tín kinh doanh và các tổn thất tài chính khác).',
     ].join('\n') },
     { title: 'ĐIỀU 3. GIÁ TRỊ HỢP ĐỒNG VÀ PHƯƠNG THỨC THANH TOÁN', body: [
       'Giá bán nêu trên là giá trọn gói. Bên B không được yêu cầu Bên A thanh toán thêm bất kỳ khoản phí nào khác.',
       'Phương thức thanh toán: Thanh toán bằng tiền mặt hoặc chuyển khoản vào tài khoản ngân hàng của Bên B chỉ định tại phần thông tin các bên.',
-      'Thời điểm thanh toán: Bên A sẽ thanh toán cho Bên B ngay sau khi hoàn tất thủ tục kiểm tra, bàn giao hàng hóa và ký biên bản hợp đồng.',
+      'Thời điểm thanh toán: Bên A sẽ thanh toán cho Bên B ngay sau khi hoàn tất thủ tục kiểm tra, bàn giao hàng hóa và ký Hợp đồng này.',
       'Bên A có quyền tạm dừng hoặc từ chối thanh toán nếu phát hiện tài sản không đúng mô tả hoặc vi phạm cam kết tại Điều 2.',
     ].join('\n') },
     { title: 'ĐIỀU 4. GIAO NHẬN VÀ KIỂM TRA TÀI SẢN', body: [
       'Việc giao nhận tài sản được thực hiện ngay sau khi hai bên ký kết Hợp đồng này tại địa chỉ của Bên A.',
       'Rủi ro đối với tài sản được chuyển từ Bên B sang Bên A kể từ thời điểm hai bên hoàn tất việc giao nhận và ký xác nhận vào hợp đồng.',
+      'Quyền sở hữu đối với tài sản được chuyển từ Bên B sang Bên A kể từ thời điểm hoàn tất việc giao nhận tài sản.',
       'Bên A đã tiến hành kiểm tra kỹ thuật, ngoại hình và các chức năng của tài sản trước khi tiếp nhận.',
+      'Bằng việc ký Hợp đồng này, Bên B xác nhận đã nhận đủ số tiền nêu tại Điều 3 và Bên A xác nhận đã nhận đủ tài sản nêu tại Điều 1.',
     ].join('\n') },
     { title: 'ĐIỀU 5. BẢO HÀNH VÀ TRÁCH NHIỆM BẢO HÀNH (NẾU CÓ)', body: 'Hai bên thống nhất thỏa thuận về chế độ trách nhiệm sau mua bán:' },
     { title: 'ĐIỀU 6. PHẠT VI PHẠM VÀ BỒI THƯỜNG THIỆT HẠI', body: [
       'Việc một bên không thực hiện hoặc thực hiện không đúng, không đầy đủ nghĩa vụ theo hợp đồng này được coi là vi phạm hợp đồng.',
-      'Bên vi phạm phải chịu mức phạt vi phạm hợp đồng bằng 8% giá trị hợp đồng bị vi phạm (theo quy định của Luật Thương mại) và phải bồi toàn bộ thiệt hại thực tế phát sinh cho bên bị vi phạm.',
+      'Bên vi phạm phải chịu mức phạt vi phạm hợp đồng bằng 8% giá trị phần nghĩa vụ hợp đồng bị vi phạm và phải bồi thường toàn bộ thiệt hại thực tế phát sinh cho bên bị vi phạm.',
     ].join('\n') },
-    { title: 'ĐIỀU 7. BẢO MẬT THÔNG TIN', plain: true, body: 'Hai bên cam kết bảo mật toàn bộ thông tin cá nhân và thông tin giao dịch trong hợp đồng này. Không bên nào được phép tiết lộ thông tin cho bên thứ ba, trừ trường hợp có sự đồng ý bằng văn bản của bên còn lại hoặc theo yêu cầu bằng văn bản của cơ quan nhà nước có thẩm quyền theo quy định của pháp luật.' },
+    { title: 'ĐIỀU 7. BẢO MẬT VÀ XỬ LÝ THÔNG TIN CÁ NHÂN', body: [
+      'Hai bên cam kết bảo mật toàn bộ thông tin cá nhân và thông tin giao dịch trong hợp đồng này. Không bên nào được phép tiết lộ thông tin cho bên thứ ba, trừ trường hợp có sự đồng ý bằng văn bản của bên còn lại hoặc theo yêu cầu bằng văn bản của cơ quan nhà nước có thẩm quyền theo quy định của pháp luật.',
+      'Bên B đồng ý để Bên A thu thập, lưu giữ thông tin cá nhân nêu trong Hợp đồng này (kèm bản sao CCCD/Hộ chiếu) nhằm mục đích xác minh nguồn gốc tài sản, lưu hồ sơ giao dịch và cung cấp cho cơ quan nhà nước có thẩm quyền khi có yêu cầu. Bên A chỉ sử dụng thông tin đúng các mục đích này.',
+    ].join('\n') },
     { title: 'ĐIỀU 8. GIẢI QUYẾT TRANH CHẤP', body: [
       'Trong quá trình thực hiện Hợp đồng, nếu phát sinh tranh chấp, hai bên cùng nhau bàn bạc, thương lượng giải quyết trên tinh thần hợp tác và tôn trọng lẫn nhau.',
-      'Trường hợp không thể tự thương lượng giải quyết được trong thời hạn 15 (mười lăm) ngày kể từ ngày phát sinh tranh chấp, một trong hai bên có quyền đưa tranh chấp ra giải quyết tại Tòa án nhân dân có thẩm quyền tại TP. Đà Nẵng để giải quyết theo quy định của pháp luật.',
-      'Bên thua kiện phải chịu toàn bộ án phí, chi phí tố tụng và chi phí luật sư hợp lý của bên thắng kiện.',
+      'Trường hợp không thể tự thương lượng giải quyết được trong thời hạn 15 (mười lăm) ngày kể từ ngày phát sinh tranh chấp, một trong hai bên có quyền đưa tranh chấp ra giải quyết tại Tòa án nhân dân có thẩm quyền theo quy định của pháp luật.',
+      'Án phí, lệ phí Tòa án do Tòa án quyết định theo quy định của pháp luật. Bên vi phạm hợp đồng phải chịu chi phí luật sư hợp lý của bên còn lại.',
     ].join('\n') },
     { title: 'ĐIỀU 9. ĐIỀU KHOẢN CHUNG', body: [
-      'Hợp đồng này có hiệu lực kể từ thời điểm đại diện hợp pháp của hai bên ký kết.',
+      'Hai bên đã đọc kỹ, hiểu rõ quyền, nghĩa vụ và tự nguyện ký kết Hợp đồng này.',
+      'Hợp đồng này có hiệu lực kể từ thời điểm hai bên ký kết.',
       'Mọi sửa đổi, bổ sung nội dung của Hợp đồng này đều phải được lập thành văn bản và có chữ ký xác nhận của cả hai bên.',
       'Hợp đồng được lập thành 02 (hai) bản có giá trị pháp lý như nhau, Bên A giữ 01 bản, Bên B giữ 01 bản.',
     ].join('\n') },

@@ -159,6 +159,7 @@
 .contract-doc .c-just { text-align: justify; }
 .contract-doc .c-b { font-weight: 700; }
 .contract-doc .c-i { font-style: italic; }
+.contract-doc .c-rule { width: 45mm; margin: 0 auto 6pt; border-top: 1px solid #000; }
 .contract-doc .c-title { font-size: 13pt; margin-top: 8pt; }
 .contract-doc .c-clause { margin-top: 8pt; break-after: avoid; page-break-after: avoid; }
 .contract-doc .c-pre { white-space: pre-line; }
