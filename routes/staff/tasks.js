@@ -11,6 +11,7 @@ const sales = require('../../services/sales');
 const debts = require('../../services/debts');
 const pcReports = require('../../services/pcReports');
 
+const { wantsJson } = require('../../middleware/auth');
 const router = express.Router();
 
 const q = {
@@ -154,7 +155,8 @@ router.get('/tasks/new', (req, res) => {
 
 router.post('/tasks', (req, res) => {
   const { data, error } = v.parse(createSchema, req.body);
-  if (error) return renderIntake(req, res, 'new', { values: req.body, error, status: 422 });
+  const asJson = wantsJson(req); // nút "Lưu & in phiếu" gửi qua fetch: trang in mở ở tab mới, tab này về form trống
+  if (error) return asJson ? res.status(422).json({ error }) : renderIntake(req, res, 'new', { values: req.body, error, status: 422 });
   const w = req.body.warranty_of ? warrantyInfo(q.warrantySrc.get(Number(req.body.warranty_of))) : null;
   const task = db.transaction(() => {
     const ticket_code = nextTicketCode();
@@ -165,6 +167,7 @@ router.post('/tasks', (req, res) => {
   if (req.body.pc_report_id) { try { pcReports.link(Number(req.body.pc_report_id), task.id); } catch { /* báo cáo đã hết hạn */ } }
   notify('task_new', `${req.user.full_name} nhận ${w ? 'bảo hành' : 'máy'} ${data.device_model} (${task.ticket_code}${w ? ' ← ' + w.ticket_code : ''}) — KH ${data.customer_name || data.customer_phone || 'khách lẻ'}`, `/staff/tasks/${task.id}`, req.user.full_name);
   req.flash('success', `Đã lưu phiếu ${task.ticket_code}.`);
+  if (asJson) return res.json({ ok: true, id: task.id, print: `/staff/tasks/${task.id}/print`, next: '/staff/tasks/new' });
   res.redirect(req.body.print ? `/staff/tasks/${task.id}/print` : '/staff/tasks/new');
 });
 
@@ -191,7 +194,7 @@ router.get('/tasks/:id', (req, res, next) => {
     warrantyOf: task.warranty_of ? warrantyInfo(q.warrantySrc.get(task.warranty_of)) : null, warrantyKids: q.warrantyKids.all(task.id), staffList: q.staff.all(),
     revenues: q.revenue.all(task.id), extras: extrasOf(task.id), canWork: canWork(task, req.user), canEdit: canEdit(task, req.user), canDelete: canDelete(task, req.user), warrantyOptions: v.WARRANTY_OPTIONS,
     scripts: ['/js/task-complete.js'],
-    fromReturn: req.query.from === 'return', // nút Hoàn thành (trả máy) chỉ hiện khi mở từ trang Trả máy — tránh bấm nhầm ngay sau khi sửa xong
+    fromReturn: req.query.from === 'return', // mở từ trang Trả máy: ẩn dòng nhắc "chờ trả máy" (nút Trả máy luôn mở form xác nhận)
   });
 });
 

@@ -69,7 +69,8 @@
         <input name="note" value="<%= val('note') %>" class="input" placeholder="Mật khẩu máy, dữ liệu cần giữ..."></label>
       <div class="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
         <a href="/staff/tasks/new" class="btn-secondary">Hủy</a>
-        <button name="print" value="1" class="btn-secondary"><%- icon('receipt', 'h-4 w-4') %>Lưu & in phiếu</button>
+        <%# Lưu & in phiếu: lưu qua fetch, phiếu in mở ở tab mới (tab này về form trống). Không có JS thì gửi form như cũ %>
+        <button name="print" value="1" class="btn-secondary" x-data="intakePrint()" @click.prevent="go($el.form)" :disabled="busy"><%- icon('receipt', 'h-4 w-4') %><span x-text="busy ? 'Đang lưu…' : 'Lưu & in phiếu'">Lưu & in phiếu</span></button>
         <button class="btn-primary"><%- icon('check', 'h-4 w-4') %>Lưu</button>
       </div>
     </form>
@@ -90,7 +91,7 @@
           </select></label>
       </form>
     </div>
-    <p class="mb-3 text-sm text-slate-500">Máy đã sửa xong hoặc không sửa được, đang chờ khách nhận. Bấm vào máy để <strong>Hoàn thành</strong> hoặc <strong>Sửa lại</strong>.</p>
+    <p class="mb-3 text-sm text-slate-500">Máy đã sửa xong hoặc không sửa được, đang chờ khách nhận. Bấm vào máy để <strong>Trả máy</strong> hoặc <strong>Sửa lại</strong>.</p>
     <div class="grid gap-2 md:grid-cols-2">
       <% tasks.forEach(t => { %><%- partial('staff/_task_card', { t, fmt, icon, alertOf, fromReturn: true }) %><% }) %>
     </div>

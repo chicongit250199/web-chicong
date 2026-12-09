@@ -40,7 +40,7 @@ app.use(helmet({
     directives: {
       'script-src': ["'self'", "'unsafe-eval'", (req, res) => `'nonce-${res.locals.nonce}'`],
       'img-src': ["'self'", 'data:', 'blob:', 'https:'],
-      'frame-src': ["'self'", 'https://www.google.com', 'https://maps.google.com', 'https://drive.google.com'],
+      'frame-src': ["'self'", 'https://www.google.com', 'https://maps.google.com', 'https://drive.google.com', 'https://www.youtube-nocookie.com'], // youtube-nocookie: video trong bài HDSD
       'upgrade-insecure-requests': config.secureCookies ? [] : null,
     },
   },

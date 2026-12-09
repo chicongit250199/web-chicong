@@ -15,29 +15,38 @@
 </div>
 
 <nav class="tabs" aria-label="Đào tạo">
-  <a href="/staff/training?tab=course" class="tab <%= tab === 'course' ? 'tab-active' : '' %>">Giáo trình</a>
-  <a href="<%= tabLink('lookup') %>" class="tab <%= tab === 'lookup' ? 'tab-active' : '' %>">Tra cứu</a>
+  <%# Thứ tự tab: nhân viên Cầu phân áp → Tra cứu → Giáo trình → HDSD web; học viên Giáo trình → Cầu phân áp → Tra cứu (không có HDSD web) %>
+  <% const tabCourse = `<a href="/staff/training?tab=course" class="tab ${tab === 'course' ? 'tab-active' : ''}">Giáo trình</a>`;
+     const tabGuide = `<a href="/staff/training?tab=guide" class="tab ${tab === 'guide' ? 'tab-active' : ''}">HDSD web</a>`;
+     const tabCalc = `<a href="${tabLink('calc')}" class="tab ${tab === 'calc' ? 'tab-active' : ''}">Cầu phân áp</a>`;
+     const tabLookup = `<a href="${tabLink('lookup')}" class="tab ${tab === 'lookup' ? 'tab-active' : ''}">Tra cứu</a>`; %>
+  <%- (isTrainee ? [tabCourse, tabCalc, tabLookup] : [tabCalc, tabLookup, tabCourse, tabGuide]).join('\n  ') %>
   <a href="<%= tabLink('docs') %>" class="tab <%= tab === 'docs' ? 'tab-active' : '' %>">Tài liệu học</a>
-  <a href="<%= tabLink('calc') %>" class="tab <%= tab === 'calc' ? 'tab-active' : '' %>">Cầu phân áp</a>
   <a href="/staff/training?tab=rules" class="tab <%= tab === 'rules' ? 'tab-active' : '' %>">Nội quy</a>
   <% if (isManager) { %><a href="/staff/training?tab=learners" class="tab <%= tab === 'learners' ? 'tab-active' : '' %>">Học viên</a>
   <a href="<%= tabLink('sources') %>" class="tab <%= tab === 'sources' ? 'tab-active' : '' %>">Nguồn tra cứu</a><% } %>
 </nav>
 
 <%# ================= Giáo trình ================= %>
-<% if (tab === 'course') { let n = 0; %>
+<%# ================= Giáo trình / HDSD web (cùng giao diện, khác giáo trình) ================= %>
+<% if (tab === 'course' || tab === 'guide') { let n = 0; const isGuide = tab === 'guide'; %>
 <div x-data="{ f: '', m(t) { const s = x => x.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase(); return !this.f.trim() || s(this.f).split(/\s+/).every(w => s(t).includes(w)) } }">
   <section class="card mb-4 flex flex-wrap items-center gap-3">
     <div class="min-w-0 flex-1">
+      <% if (isGuide) { %>
+      <h2 class="text-lg font-bold">Hướng dẫn sử dụng web</h2>
+      <p class="text-sm text-slate-500">Cách dùng từng chức năng của web cửa hàng, có hình và video. Nhân viên mới nên xem hết 1 lượt.</p>
+      <% } else { %>
       <h2 class="text-lg font-bold">Giáo trình sửa mainboard laptop – PC – VGA</h2>
       <p class="text-sm text-slate-500">Học theo thứ tự từ chương 1, mỗi bài ngắn, đọc trên điện thoại được.</p>
+      <% } %>
       <div class="mt-2 flex items-center gap-2 text-sm">
         <div class="h-2 w-40 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800"><div class="h-full rounded-full bg-brand-600" style="width: <%= totalLessons ? Math.round(done.size * 100 / totalLessons) : 0 %>%"></div></div>
-        <span class="text-slate-600 dark:text-slate-300">Đã học <b><%= done.size %></b>/<%= totalLessons %> bài</span>
+        <span class="text-slate-600 dark:text-slate-300"><%= isGuide ? 'Đã xem' : 'Đã học' %> <b><%= done.size %></b>/<%= totalLessons %> bài</span>
       </div>
     </div>
-    <input x-model="f" class="input w-full sm:w-64" placeholder="Tìm bài: tụ, mosfet, bios..." autocomplete="off">
-    <% if (isManager) { %><a href="/staff/training/lesson/new/edit" class="btn-primary"><%- icon('plusSquare', 'h-4 w-4') %>Thêm bài</a><% } %>
+    <input x-model="f" class="input w-full sm:w-64" placeholder="<%= isGuide ? 'Tìm: nhận máy, trả máy, kho...' : 'Tìm bài: tụ, mosfet, bios...' %>" autocomplete="off">
+    <% if (isManager) { %><a href="/staff/training/lesson/new/edit<%= isGuide ? '?course=hdsd' : '' %>" class="btn-primary"><%- icon('plusSquare', 'h-4 w-4') %>Thêm bài</a><% } %>
   </section>
   <% toc.forEach(g => { %>
     <section class="mb-5" x-show="<%= JSON.stringify(g.lessons.map(l => l.title + ' ' + l.summary).join(' | ')) %>.split(' | ').some(t => m(t))">
@@ -45,7 +54,7 @@
       <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         <% g.lessons.forEach(l => { n++; %>
           <a href="/staff/training/lesson/<%= l.slug %>" x-show="m(<%= JSON.stringify(l.title + ' ' + l.summary) %>)" class="card flex gap-3 p-3 transition hover:border-brand-400 hover:shadow-md">
-            <% if (done.has(l.id)) { %><span class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-600 text-white" title="Đã học"><%- icon('check', 'h-4 w-4') %></span>
+            <% if (done.has(l.id)) { %><span class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-600 text-white" title="<%= isGuide ? 'Đã xem' : 'Đã học' %>"><%- icon('check', 'h-4 w-4') %></span>
             <% } else { %><span class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-50 text-sm font-bold text-brand-700 dark:bg-slate-800 dark:text-brand-300"><%= n %></span><% } %>
             <span class="min-w-0">
               <span class="block font-semibold"><%= l.title %></span>
@@ -94,10 +103,10 @@
 
   <% if (q && lessonHits.length) { %>
     <section class="card mb-4">
-      <h2 class="mb-3 text-sm font-semibold">Trong giáo trình <span class="font-normal text-slate-500">(<%= lessonHits.length %>)</span></h2>
+      <h2 class="mb-3 text-sm font-semibold">Trong giáo trình<%= isTrainee ? '' : ' / HDSD web' %> <span class="font-normal text-slate-500">(<%= lessonHits.length %>)</span></h2>
       <ul class="divide-y divide-slate-100 dark:divide-slate-800">
         <% lessonHits.forEach(l => { %><li class="py-2"><a href="/staff/training/lesson/<%= l.slug %>" class="font-medium text-brand-600 hover:underline"><%= l.title %></a>
-          <span class="text-xs text-slate-500"> · <%= l.chapter %></span></li><% }) %>
+          <span class="text-xs text-slate-500"> · <%= l.course === 'main' ? '' : (COURSES[l.course] || {}).name + ' · ' %><%= l.chapter %></span></li><% }) %>
       </ul>
     </section>
   <% } %>

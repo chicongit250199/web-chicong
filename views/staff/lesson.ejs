@@ -1,9 +1,10 @@
 <%- include('../app/_top') %>
-<%# Một bài giáo trình (Đào tạo - HTKT). edit = true: form sửa / thêm bài (quản lý) %>
+<%# Một bài giáo trình / HDSD web (Đào tạo - HTKT). edit = true: form sửa / thêm bài (quản lý). C: giáo trình của bài (services/lessons COURSES) %>
+<% const isGuide = l.course === 'hdsd'; const backHref = '/staff/training?tab=' + C.tab; %>
 <div class="page-title">
-  <h1><%- icon('book', 'h-6 w-6 text-brand-600') %><%= edit ? (l.slug === 'new' ? 'Thêm bài giáo trình' : 'Sửa bài') : l.title %></h1>
+  <h1><%- icon('book', 'h-6 w-6 text-brand-600') %><%= edit ? (l.slug === 'new' ? (isGuide ? 'Thêm bài hướng dẫn' : 'Thêm bài giáo trình') : 'Sửa bài') : l.title %></h1>
   <div class="flex gap-2">
-    <a href="/staff/training?tab=course" class="btn-secondary"><%- icon('arrowLeft', 'h-4 w-4') %>Mục lục</a>
+    <a href="<%= backHref %>" class="btn-secondary"><%- icon('arrowLeft', 'h-4 w-4') %>Mục lục</a>
     <% if (isManager && !edit) { %><a href="/staff/training/lesson/<%= l.slug %>/edit" class="btn-secondary"><%- icon('edit', 'h-4 w-4') %>Sửa</a><% } %>
   </div>
 </div>
@@ -27,17 +28,17 @@
   <div class="order-1 min-w-0 lg:order-2">
   <% if (!edit) { %>
     <article class="card">
-      <p class="mb-1 text-xs font-medium uppercase tracking-wide text-brand-600"><%= l.chapter %> · Bài <%= pos %>/<%= total %></p>
+      <p class="mb-1 text-xs font-medium uppercase tracking-wide text-brand-600"><%= isGuide ? 'HDSD web · ' : '' %><%= l.chapter %> · Bài <%= pos %>/<%= total %></p>
       <% if (l.summary) { %><p class="mb-4 text-sm text-slate-500"><%= l.summary %></p><% } %>
       <div class="lesson"><%- html %></div>
       <form method="post" action="/staff/training/lesson/<%= l.slug %>/done" class="mt-6 flex flex-wrap items-center gap-3 border-t border-slate-200 pt-4 dark:border-slate-800">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <% if (done.has(l.id)) { %>
-          <span class="badge-green"><%- icon('check', 'h-3.5 w-3.5') %> Đã học bài này</span>
+          <span class="badge-green"><%- icon('check', 'h-3.5 w-3.5') %> <%= isGuide ? 'Đã xem bài này' : 'Đã học bài này' %></span>
           <button class="text-xs text-slate-500 hover:underline">Bỏ đánh dấu</button>
         <% } else { %>
           <% if (next) { %><input type="hidden" name="next" value="<%= next.slug %>"><% } %>
-          <button class="btn-primary"><%- icon('check', 'h-4 w-4') %>Đánh dấu đã học<%= next ? ' → bài sau' : '' %></button>
+          <button class="btn-primary"><%- icon('check', 'h-4 w-4') %><%= isGuide ? 'Đã xem xong' : 'Đánh dấu đã học' %><%= next ? ' → bài sau' : '' %></button>
         <% } %>
       </form>
       <p class="mt-4 text-xs text-slate-400">Cập nhật <%= fmt.date(l.updated_at) %><%= l.editor ? ' · ' + l.editor : '' %></p>
@@ -47,8 +48,9 @@
       <% if (next) { %><a href="/staff/training/lesson/<%= next.slug %>" class="card p-3 text-right hover:border-brand-400"><span class="block text-xs text-slate-500">Bài sau →</span><span class="font-medium"><%= next.title %></span></a><% } %>
     </nav>
   <% } else { %>
-    <form method="post" action="/staff/training/lesson/<%= l.slug %>" class="card space-y-3" x-data="{ body: <%= JSON.stringify(l.body) %> }">
+    <form method="post" action="/staff/training/lesson/<%= l.slug %>" class="card space-y-3" x-data="lessonEditor(<%= JSON.stringify(l.body) %>)">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="course" value="<%= l.course %>">
       <div class="grid gap-3 sm:grid-cols-[1fr_6rem]">
         <label class="block"><span class="label req">Chương</span>
           <input name="chapter" value="<%= l.chapter %>" class="input" required maxlength="120" list="chapters"></label>
@@ -61,8 +63,19 @@
       </div>
       <label class="block"><span class="label">Tóm tắt <span class="font-normal text-slate-400">(1 dòng, hiện ở mục lục)</span></span>
         <input name="summary" value="<%= l.summary %>" class="input" maxlength="300"></label>
-      <label class="block"><span class="label">Nội dung</span>
-        <textarea name="body" x-model="body" rows="22" class="input font-mono text-sm" maxlength="60000"></textarea></label>
+      <div>
+        <div class="mb-1 flex flex-wrap items-center gap-2">
+          <span class="label mb-0">Nội dung</span>
+          <span class="flex-1"></span>
+          <label class="btn-secondary cursor-pointer px-3 py-1.5 text-sm" :class="busy && 'pointer-events-none opacity-60'">
+            <%- icon('upload', 'h-4 w-4') %><span x-text="busy ? 'Đang tải lên… ' + pct + '%' : 'Chèn ảnh / video'"></span>
+            <input type="file" accept="image/*,video/mp4,video/webm,video/quicktime,.mov,.m4v" multiple class="hidden" @change="pick($event)"></label>
+        </div>
+        <textarea name="body" x-model="body" x-ref="ta" rows="22" class="input font-mono text-sm" maxlength="60000"
+          @paste="paste($event)" @dragover.prevent="drag = true" @dragleave="drag = false" @drop.prevent="drop($event)" :class="drag && 'ring-2 ring-brand-500'"></textarea>
+        <p x-show="err" x-cloak class="mt-1 text-sm text-red-600" x-text="err"></p>
+        <p class="mt-1 text-xs text-slate-500">Ảnh chụp màn hình: chụp rồi <b>dán thẳng (Ctrl/⌘+V)</b> vào ô nội dung, hoặc kéo thả file vào. Ảnh / video chèn vào chỗ con trỏ đang đứng.</p>
+      </div>
       <details class="text-xs text-slate-500"><summary class="cursor-pointer">Cách viết nội dung</summary>
         <ul class="mt-1 list-disc space-y-0.5 pl-5">
           <li><code>## Tiêu đề mục</code>, <code>### Tiêu đề nhỏ</code></li>
@@ -70,15 +83,16 @@
           <li><code>**chữ đậm**</code>, <code>*nghiêng*</code>, <code>`mã`</code>, <code>[chữ](https://link)</code></li>
           <li><code>&gt; ghi chú</code> → khung vàng lưu ý</li>
           <li>Bảng: <code>| Cột 1 | Cột 2 |</code>, dòng 2 <code>|---|---|</code></li>
-          <li>Hình: <code>![chú thích](/img/lessons/ten.svg)</code> (chỉ ảnh trong web: /img/ hoặc /uploads/)</li>
+          <li>Hình: <code>![chú thích](/img/lessons/ten.svg)</code> (chỉ ảnh trong web: /img/ hoặc /uploads/) — dùng nút <b>Chèn ảnh / video</b> là tự ra dòng này</li>
+          <li>Video: tải file mp4 / mov bằng nút trên (tối đa 500 MB), hoặc dán link YouTube / Google Drive: <code>![chú thích](https://youtu.be/xxxx)</code> (file Drive phải chia sẻ "Bất kỳ ai có đường liên kết")</li>
         </ul></details>
       <div class="flex flex-wrap justify-end gap-2">
-        <a href="<%= l.slug === 'new' ? '/staff/training?tab=course' : '/staff/training/lesson/' + l.slug %>" class="btn-secondary">Hủy</a>
+        <a href="<%= l.slug === 'new' ? backHref : '/staff/training/lesson/' + l.slug %>" class="btn-secondary">Hủy</a>
         <button class="btn-primary">Lưu</button>
       </div>
     </form>
     <% if (l.slug !== 'new') { %>
-      <form method="post" action="/staff/training/lesson/<%= l.slug %>/delete" class="mt-3 text-right" data-confirm="Xóa bài này khỏi giáo trình?">
+      <form method="post" action="/staff/training/lesson/<%= l.slug %>/delete" class="mt-3 text-right" data-confirm="Xóa bài này?">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="text-xs text-red-600 hover:underline">Xóa bài</button></form>
     <% } %>
   <% } %>

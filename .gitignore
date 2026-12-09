@@ -4,6 +4,7 @@ data/
 credentials/
 public/uploads/*
 !public/uploads/.gitkeep
+public/media/
 public/css/app.css
 logs/
 *.log

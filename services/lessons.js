@@ -4,6 +4,7 @@
 // File nguồn: "=== CHƯƠNG: <tên>" mở chương, "--- BÀI: <slug> | <tiêu đề> | <tóm tắt>" mở bài, phần dưới là nội dung.
 // Cú pháp nội dung: ## / ### tiêu đề · "- " gạch đầu dòng (thụt 2 dấu cách = cấp 2) · "1. " danh sách số
 // · "> " khung ghi chú · | bảng | (dòng 2 là |---|) · ![chú thích](/img/...) · **đậm** · *nghiêng* · `mã` · [chữ](link)
+// · ![chú thích](/media/x.mp4) → video · ![chú thích](https://youtu.be/...) / link Google Drive file → khung xem video
 const fs = require('fs');
 const path = require('path');
 const db = require('../db');
@@ -23,6 +24,19 @@ function inline(s) {
     });
 }
 
+// Video trong bài: file tải lên web (/media/*.mp4|webm|mov|m4v), YouTube, Google Drive (file chia sẻ) → null nếu không phải video
+function mediaHtml(url, caption) {
+  const cap = caption ? `<figcaption>${inline(caption)}</figcaption>` : '';
+  if (/^\/(media|uploads)\/[\w.-]+\.(mp4|webm|mov|m4v)$/i.test(url)) {
+    return `<figure><video src="${esc(url)}" controls preload="metadata" playsinline></video>${cap}</figure>`;
+  }
+  let m = url.match(/^https:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})/i);
+  let src = m && `https://www.youtube-nocookie.com/embed/${m[1]}`;
+  if (!src && (m = url.match(/^https:\/\/drive\.google\.com\/file\/d\/([\w-]{10,})/))) src = `https://drive.google.com/file/d/${m[1]}/preview`;
+  if (!src) return null;
+  return `<figure><div class="embed"><iframe src="${esc(src)}" title="${esc(caption || 'Video')}" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>${cap}</figure>`;
+}
+
 function render(md) {
   const lines = String(md || '').replace(/\r/g, '').split('\n');
   const out = [];
@@ -38,6 +52,8 @@ function render(md) {
       out.push(m[1].length === 2 ? `<h2>${inline(m[2])}</h2>` : `<h3>${inline(m[2])}</h3>`);
     } else if ((m = t.match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/))) {
       flush();
+      const media = mediaHtml(m[2], m[1]);
+      if (media) { out.push(media); continue; }
       const src = /^\/(img|uploads)\//.test(m[2]) ? m[2] : '';
       if (src) out.push(`<figure><a href="${esc(src)}" target="_blank" title="Mở hình to"><img src="${esc(src)}" alt="${esc(m[1])}" loading="lazy"></a><figcaption>${inline(m[1])} · bấm để xem to</figcaption></figure>`);
     } else if (t.startsWith('>')) {
@@ -96,14 +112,14 @@ function fileVersion(file) {
   return m ? Number(m[1]) : 1;
 }
 
-function parseFile(file) {
+function parseFile(file, course = 'main') {
   const lessons = [];
   let chapter = ''; let chapterSort = 0; let cur = null;
   for (const line of fs.readFileSync(file, 'utf8').replace(/\r/g, '').split('\n')) {
     let m;
     if ((m = line.match(/^=== CHƯƠNG:\s*(.+)$/))) { chapter = m[1].trim(); chapterSort++; cur = null; continue; }
     if ((m = line.match(/^--- BÀI:\s*([a-z0-9-]+)\s*\|\s*([^|]+?)\s*(?:\|\s*(.*))?$/))) {
-      cur = { course: 'main', chapter, chapter_sort: chapterSort, slug: m[1], title: m[2], summary: (m[3] || '').trim(), body: '', sort: lessons.length + 1 };
+      cur = { course, chapter, chapter_sort: chapterSort, slug: m[1], title: m[2], summary: (m[3] || '').trim(), body: '', sort: lessons.length + 1 };
       lessons.push(cur); continue;
     }
     if (cur) cur.body += line + '\n';
@@ -113,17 +129,26 @@ function parseFile(file) {
 }
 
 const SOURCE = path.join(__dirname, '..', 'content', 'giao-trinh-main.md');
+// Các giáo trình nạp từ file. staffOnly: học viên không xem được. tab: tab trang Đào tạo chứa giáo trình đó
+const COURSES = {
+  main: { name: 'Giáo trình sửa main', tab: 'course', file: SOURCE, verKey: 'lessons_version' },
+  hdsd: { name: 'Hướng dẫn sử dụng web', tab: 'guide', file: path.join(__dirname, '..', 'content', 'hdsd-web.md'), verKey: 'hdsd_version', staffOnly: true },
+};
 
-// Khởi động: nạp / cập nhật bài từ file khi file có @version mới hơn lần nạp trước (settings lessons_version).
+// Khởi động: nạp / cập nhật bài từ file khi file có @version mới hơn lần nạp trước (settings <verKey>).
 // - bài chưa có -> thêm; bài có rồi mà CHƯA ai sửa trên web (updated_by NULL) -> ghi đè nội dung + vị trí
 // - bài đã sửa trên web -> giữ nguyên (chỉ cập nhật thứ tự chương / bài)
 function seed() {
-  if (!fs.existsSync(SOURCE)) return;
+  for (const [course, c] of Object.entries(COURSES)) seedCourse(course, c);
+}
+
+function seedCourse(course, { file, verKey }) {
+  if (!fs.existsSync(file)) return;
   const settings = require('./settings');
-  const ver = fileVersion(SOURCE);
-  const have = db.prepare('SELECT COUNT(*) AS n FROM kb_lessons').get().n;
-  if (have && Number(settings.get('lessons_version') || 1) >= ver) return;
-  const list = parseFile(SOURCE);
+  const ver = fileVersion(file);
+  const have = db.prepare('SELECT COUNT(*) AS n FROM kb_lessons WHERE course = ?').get(course).n;
+  if (have && Number(settings.get(verKey) || 1) >= ver) return;
+  const list = parseFile(file, course);
   const get = db.prepare('SELECT id, updated_by FROM kb_lessons WHERE slug = ?');
   const ins = db.prepare(`INSERT INTO kb_lessons (course, chapter, chapter_sort, slug, title, summary, body, sort)
     VALUES (@course, @chapter, @chapter_sort, @slug, @title, @summary, @body, @sort)`);
@@ -137,8 +162,8 @@ function seed() {
       if (!row) { ins.run(l); n.add++; } else if (row.updated_by == null) { upd.run({ ...l, id: row.id }); n.upd++; } else { pos.run({ ...l, id: row.id }); n.keep++; }
     }
   })();
-  settings.set({ lessons_version: ver });
-  console.log(`[lessons] giáo trình v${ver}: thêm ${n.add}, cập nhật ${n.upd}, giữ bản đã sửa trên web ${n.keep}`);
+  settings.set({ [verKey]: ver });
+  console.log(`[lessons] ${course} v${ver}: thêm ${n.add}, cập nhật ${n.upd}, giữ bản đã sửa trên web ${n.keep}`);
 }
 
 // Mục lục: [{ chapter, lessons: [...] }]
@@ -153,4 +178,4 @@ function toc(course = 'main') {
   return groups;
 }
 
-module.exports = { render, parseFile, fileVersion, seed, toc, SOURCE };
+module.exports = { render, parseFile, fileVersion, seed, toc, SOURCE, COURSES };

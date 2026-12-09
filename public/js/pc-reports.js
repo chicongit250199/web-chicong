@@ -48,3 +48,28 @@ window.pcPick = function (mode) {
     unpick: function () { this.chosen = null; this.$root.querySelector('[name=pc_report_id]').value = ''; },
   };
 };
+
+// Nhận máy → nút "Lưu & in phiếu": mở tab trống NGAY lúc bấm (tránh bị chặn popup), lưu xong chuyển tab đó sang trang in,
+// tab hiện tại về form Nhận máy trống. Lỗi (thiếu thông tin...) → đóng tab trống, báo lỗi, giữ nguyên dữ liệu đã nhập.
+window.intakePrint = function () {
+  return {
+    busy: false,
+    go: function (form) {
+      var self = this;
+      if (this.busy || !form.reportValidity()) return;
+      var w = window.open('about:blank', '_blank');
+      this.busy = true;
+      var fd = new FormData(form); fd.append('print', '1');
+      api(form.action, { method: 'POST', body: new URLSearchParams(fd).toString(), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })
+        .then(function (d) {
+          if (w) w.location = d.print; else window.open(d.print, '_blank');
+          window.location = d.next;
+        })
+        .catch(function (e) {
+          if (w) w.close();
+          self.busy = false;
+          (window.uiAlert || alert)(e.message);
+        });
+    },
+  };
+};

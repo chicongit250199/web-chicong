@@ -1,4 +1,4 @@
-// Form "Hoàn thành — trả máy": tiền sửa máy + bán kèm hàng / dịch vụ (trừ kho như trang Bán hàng)
+// Form "Xác nhận trả máy cho khách": tiền sửa máy + bán kèm hàng / dịch vụ (trừ kho như trang Bán hàng)
 window.completeForm = function (repairAmount) {
   var suggest = window.suggester(); // 1 lệnh gợi ý mỗi lúc, chỉ lấy kết quả mới nhất (app.js)
   return {

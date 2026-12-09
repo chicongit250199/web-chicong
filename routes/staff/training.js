@@ -9,16 +9,25 @@ const fs = require('fs');
 const path = require('path');
 const lessons = require('../../services/lessons');
 const settings = require('../../services/settings');
+const crypto = require('crypto');
+const multer = require('multer');
+const config = require('../../config');
+const { saveImage } = require('../../services/upload');
 
-lessons.seed(); // lần đầu: nạp giáo trình từ content/giao-trinh-main.md
+lessons.seed(); // lần đầu: nạp giáo trình từ content/giao-trinh-main.md + HDSD web từ content/hdsd-web.md
 
 const router = express.Router();
 const nav = (req, res, next) => { res.locals.nav = 'training'; next(); };
 
 const CATS = { learn: 'Bài học', guide: 'Hướng dẫn sửa', bios: 'BIOS', schematic: 'Schematic / Boardview', tool: 'Phần mềm / công cụ', other: 'Khác' };
 const KINDS = { disk: 'Disk server', telegram: 'Telegram', web: 'Web' };
-const TABS = ['course', 'lookup', 'docs', 'calc', 'rules', 'sources', 'learners'];
+const TABS = ['course', 'guide', 'lookup', 'docs', 'calc', 'rules', 'sources', 'learners'];
 const MANAGER_TABS = new Set(['sources', 'learners']);
+const COURSES = lessons.COURSES;
+const courseOfTab = t => Object.keys(COURSES).find(c => COURSES[c].tab === t);
+// Học viên không xem được giáo trình staffOnly (Hướng dẫn sử dụng web)
+const canSeeCourse = (u, course) => !u.trainee || !(COURSES[course] || {}).staffOnly;
+const hiddenCourses = u => Object.keys(COURSES).filter(c => !canSeeCourse(u, c));
 
 const url = v.z.preprocess(x => (x == null ? '' : String(x).trim()), v.z.string().max(1000, 'Link quá dài')
   .refine(s => !s || /^(https?|smb|ftp):\/\//i.test(s), 'Link phải bắt đầu bằng http://, https://, smb:// hoặc ftp://'))
@@ -66,9 +75,12 @@ const noTrainee = (req, res, next) => {
 };
 
 router.get('/training', nav, (req, res) => {
-  const tab = TABS.includes(req.query.tab) ? req.query.tab : 'course';
+  // Mặc định: nhân viên mở Cầu phân áp (dùng hằng ngày), học viên mở Giáo trình
+  const tab = TABS.includes(req.query.tab) ? req.query.tab : req.user.trainee ? 'course' : 'calc';
   const isManager = req.user.role === 'manager';
   if (MANAGER_TABS.has(tab) && !isManager) return back(res, 'course');
+  const course = courseOfTab(tab) || 'main'; // giáo trình của tab đang mở (Giáo trình / HDSD web)
+  if (!canSeeCourse(req.user, course)) return back(res, 'course');
   const q = String(req.query.q || '').trim().slice(0, 100);
   const cat = CATS[req.query.cat] ? req.query.cat : '';
   const sources = db.prepare(`SELECT * FROM kb_sources ${tab === 'sources' ? '' : 'WHERE enabled = 1'} ORDER BY sort, id`).all();
@@ -88,22 +100,24 @@ router.get('/training', nav, (req, res) => {
   let lessonHits = [];
   if (tab === 'lookup' && q) {
     const p = {}; const where = q.split(/\s+/).slice(0, 8).map((w, i) => { p['w' + i] = w; return `vn(title || ' ' || summary || ' ' || body) LIKE '%' || vn(@w${i}) || '%'`; });
-    lessonHits = db.prepare(`SELECT slug, title, summary, chapter FROM kb_lessons WHERE ${where.join(' AND ')} ORDER BY chapter_sort, sort LIMIT 30`).all(p);
+    hiddenCourses(req.user).forEach((c, i) => { where.push(`course != @hc${i}`); p['hc' + i] = c; });
+    lessonHits = db.prepare(`SELECT slug, title, summary, chapter, course FROM kb_lessons WHERE ${where.join(' AND ')} ORDER BY course = 'main' DESC, chapter_sort, sort LIMIT 30`).all(p);
   }
   const counts = Object.fromEntries(db.prepare('SELECT category, COUNT(*) AS n FROM kb_docs GROUP BY category').all().map(r => [r.category, r.n]));
   // Tiến độ học của người đang xem (tab Giáo trình) / của nhân viên + học viên (tab Học viên, quản lý)
-  const done = tab === 'course' ? new Set(db.prepare('SELECT lesson_id FROM kb_progress WHERE user_id = ?').all(req.user.id).map(r => r.lesson_id)) : new Set();
+  const done = courseOfTab(tab) ? new Set(db.prepare('SELECT p.lesson_id FROM kb_progress p JOIN kb_lessons l ON l.id = p.lesson_id WHERE p.user_id = ? AND l.course = ?')
+    .all(req.user.id, course).map(r => r.lesson_id)) : new Set();
   const learners = tab === 'learners' ? db.prepare(`SELECT u.id, u.username, u.full_name, u.trainee, u.rules_accepted_at, u.training_seen_at,
-      (SELECT COUNT(*) FROM kb_progress p JOIN kb_lessons l ON l.id = p.lesson_id WHERE p.user_id = u.id) AS done,
-      (SELECT MAX(done_at) FROM kb_progress p WHERE p.user_id = u.id) AS last_done
+      (SELECT COUNT(*) FROM kb_progress p JOIN kb_lessons l ON l.id = p.lesson_id WHERE p.user_id = u.id AND l.course = 'main') AS done,
+      (SELECT MAX(done_at) FROM kb_progress p JOIN kb_lessons l ON l.id = p.lesson_id WHERE p.user_id = u.id AND l.course = 'main') AS last_done
     FROM users u WHERE u.is_active = 1 AND u.role = 'staff' ORDER BY u.trainee DESC, u.full_name`).all() : [];
   res.render('staff/training', {
-    title: 'Đào tạo - HTKT', tab, q, cat, CATS, KINDS, sources, docs, counts, isManager, lessonHits, done, learners,
+    title: 'Đào tạo - HTKT', tab, q, cat, CATS, KINDS, sources, docs, counts, isManager, lessonHits, done, learners, course, COURSES,
     isTrainee: !!req.user.trainee, mustAccept: !rulesOk(req.user),
-    totalLessons: db.prepare('SELECT COUNT(*) AS n FROM kb_lessons').get().n,
+    totalLessons: db.prepare('SELECT COUNT(*) AS n FROM kb_lessons WHERE course = ?').get(course).n,
     rulesHtml: tab === 'rules' ? lessons.render(rulesText()) : '', rulesSrc: tab === 'rules' && isManager ? rulesText() : '',
     rulesAt: settings.get('trainee_rules_at') || '', acceptedAt: req.user.rules_accepted_at,
-    toc: tab === 'course' ? lessons.toc() : [],
+    toc: courseOfTab(tab) ? lessons.toc(course) : [],
     disk: sources.find(s => s.kind === 'disk' && s.url) || null,
     canEdit: d => canEditDoc(req, d), scripts: ['/js/training.js'],
   });
@@ -171,6 +185,7 @@ router.post('/training/sources/:id/delete', managerOnly, (req, res) => {
 
 // ---- Giáo trình ----
 const lessonSchema = v.z.object({
+  course: v.z.preprocess(x => (COURSES[x] ? x : 'main'), v.z.string()),
   chapter: v.reqText('Nhập tên chương', 120),
   chapter_sort: v.z.coerce.number().int().min(0).max(999).catch(0),
   title: v.reqText('Nhập tiêu đề bài', 200),
@@ -182,26 +197,34 @@ const slugify = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(
   .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'bai';
 const findLesson = slug => db.prepare('SELECT l.*, u.full_name AS editor FROM kb_lessons l LEFT JOIN users u ON u.id = l.updated_by WHERE l.slug = ?').get(slug);
 
+// Bài thuộc giáo trình học viên không được xem (HDSD web) → về Giáo trình
+const hiddenFor = (req, res, l) => {
+  if (canSeeCourse(req.user, l.course)) return false;
+  req.flash('error', 'Tài khoản học viên không xem được mục này.'); back(res, 'course'); return true;
+};
+
 router.get('/training/lesson/:slug', nav, (req, res, next) => {
   const l = findLesson(req.params.slug);
   if (!l) return next();
+  if (hiddenFor(req, res, l)) return;
   const toc = lessons.toc(l.course);
   const flat = toc.flatMap(g => g.lessons);
   const i = flat.findIndex(x => x.slug === l.slug);
   res.render('staff/lesson', {
     title: l.title, l, html: lessons.render(l.body), toc, prev: flat[i - 1] || null, next: flat[i + 1] || null,
-    pos: i + 1, total: flat.length, isManager: req.user.role === 'manager', edit: false,
+    pos: i + 1, total: flat.length, isManager: req.user.role === 'manager', edit: false, C: COURSES[l.course] || COURSES.main,
     done: new Set(db.prepare('SELECT lesson_id FROM kb_progress WHERE user_id = ?').all(req.user.id).map(r => r.lesson_id)),
   });
 });
 
 router.get('/training/lesson/:slug/edit', nav, managerOnly, (req, res, next) => {
   const l = req.params.slug === 'new'
-    ? { slug: 'new', chapter: String(req.query.chapter || ''), chapter_sort: Number(req.query.cs) || 0, title: '', summary: '', body: '', sort: 999 }
+    ? { slug: 'new', course: COURSES[req.query.course] ? req.query.course : 'main', chapter: String(req.query.chapter || ''), chapter_sort: Number(req.query.cs) || 0, title: '', summary: '', body: '', sort: 999 }
     : findLesson(req.params.slug);
   if (!l) return next();
-  const chapters = db.prepare('SELECT chapter, MIN(chapter_sort) AS cs FROM kb_lessons GROUP BY chapter ORDER BY cs').all();
-  res.render('staff/lesson', { title: l.slug === 'new' ? 'Thêm bài' : 'Sửa: ' + l.title, l, chapters, toc: lessons.toc(), isManager: true, edit: true });
+  const chapters = db.prepare('SELECT chapter, MIN(chapter_sort) AS cs FROM kb_lessons WHERE course = ? GROUP BY chapter ORDER BY cs').all(l.course);
+  res.render('staff/lesson', { title: l.slug === 'new' ? 'Thêm bài' : 'Sửa: ' + l.title, l, chapters, toc: lessons.toc(l.course), isManager: true, edit: true,
+    C: COURSES[l.course] || COURSES.main, scripts: ['/js/lesson-edit.js'] });
 });
 
 router.post('/training/lesson/:slug', managerOnly, (req, res, next) => {
@@ -214,8 +237,8 @@ router.post('/training/lesson/:slug', managerOnly, (req, res, next) => {
   if (isNew) {
     let slug = slugify(data.title); const base = slug; let n = 1;
     while (db.prepare('SELECT 1 FROM kb_lessons WHERE slug = ?').get(slug)) slug = `${base}-${++n}`;
-    db.prepare(`INSERT INTO kb_lessons (chapter, chapter_sort, slug, title, summary, body, sort, updated_by)
-      VALUES (@chapter, @chapter_sort, @slug, @title, @summary, @body, @sort, @by)`).run({ ...data, slug, by: req.user.id });
+    db.prepare(`INSERT INTO kb_lessons (course, chapter, chapter_sort, slug, title, summary, body, sort, updated_by)
+      VALUES (@course, @chapter, @chapter_sort, @slug, @title, @summary, @body, @sort, @by)`).run({ ...data, slug, by: req.user.id });
     req.flash('success', `Đã thêm bài "${data.title}".`);
     return res.redirect(`/staff/training/lesson/${slug}`);
   }
@@ -228,19 +251,55 @@ router.post('/training/lesson/:slug', managerOnly, (req, res, next) => {
 router.post('/training/lesson/:slug/delete', managerOnly, (req, res) => {
   const l = findLesson(req.params.slug);
   if (l) { db.prepare('DELETE FROM kb_lessons WHERE id = ?').run(l.id); req.flash('success', `Đã xóa bài "${l.title}".`); }
-  res.redirect('/staff/training?tab=course');
+  res.redirect(`/staff/training?tab=${(COURSES[l && l.course] || COURSES.main).tab}`);
 });
 
 // Đánh dấu / bỏ đánh dấu đã học
 router.post('/training/lesson/:slug/done', (req, res, next) => {
   const l = findLesson(req.params.slug);
   if (!l) return next();
+  if (hiddenFor(req, res, l)) return;
   const has = db.prepare('SELECT 1 FROM kb_progress WHERE user_id = ? AND lesson_id = ?').get(req.user.id, l.id);
   if (has) db.prepare('DELETE FROM kb_progress WHERE user_id = ? AND lesson_id = ?').run(req.user.id, l.id);
   else db.prepare('INSERT INTO kb_progress (user_id, lesson_id) VALUES (?, ?)').run(req.user.id, l.id);
   // đánh dấu xong -> sang bài sau cho liền mạch
   if (!has && req.body.next && /^[a-z0-9-]+$/.test(req.body.next)) return res.redirect(`/staff/training/lesson/${req.body.next}`);
   res.redirect(`/staff/training/lesson/${l.slug}`);
+});
+
+// ---- Ảnh / video chèn vào bài (quản lý): ảnh → WebP (giữ nét chữ) vào uploads, video mp4/webm/mov lưu nguyên file vào public/media ----
+const VIDEO_EXT = { 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov', 'video/x-m4v': 'm4v' };
+const IMAGE_RE = /^image\/(jpeg|png|webp|gif|avif|heic|heif|bmp|tiff)$/;
+const VIDEO_MAX_MB = 500;
+// Video để riêng public/media (không nằm trong uploads → không bị gói vào bản sao lưu GitHub, giới hạn 100 MB/file)
+const MEDIA_DIR = path.join(__dirname, '..', '..', 'public', 'media');
+fs.mkdirSync(MEDIA_DIR, { recursive: true });
+const mediaUpload = multer({
+  storage: multer.diskStorage({
+    destination: (req, f, cb) => cb(null, VIDEO_EXT[f.mimetype] ? MEDIA_DIR : config.uploadDir),
+    filename: (req, f, cb) => cb(null, `guide-${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}.${VIDEO_EXT[f.mimetype] || 'tmp'}`),
+  }),
+  limits: { fileSize: VIDEO_MAX_MB * 1024 * 1024, files: 1 },
+  fileFilter: (req, f, cb) => cb(null, IMAGE_RE.test(f.mimetype) || !!VIDEO_EXT[f.mimetype]),
+}).single('file');
+
+router.post('/training/media', (req, res) => {
+  if (req.user.role !== 'manager') return res.status(403).json({ error: 'Chỉ quản lý được tải ảnh / video lên bài' });
+  mediaUpload(req, res, async (err) => {
+    const f = req.file;
+    if (err) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? `File quá lớn (tối đa ${VIDEO_MAX_MB} MB)` : 'Tải lên lỗi: ' + err.message });
+    if (!f) return res.status(400).json({ error: 'Chỉ nhận ảnh (jpg, png, webp, heic…) hoặc video (mp4, webm, mov)' });
+    const name = Buffer.from(f.originalname, 'latin1').toString('utf8').replace(/\.[^.]+$/, '').replace(/[\[\]()]/g, ' ').trim().slice(0, 80);
+    if (VIDEO_EXT[f.mimetype]) return res.json({ url: '/media/' + f.filename, kind: 'video', name });
+    try {
+      const url = await saveImage({ buffer: await fs.promises.readFile(f.path) }, 'guide');
+      res.json({ url, kind: 'image', name });
+    } catch (e) {
+      res.status(400).json({ error: 'Không đọc được ảnh: ' + e.message });
+    } finally {
+      fs.promises.unlink(f.path).catch(() => {});
+    }
+  });
 });
 
 // ---- Nội quy học viên ----

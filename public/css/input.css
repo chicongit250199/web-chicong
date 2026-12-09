@@ -195,6 +195,9 @@
   .lesson .note { @apply rounded-lg border-l-4 border-amber-400 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200; }
   .lesson figure { @apply my-4; }
   .lesson figure img { @apply mx-auto w-full max-w-3xl rounded-xl ring-1 ring-slate-200 dark:ring-slate-700; }
+  .lesson figure video { @apply mx-auto w-full max-w-3xl rounded-xl bg-black ring-1 ring-slate-200 dark:ring-slate-700; }
+  .lesson .embed { @apply mx-auto aspect-video w-full max-w-3xl overflow-hidden rounded-xl bg-black ring-1 ring-slate-200 dark:ring-slate-700; }
+  .lesson .embed iframe { @apply h-full w-full border-0; }
   .lesson figcaption { @apply mt-1 text-center text-xs text-slate-500; }
   .lesson .tbl-wrap { @apply my-2; }
 }

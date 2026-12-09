@@ -27,6 +27,7 @@ const PRESETS = {
   banner: { width: 1920, height: 1920, fit: 'inside' }, // giữ nguyên tỉ lệ ảnh gốc, không cắt
   product: { width: 1200, height: 1200, fit: 'inside' },
   qr: { width: 1000, height: 1000, fit: 'inside', quality: 92 }, // mã QR: nét hơn để quét được
+  guide: { width: 1920, height: 1920, fit: 'inside', quality: 88 }, // ảnh chụp màn hình hướng dẫn: giữ chữ nét
 };
 
 async function saveImage(file, preset = 'product') {

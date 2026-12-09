@@ -115,13 +115,13 @@
           <% if (fromReturn) { %>
             <div class="grid grid-cols-2 gap-2">
               <button type="button" @click="m = 'redo'" class="btn-secondary"><%- icon('refresh', 'h-4 w-4') %>Sửa lại</button>
-              <button type="button" @click="m = 'complete'" class="btn-primary"><%- icon('checkCircle', 'h-4 w-4') %>Hoàn thành</button>
+              <button type="button" @click="m = 'complete'" class="btn-primary"><%- icon('checkCircle', 'h-4 w-4') %>Trả máy</button>
             </div>
           <% } else { %>
-            <p class="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">Máy đang <b>chờ trả máy</b>. Khách tới nhận thì bấm <b>Trả máy</b> bên dưới.</p>
+            <p class="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">Máy đang <b>chờ trả máy</b>. Khách tới nhận thì bấm <b>Trả máy</b> bên dưới để xác nhận.</p>
             <div class="grid grid-cols-2 gap-2">
               <button type="button" @click="m = 'redo'" class="btn-secondary"><%- icon('refresh', 'h-4 w-4') %>Sửa lại</button>
-              <a href="/staff/tasks/<%= task.id %>?from=return" class="btn-primary"><%- icon('checkCircle', 'h-4 w-4') %>Trả máy</a>
+              <button type="button" @click="m = 'complete'" class="btn-primary"><%- icon('checkCircle', 'h-4 w-4') %>Trả máy</button>
             </div>
           <% } %>
         <% } else { %>
@@ -237,14 +237,14 @@
       <form method="post" action="/staff/tasks/<%= task.id %>/complete?from=return" class="modal max-w-2xl space-y-3" x-data="completeForm(<%= task.status === 'unrepairable' ? 0 : (task.final_price ?? 0) %>)" @submit="beforeSubmit($event)">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <input type="hidden" name="extra_items" :value="extraJson">
-        <h3 class="text-lg font-semibold">Hoàn thành — trả máy cho khách</h3>
+        <h3 class="text-lg font-semibold">Xác nhận trả máy cho khách</h3>
         <p class="text-sm text-slate-500"><%= task.device_model %> · <%= task.customer_name || '' %> <%= task.customer_phone %></p>
         <div class="grid grid-cols-2 gap-3">
           <label class="block"><span class="label">Tiền sửa máy (₫)</span>
             <input class="input text-right text-lg font-semibold tabular-nums" inputmode="numeric" :value="amountDisplay" @input="onAmount($event)">
             <input type="hidden" name="amount" :value="amount"></label>
           <label class="block"><span class="label">Bảo hành sửa chữa</span>
-            <select name="warranty_months" class="input"><% warrantyOptions.forEach(w => { %><option value="<%= w %>" <%= w === (task.status === 'unrepairable' ? 0 : 3) ? 'selected' : '' %>><%= w %> tháng</option><% }) %></select></label>
+            <select name="warranty_months" class="input"><% warrantyOptions.forEach(w => { %><option value="<%= w %>" <%= w === (task.status === 'unrepairable' ? 0 : 1) ? 'selected' : '' %>><%= w %> tháng</option><% }) %></select></label>
         </div>
 
         <%# ---- Bán kèm hàng / dịch vụ (trừ kho, ghi doanh thu chung phiếu) ---- %>
@@ -315,7 +315,7 @@
           <span class="text-slate-500"><span x-text="cart.length ? 'Tổng thu (sửa máy + ' + cart.length + ' món bán kèm)' : 'Tổng thu'"></span> · <%= nowStr %></span>
           <span class="text-lg font-bold tabular-nums text-red-600" x-text="formatVnd(total) + ' ₫'"></span>
         </div>
-        <div class="flex justify-end gap-2 pt-1"><button type="button" @click="m = null" class="btn-secondary">Hủy</button><button class="btn-primary"><%- icon('checkCircle', 'h-4 w-4') %>Xác nhận hoàn thành</button></div>
+        <div class="flex justify-end gap-2 pt-1"><button type="button" @click="m = null" class="btn-secondary">Hủy</button><button class="btn-primary"><%- icon('checkCircle', 'h-4 w-4') %>Xác nhận trả máy</button></div>
       </form>
     </div>
   </template>
