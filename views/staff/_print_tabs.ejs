@@ -1,0 +1,12 @@
+<%# Tab mục In tài liệu. printTab: 'ship' | 'file' (trang /staff/print tự đổi tab bằng Alpine) | 'contract' | 'purchase' %>
+<nav class="tabs" aria-label="In tài liệu">
+  <% if (printTab === 'ship' || printTab === 'file') { %>
+    <a href="#ship" @click.prevent="setTab('ship')" class="tab flex items-center gap-1.5" :class="tab === 'ship' && 'tab-active'"><%- icon('box', 'h-4 w-4') %>Phiếu gửi hàng</a>
+    <a href="#file" @click.prevent="setTab('file')" class="tab flex items-center gap-1.5" :class="tab === 'file' && 'tab-active'"><%- icon('upload', 'h-4 w-4') %>In file</a>
+  <% } else { %>
+    <a href="/staff/print" class="tab flex items-center gap-1.5"><%- icon('box', 'h-4 w-4') %>Phiếu gửi hàng</a>
+    <a href="/staff/print#file" class="tab flex items-center gap-1.5"><%- icon('upload', 'h-4 w-4') %>In file</a>
+  <% } %>
+  <a href="/staff/print/contract" class="tab flex items-center gap-1.5 <%= printTab === 'contract' ? 'tab-active' : '' %>"><%- icon('edit', 'h-4 w-4') %>Hợp đồng mua bán</a>
+  <a href="/staff/print/purchase-list" class="tab flex items-center gap-1.5 <%= printTab === 'purchase' ? 'tab-active' : '' %>"><%- icon('list', 'h-4 w-4') %>Bảng kê mua hàng</a>
+</nav>

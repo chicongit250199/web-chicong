@@ -1,0 +1,98 @@
+<%- include('../app/_top') %>
+<%# In tài liệu → Bảng kê mua hàng (Mẫu 02/TNDN) của công ty: danh sách theo tháng, thêm / sửa / xóa dòng, in (public/js/purchase-list.js) %>
+<% const money = n => n ? Number(n).toLocaleString('vi-VN') : '';
+   const vnDate = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : '';
+   const total = rows.reduce((s, r) => s + (r.total || 0), 0);
+   const [yy, mm] = ym.split('-'); %>
+<div class="page-title"><h1><%- icon('printer', 'h-6 w-6 text-brand-600') %>In tài liệu</h1></div>
+<%- include('_print_tabs', { printTab: 'purchase' }) %>
+<script type="application/json" id="pl-rows"><%- JSON.stringify(rows).replace(/</g, '\\u003c') %></script>
+
+<div x-data="purchaseList('<%= ym %>', '<%= date %>')" class="space-y-4">
+  <section class="card space-y-3">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h2 class="font-semibold">Bảng kê thu mua hàng hóa, dịch vụ mua vào không có hóa đơn</h2>
+        <p class="text-sm text-slate-500">Mẫu số 02/TNDN (Thông tư 20/2026/TT-BTC) · <%= company.name %> · MST <%= company.taxId %></p>
+      </div>
+      <form method="get" action="/staff/print/purchase-list" class="flex items-center gap-2">
+        <input type="month" name="m" value="<%= ym %>" class="input py-1.5" @change="$el.form.submit()" aria-label="Tháng">
+      </form>
+    </div>
+    <div class="flex flex-wrap items-end gap-3">
+      <label class="block"><span class="label">Ngày lập bảng kê</span><input type="date" x-model="date" class="input py-1.5"></label>
+      <a :href="'/staff/print/purchase-list/doc?m=' + ym + '&d=' + date" target="_blank" rel="noopener" class="btn-secondary"><%- icon('download', 'h-4 w-4') %>Xem / Lưu PDF</a>
+      <button type="button" @click="sendPrint()" :disabled="busy || !rows.length" class="btn-primary"><%- icon('printer', 'h-4 w-4') %><span x-text="busy ? 'Đang gửi…' : 'In ra máy in cửa hàng'"></span></button>
+      <button type="button" @click="startAdd()" class="btn-secondary"><%- icon('plusSquare', 'h-4 w-4') %>Thêm dòng</button>
+    </div>
+    <p x-show="msg" x-cloak class="text-sm" :class="ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600'" x-text="msg"></p>
+    <div class="rounded-lg bg-amber-50 px-4 py-2 text-xs text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900">
+      In <b>Hợp đồng mua bán</b> có Bên A là công ty thì các món trong hợp đồng <b>tự thêm</b> vào đây (in lại hợp đồng thì cập nhật, không nhân đôi).
+      Bảng kê chỉ dùng khi mua đồ dùng, tài sản của cá nhân trực tiếp bán ra (không lấy được hóa đơn); không dùng để khấu trừ VAT.
+      Mua của 1 người từ 5 triệu đồng/ngày trở lên nên chuyển khoản. Lập theo thứ tự ngày mua, tổng hợp hằng tháng.
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <h2 class="font-semibold">Tháng <%= mm %>/<%= yy %>: <%= rows.length %> dòng · <span class="tabular-nums"><%= money(total) || 0 %> ₫</span></h2>
+      <% if (months.length) { %>
+        <div class="flex flex-wrap gap-1 text-xs">
+          <% months.slice(0, 8).forEach(x => { %><a href="/staff/print/purchase-list?m=<%= x.ym %>" class="rounded-md px-2 py-1 <%= x.ym === ym ? 'bg-brand-600 text-white' : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800' %>"><%= x.ym.slice(5) %>/<%= x.ym.slice(0, 4) %> (<%= x.n %>)</a><% }) %>
+        </div>
+      <% } %>
+    </div>
+    <div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>Ngày</th><th>Người bán</th><th>Số căn cước</th><th>Hàng hóa</th><th class="text-right">SL</th><th class="text-right">Đơn giá</th><th class="text-right">Tổng</th><th>Ghi chú</th><th class="text-right">Thao tác</th></tr></thead>
+      <tbody>
+        <% rows.forEach(r => { %>
+          <tr>
+            <td class="whitespace-nowrap"><%= vnDate(r.buy_date) %></td>
+            <td><div class="font-medium"><%= r.seller_name %></div><div class="text-xs text-slate-500"><%= r.seller_addr || '' %><%= r.seller_phone ? ' · ' + r.seller_phone : '' %></div></td>
+            <td class="font-mono text-xs"><%= r.seller_id_no || '' %></td>
+            <td><%= r.item_name %></td>
+            <td class="text-right"><%= r.quantity %></td>
+            <td class="text-right tabular-nums"><%= money(r.unit_price) %></td>
+            <td class="text-right font-medium tabular-nums"><%= money(r.total) %></td>
+            <td class="text-xs"><%= r.note || '' %><% if (r.contract_uid) { %> <span class="badge-blue">Từ hợp đồng</span><% } %></td>
+            <td class="whitespace-nowrap text-right">
+              <button type="button" title="Sửa" @click="startEdit(<%= r.id %>)" class="rounded-md p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800"><%- icon('edit', 'h-4 w-4') %></button>
+              <% if (user.role === 'manager' || r.created_by === user.full_name) { %>
+                <button type="button" title="Xóa" @click="remove(<%= r.id %>)" class="rounded-md p-1.5 text-red-600 hover:bg-red-50 dark:hover:bg-red-950"><%- icon('trash', 'h-4 w-4') %></button>
+              <% } %>
+            </td>
+          </tr>
+        <% }) %>
+        <% if (!rows.length) { %><tr><td colspan="9" class="py-8 text-center text-sm text-slate-500">Tháng này chưa có dòng nào.</td></tr><% } %>
+      </tbody>
+    </table></div>
+  </section>
+
+  <template x-if="form">
+    <div class="modal-backdrop" @click.self="form = null" @keydown.escape.window="form = null">
+      <form @submit.prevent="save()" class="modal max-w-2xl space-y-3">
+        <h3 class="text-lg font-semibold" x-text="form.id ? 'Sửa dòng bảng kê' : 'Thêm dòng bảng kê'"></h3>
+        <p x-show="form.contract_uid" class="text-xs text-amber-700 dark:text-amber-400">Dòng này lấy từ hợp đồng mua bán — in lại hợp đồng đó sẽ ghi đè chỗ sửa.</p>
+        <div class="grid gap-3 sm:grid-cols-3">
+          <label class="block"><span class="label req">Ngày mua</span><input type="date" x-model="form.buy_date" class="input" required></label>
+          <label class="block sm:col-span-2"><span class="label req">Tên người bán</span><input x-model="form.seller_name" class="input" maxlength="120" required></label>
+        </div>
+        <div class="grid gap-3 sm:grid-cols-3">
+          <label class="block sm:col-span-3"><span class="label">Địa chỉ người bán</span><input x-model="form.seller_addr" class="input" maxlength="250"></label>
+          <label class="block"><span class="label">Số căn cước</span><input x-model="form.seller_id_no" class="input font-mono" maxlength="20" inputmode="numeric"></label>
+          <label class="block"><span class="label">Số điện thoại</span><input x-model="form.seller_phone" class="input" maxlength="20" inputmode="tel"></label>
+        </div>
+        <label class="block"><span class="label req">Tên hàng hóa, dịch vụ</span><input x-model="form.item_name" class="input" maxlength="300" required></label>
+        <div class="grid gap-3 sm:grid-cols-3">
+          <label class="block"><span class="label">Số lượng, trọng lượng</span><input x-model="form.quantity" class="input" maxlength="30"></label>
+          <label class="block"><span class="label">Đơn giá (₫)</span><input class="input text-right tabular-nums" inputmode="numeric" :value="money(form.unit_price)" @input="setMoney('unit_price', $event)"></label>
+          <label class="block"><span class="label">Tổng giá thanh toán (₫)</span><input class="input text-right tabular-nums" inputmode="numeric" :value="money(form.total)" @input="setMoney('total', $event)" :placeholder="money(autoTotal)"></label>
+        </div>
+        <label class="block"><span class="label">Ghi chú</span><input x-model="form.note" class="input" maxlength="300" placeholder="VD: chuyển khoản, S/N…"></label>
+        <p x-show="err" class="text-sm text-red-600" x-text="err"></p>
+        <div class="flex justify-end gap-2 pt-2"><button type="button" @click="form = null" class="btn-secondary">Hủy</button><button class="btn-primary" :disabled="busy">Lưu</button></div>
+      </form>
+    </div>
+  </template>
+</div>
+<%- include('../app/_bottom') %>

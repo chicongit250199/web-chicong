@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bang ke mua hang <%= ym %></title>
+  <%# Bảng kê thu mua hàng hóa, dịch vụ mua vào không có hóa đơn — Mẫu số 02/TNDN (Thông tư 20/2026/TT-BTC), A4 ngang %>
+  <% const [yy, mm] = ym.split('-'); const [dy, dm, dd] = date.split('-');
+     const money = n => n ? Number(n).toLocaleString('vi-VN') : '';
+     const vnDate = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : '';
+     const blank = Math.max(0, 3 - rows.length); %>
+  <style>
+    @page { size: A4 landscape; margin: 10mm 10mm 10mm 12mm; }
+    * { box-sizing: border-box; }
+    body { font-family: "Times New Roman", "Liberation Serif", Times, serif; font-size: 11.5pt; color: #000; background: #fff; margin: 0; }
+    .paper { width: 275mm; margin: 0 auto; }
+    p { margin: 0 0 2.5pt; }
+    .form-no { text-align: right; font-size: 10.5pt; }
+    .form-no b { display: block; }
+    .form-no i { font-size: 10pt; }
+    .title { text-align: center; font-weight: 700; font-size: 13.5pt; margin-top: 6pt; }
+    .sub { text-align: center; font-style: italic; margin-bottom: 8pt; }
+    .info p { margin-bottom: 2pt; }
+    table.list { width: 100%; border-collapse: collapse; margin-top: 6pt; font-size: 10.5pt; }
+    table.list th, table.list td { border: 1px solid #000; padding: 3pt 4pt; vertical-align: top; }
+    table.list th { font-weight: 700; text-align: center; vertical-align: middle; }
+    table.list tr.num td { text-align: center; font-style: italic; padding: 1pt; }
+    table.list td.c { text-align: center; }
+    table.list td.r { text-align: right; white-space: nowrap; }
+    table.list tr.empty td { height: 18pt; }
+    table.list thead { display: table-header-group; }
+    table.list tr { page-break-inside: avoid; }
+    .total { margin-top: 8pt; }
+    .sign { width: 100%; margin-top: 10pt; border-collapse: collapse; page-break-inside: avoid; }
+    .sign td { width: 50%; text-align: center; vertical-align: top; padding: 0; }
+    .sign .space { height: 26mm; }
+    .actions { text-align: center; margin: 12px; font: 14px system-ui, sans-serif; }
+    .actions button { padding: 8px 16px; font-size: 14px; cursor: pointer; }
+    @media print { .actions { display: none; } }
+  </style>
+</head>
+<body>
+  <% if (!pdf) { %><div class="actions"><button type="button" id="print-btn">In / Lưu PDF bằng máy này</button></div><% } %>
+  <div class="paper">
+    <div class="form-no"><b>Mẫu số: 02/TNDN</b><i>(Ban hành kèm theo Thông tư số 20/2026/TT-BTC<br>của Bộ trưởng Bộ Tài chính)</i></div>
+    <p class="title">BẢNG KÊ THU MUA HÀNG HÓA, DỊCH VỤ MUA VÀO KHÔNG CÓ HÓA ĐƠN</p>
+    <p class="sub">(Ngày <%= dd %> tháng <%= dm %> năm <%= dy %>)</p>
+    <div class="info">
+      <p>- Tên doanh nghiệp: <b><%= company.name %></b></p>
+      <p>- Mã số thuế: <%= company.taxId %></p>
+      <p>- Địa chỉ: <%= company.address %></p>
+      <p>- Số điện thoại: <%= company.phone %></p>
+      <p>- Địa chỉ nơi tổ chức thu mua: <%= company.address %></p>
+    </div>
+    <table class="list">
+      <colgroup><col style="width:8%"><col style="width:12%"><col style="width:15%"><col style="width:10%"><col style="width:8%"><col style="width:15%"><col style="width:6%"><col style="width:8%"><col style="width:9%"><col style="width:9%"></colgroup>
+      <thead>
+        <tr><th rowspan="2">Ngày tháng năm mua hàng</th><th colspan="4">Người bán</th><th colspan="4">Hàng hóa, dịch vụ mua vào</th><th rowspan="2">Ghi chú</th></tr>
+        <tr><th>Tên người bán</th><th>Địa chỉ</th><th>Số căn cước</th><th>Số điện thoại (nếu có)</th><th>Tên hàng hóa, dịch vụ</th><th>Số lượng, trọng lượng</th><th>Đơn giá</th><th>Tổng giá thanh toán</th></tr>
+        <tr class="num"><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td><td>6</td><td>7</td><td>8</td><td>9</td><td>10</td></tr>
+      </thead>
+      <tbody>
+        <% rows.forEach(r => { %>
+          <tr><td class="c"><%= vnDate(r.buy_date) %></td><td><%= r.seller_name %></td><td><%= r.seller_addr || '' %></td><td class="c"><%= r.seller_id_no || '' %></td><td class="c"><%= r.seller_phone || '' %></td>
+            <td><%= r.item_name %></td><td class="c"><%= r.quantity %></td><td class="r"><%= money(r.unit_price) %></td><td class="r"><%= money(r.total) %></td><td><%= r.note || '' %></td></tr>
+        <% }) %>
+        <% for (let i = 0; i < blank; i++) { %><tr class="empty"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><% } %>
+      </tbody>
+    </table>
+    <p class="total">- Tổng giá trị hàng hóa, dịch vụ mua vào: <b><%= total ? money(total) + ' đồng' : '………………………………' %></b> (Số tiền bằng chữ: <i><%= words || '…………………………………' %></i>)</p>
+    <table class="sign">
+      <tr><td></td><td><i>Ngày <%= dd %> tháng <%= dm %> năm <%= dy %></i></td></tr>
+      <tr><td><b>Người lập bảng kê</b><br><i>(Ký, ghi rõ họ tên)</i></td><td><b>Người đại diện hoặc người được ủy quyền của doanh nghiệp</b><br><i>(Ký tên, đóng dấu)</i></td></tr>
+      <tr><td class="space"></td><td class="space"></td></tr>
+    </table>
+  </div>
+  <% if (!pdf) { %><script nonce="<%= nonce %>">document.getElementById('print-btn').onclick = function () { window.print(); };</script><% } %>
+</body>
+</html>

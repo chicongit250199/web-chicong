@@ -33,6 +33,8 @@
     return d.toISOString().slice(0, 10);
   }
   function clone(x) { return JSON.parse(JSON.stringify(x)); }
+  // Mã riêng mỗi hợp đồng: in lại cùng hợp đồng thì bảng kê mua hàng (Mẫu 02/TNDN) cập nhật, không nhân đôi dòng
+  function newUid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 
   window.contractPage = function () {
     var D = JSON.parse(document.getElementById('contract-data').textContent);
@@ -42,7 +44,7 @@
       return { bases: D.bases, intro: D.intro, clauses: clone(D.clauses).map(function (c) { c.plain = !!c.plain; return c; }), warrantyNo: D.warrantyNo, warrantyYes: D.warrantyYes };
     }
     function fresh() {
-      return Object.assign({ tplVer: D.tplVer, party: 'ccc', no: '', date: today(), place: 'Đà Nẵng', aBank: '', aBankName: '', b: blankParty(), items: [blankItem()],
+      return Object.assign({ uid: newUid(), tplVer: D.tplVer, party: 'ccc', no: '', date: today(), place: 'Đà Nẵng', aBank: '', aBankName: '', b: blankParty(), items: [blankItem()],
         kinds: { laptop: false, pc: false, part: false, other: false, otherText: '' }, warranty: 'no', months: '' }, clauseDefaults());
     }
     var f = fresh();
@@ -55,6 +57,7 @@
         // Mẫu điều khoản đã đổi (tplVer mới) → bỏ điều khoản của nháp cũ, giữ thông tin Bên B / hàng hóa
         if (saved.tplVer !== D.tplVer) ['bases', 'intro', 'clauses', 'warrantyNo', 'warrantyYes', 'tplVer'].forEach(function (k) { delete saved[k]; });
         f = Object.assign(f, saved, { b: Object.assign(blankParty(), saved.b), kinds: Object.assign(f.kinds, saved.kinds) });
+        if (!f.uid) f.uid = newUid();
       }
     } catch (e) { /* nháp hỏng -> bắt đầu mới */ }
 
@@ -133,8 +136,20 @@
       sendPrint: function () {
         var self = this; this.busy = true; this.msg = '';
         api('/staff/print/contract', { method: 'POST', body: { data: this.f, copies: this.copies } }).then(function (r) {
-          self.ok = true; self.msg = '✓ Đã gửi ' + r.copies + ' bản ra máy in ' + r.printer + '.';
+          self.ok = true; self.msg = '✓ Đã gửi ' + r.copies + ' bản ra máy in ' + r.printer + '.' + self.listNote(r.list);
         }).catch(function (e) { self.ok = false; self.msg = '✗ ' + e.message; }).finally(function () { self.busy = false; });
+      },
+      // Bảng kê mua hàng (chỉ khi Bên A là công ty): server đã tự thêm / cập nhật / gỡ dòng
+      listNote: function (l) {
+        if (!l) return '';
+        if (l.added) return ' Đã ghi ' + l.added + ' dòng vào Bảng kê mua hàng tháng ' + l.month.slice(5) + '/' + l.month.slice(0, 4) + '.';
+        if (l.removed) return ' Đã gỡ ' + l.removed + ' dòng khỏi Bảng kê mua hàng (Bên A không còn là công ty).';
+        return '';
+      },
+      syncList: function () {
+        var self = this;
+        api('/staff/print/purchase-list/from-contract', { method: 'POST', body: { data: this.f } })
+          .then(function (l) { var n = self.listNote(l); if (n) { self.ok = true; self.msg = n.trim(); } }).catch(function () {});
       },
       // In: chép bản xem trước (đã dựng xong) ra 1 khối riêng ngoài khung trang rồi gọi hộp thoại in
       print: function () {
@@ -158,6 +173,7 @@
           window.removeEventListener('afterprint', done);
         };
         window.addEventListener('afterprint', done);
+        this.syncList();
         setTimeout(function () { window.print(); }, 50);
       },
     };

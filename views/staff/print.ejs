@@ -8,11 +8,7 @@
   </template>
 
   <%# 2 tab: Phiếu gửi hàng (mặc định) / In file — nhớ tab qua #file trên địa chỉ %>
-  <nav class="tabs" aria-label="In tài liệu">
-    <a href="#ship" @click.prevent="setTab('ship')" class="tab flex items-center gap-1.5" :class="tab === 'ship' && 'tab-active'"><%- icon('box', 'h-4 w-4') %>Phiếu gửi hàng</a>
-    <a href="#file" @click.prevent="setTab('file')" class="tab flex items-center gap-1.5" :class="tab === 'file' && 'tab-active'"><%- icon('upload', 'h-4 w-4') %>In file</a>
-    <a href="/staff/print/contract" class="tab flex items-center gap-1.5"><%- icon('edit', 'h-4 w-4') %>Hợp đồng mua bán</a>
-  </nav>
+  <%- include('_print_tabs', { printTab: 'ship' }) %>
 
   <form x-show="tab === 'file' && s.printers.length" x-cloak @submit.prevent="send()" class="card space-y-4">
     <label class="block text-sm">

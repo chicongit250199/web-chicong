@@ -297,12 +297,75 @@ router.post('/print/contract', async (req, res) => {
     const title = `Hợp đồng mua bán${who ? ' ' + who : ''} (${req.user.full_name})`;
     const job = await printers.printFile(name, { mimetype: 'application/pdf', buffer: Buffer.from(pdf), originalname: title }, { copies, fit: false, title });
     console.log(`[print] ${req.user.full_name} in hợp đồng mua bán "${who}" ra ${name} × ${copies} (job ${job})`);
-    res.json({ ok: true, job, copies, printer: (pr && pr.info) || name });
+    let list = null;
+    try { list = purchase.fromContract(data, req.user.full_name); } catch (e) { console.error('[print] bảng kê từ hợp đồng:', e.message); }
+    res.json({ ok: true, job, copies, printer: (pr && pr.info) || name, list });
   } catch (e) {
     console.error('[print] hợp đồng lỗi:', e.message);
     res.status(400).json({ error: e.message });
   } finally {
     contractDrafts.delete(token);
+  }
+});
+
+// ---------- Bảng kê thu mua không có hóa đơn (Mẫu 02/TNDN) của công ty ----------
+const purchase = require('../../services/purchaseList');
+const pcWords = () => require('../../services/pcParts').vnWords;
+const COMPANY = () => ({ name: CONTRACT.partyA.company.name, taxId: CONTRACT.partyA.company.id, address: CONTRACT.partyA.address, phone: CONTRACT.partyA.phone });
+const vnToday = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+const ymOf = v => (/^\d{4}-(0[1-9]|1[0-2])$/.test(v || '') ? v : vnToday().slice(0, 7));
+// Ngày lập bảng kê: mặc định ngày cuối tháng (tháng đang chạy thì hôm nay)
+function listDate(ym, want) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(want || '')) return want;
+  const today = vnToday();
+  if (today.slice(0, 7) === ym) return today;
+  const [y, m] = ym.split('-').map(Number);
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+}
+const pj = fn => (req, res) => { try { res.json(fn(req) || { ok: true }); } catch (e) { res.status(e.status || 400).json({ error: e.message }); } };
+
+router.get('/print/purchase-list', (req, res) => {
+  res.locals.nav = 'print';
+  const ym = ymOf(req.query.m);
+  res.render('staff/purchase_list', { title: 'Bảng kê mua hàng', scripts: ['/js/purchase-list.js'], ym, rows: purchase.list(ym), months: purchase.months(), company: COMPANY(), date: listDate(ym), today: vnToday() });
+});
+router.get('/print/purchase-list/doc', (req, res) => {
+  const ym = ymOf(req.query.m);
+  const rows = purchase.list(ym);
+  const total = rows.reduce((s, r) => s + (r.total || 0), 0);
+  res.render('staff/purchase_list_doc', { ym, rows, total, words: total ? pcWords()(total) : '', company: COMPANY(), date: listDate(ym, req.query.d), pdf: req.query.pdf === '1' });
+});
+router.post('/print/purchase-list', pj(req => ({ id: purchase.add(req.body || {}, req.user.full_name) })));
+router.post('/print/purchase-list/from-contract', pj(req => purchase.fromContract(cleanDraft(req.body && req.body.data) || {}, req.user.full_name)));
+router.post('/print/purchase-list/row/:id', pj(req => { purchase.update(Number(req.params.id), req.body || {}); }));
+router.post('/print/purchase-list/row/:id/delete', pj(req => {
+  const r = purchase.get(Number(req.params.id));
+  if (!r) throw Object.assign(new Error('Không tìm thấy dòng này.'), { status: 404 });
+  if (req.user.role !== 'manager' && r.created_by !== req.user.full_name) throw Object.assign(new Error('Chỉ quản lý hoặc người tạo dòng mới được xóa.'), { status: 403 });
+  purchase.remove(r.id);
+}));
+// In ra máy in A4 của cửa hàng (A4 ngang)
+router.post('/print/purchase-list/print', async (req, res) => {
+  const ym = ymOf(req.body && req.body.m);
+  if (!purchase.list(ym).length) return res.status(400).json({ error: 'Tháng này chưa có dòng nào.' });
+  try {
+    const st = await printers.status();
+    const ready = st.printers.filter(x => x.state !== 'disabled' && !printers.isThermal(x));
+    const want = settings.get('print_to_contract');
+    const name = [want].find(n => n && ready.some(x => x.name === n))
+      || (ready.find(x => /2035/.test(x.name + ' ' + (x.info || ''))) || ready.find(x => x.isDefault) || ready[0] || {}).name;
+    if (!name) throw new Error('Không có máy in A4 nào sẵn sàng — báo quản lý.');
+    const pr = st.printers.find(x => x.name === name);
+    await printers.ensureOnline(name);
+    const d = /^\d{4}-\d{2}-\d{2}$/.test(req.body.d || '') ? req.body.d : '';
+    const pdf = await require('../../services/pagePdf').render(`/staff/print/purchase-list/doc?pdf=1&m=${ym}${d ? '&d=' + d : ''}`, req.get('cookie'));
+    const title = `Bảng kê mua hàng ${ym} (${req.user.full_name})`;
+    const job = await printers.printFile(name, { mimetype: 'application/pdf', buffer: Buffer.from(pdf), originalname: title }, { copies: 1, fit: false, title });
+    console.log(`[print] ${req.user.full_name} in bảng kê mua hàng ${ym} ra ${name} (job ${job})`);
+    res.json({ ok: true, job, printer: (pr && pr.info) || name });
+  } catch (e) {
+    console.error('[print] bảng kê lỗi:', e.message);
+    res.status(400).json({ error: e.message });
   }
 });
 
