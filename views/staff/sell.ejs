@@ -68,17 +68,20 @@
           </template>
         </ul>
       </div>
-      <%# Thuế VAT: mặc định giữ nguyên giá (không tính VAT); chọn "Có VAT" -> cộng thêm 1 dòng thuế vào đơn %>
+      <%# Thuế VAT: Không VAT (mặc định, giữ nguyên giá linh kiện) / VAT trong (cửa hàng chịu, tổng không đổi) / VAT ngoài (khách chịu, cộng thêm) %>
       <fieldset x-show="cart.length || price" class="rounded-lg border border-slate-200 p-3 dark:border-slate-700"><legend class="label px-1">Thuế VAT</legend>
-        <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
-          <label class="flex cursor-pointer items-center gap-2"><input type="radio" :checked="!vat" @change="vat = false">Không tính VAT <span class="text-xs text-slate-500">(giữ nguyên giá)</span></label>
-          <label class="flex cursor-pointer items-center gap-2"><input type="radio" :checked="vat" @change="vat = true">Có VAT</label>
-          <select x-show="vat" x-cloak x-model.number="vatRate" class="input w-auto py-1"><option value="8">8%</option><option value="10">10%</option><option value="5">5%</option></select>
+        <div class="flex flex-wrap items-center gap-2 text-sm">
+          <template x-for="o in [['', 'Không VAT', 'giữ nguyên giá'], ['in', 'VAT trong', 'cửa hàng chịu'], ['out', 'VAT ngoài', 'khách chịu']]" :key="o[0]">
+            <button type="button" @click="vat = o[0]" class="rounded-lg border px-3 py-1.5 text-left"
+                    :class="vat === o[0] ? 'border-brand-600 bg-brand-50 font-medium text-brand-800 dark:bg-brand-900/30 dark:text-brand-200' : 'border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800'">
+              <span x-text="o[1]"></span> <span class="text-xs font-normal text-slate-500" x-text="'(' + o[2] + ')'"></span></button>
+          </template>
+          <select x-show="vat" x-cloak x-model.number="vatRate" class="input w-auto py-1" aria-label="Thuế suất"><option value="8">8%</option><option value="10">10%</option><option value="5">5%</option></select>
         </div>
         <div x-show="vat && cart.length" x-cloak class="mt-2 grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 text-sm tabular-nums">
           <span class="text-slate-500">Tiền hàng</span><span class="text-right" x-text="formatVnd(total) + ' ₫'"></span>
-          <span class="text-slate-500" x-text="'VAT ' + vatRate + '%'"></span><span class="text-right" x-text="formatVnd(vatAmount) + ' ₫'"></span>
-          <span class="font-semibold">Tổng thanh toán</span><span class="text-right font-bold text-red-600" x-text="formatVnd(grand) + ' ₫'"></span>
+          <span class="text-slate-500" x-text="vat === 'in' ? 'Trong đó VAT ' + vatRate + '% (cửa hàng chịu)' : 'VAT ' + vatRate + '% (khách chịu)'"></span><span class="text-right" x-text="(vat === 'out' ? '+ ' : '') + formatVnd(vatAmount) + ' ₫'"></span>
+          <span class="font-semibold">Khách thanh toán</span><span class="text-right font-bold text-red-600" x-text="formatVnd(grand) + ' ₫'"></span>
         </div>
       </fieldset>
       <fieldset><legend class="label">Hình thức thanh toán</legend>
@@ -133,9 +136,9 @@
               <dd class="shrink-0 tabular-nums" x-text="formatVnd(l.price) + ' ₫'"></dd></div>
           </template>
           <template x-if="vat">
-            <div class="flex justify-between gap-3 px-3 py-2"><dt class="text-slate-500" x-text="'Thuế VAT ' + vatRate + '% (trên ' + formatVnd(total) + ' ₫)'"></dt><dd class="shrink-0 tabular-nums" x-text="formatVnd(vatAmount) + ' ₫'"></dd></div>
+            <div class="flex justify-between gap-3 px-3 py-2"><dt class="text-slate-500" x-text="vat === 'in' ? 'VAT trong ' + vatRate + '% — cửa hàng chịu' : 'VAT ngoài ' + vatRate + '% — khách chịu'"></dt><dd class="shrink-0 tabular-nums" x-text="(vat === 'in' ? 'đã gồm ' : '+ ') + formatVnd(vatAmount) + ' ₫'"></dd></div>
           </template>
-          <div class="flex justify-between gap-3 px-3 py-2"><dt class="text-slate-500" x-text="vat ? 'Tổng thanh toán (gồm VAT)' : (cart.length > 1 ? 'Tổng cộng (không VAT)' : 'Giá tiền (không VAT)')"></dt><dd class="text-lg font-bold text-red-600" x-text="formatVnd(grand) + ' ₫'"></dd></div>
+          <div class="flex justify-between gap-3 px-3 py-2"><dt class="text-slate-500" x-text="vat === 'out' ? 'Tổng thanh toán (gồm VAT)' : vat === 'in' ? 'Tổng thanh toán (đã gồm VAT)' : (cart.length > 1 ? 'Tổng cộng (không VAT)' : 'Giá tiền (không VAT)')"></dt><dd class="text-lg font-bold text-red-600" x-text="formatVnd(grand) + ' ₫'"></dd></div>
           <div class="flex justify-between gap-3 px-3 py-2"><dt class="text-slate-500">Thanh toán</dt><dd x-text="payment === 'cash' ? 'Tiền mặt' : payment === 'transfer' ? 'Chuyển khoản' : 'Công nợ'"></dd></div>
           <template x-if="payment === 'debt'">
             <div class="flex justify-between gap-3 bg-amber-50 px-3 py-2 dark:bg-amber-950/30"><dt class="text-slate-500">Trả trước / Ghi nợ</dt>
