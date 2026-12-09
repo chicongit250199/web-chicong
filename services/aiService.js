@@ -341,6 +341,43 @@ async function extractInvoice(buffer, mimeType) {
     'Chỉ liệt kê dòng hàng hóa/dịch vụ thật, bỏ dòng chiết khấu/ghi chú. Không đoán nếu không có, để trống.');
 }
 
+// ---- Hóa đơn / phiếu xuất của nhà cung cấp → nhập kho (trang Nhập kho, nút "Đọc ảnh hóa đơn") ----
+const STOCK_INVOICE_SCHEMA = {
+  type: 'object',
+  properties: {
+    supplier: { type: 'string', description: 'Tên bên bán / nhà phân phối (người xuất hóa đơn), không phải bên mua' },
+    invoice_date: { type: 'string', description: 'YYYY-MM-DD' },
+    prices_include_vat: { type: 'boolean', description: 'true nếu đơn giá in trên chứng từ đã gồm VAT' },
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: 'Tên hàng đầy đủ như trên chứng từ (hãng, model, dung lượng...)' },
+          quantity: { type: 'number' },
+          unit_price: { type: 'number', description: 'Đơn giá 1 món (VNĐ) đúng như in trên chứng từ, sau chiết khấu nếu có' },
+          vat_rate: { type: 'number', description: 'Thuế suất VAT % của dòng (0, 5, 8, 10); không có thì 0' },
+          serials: { type: 'array', items: { type: 'string' }, description: 'Các số serial / IMEI của dòng này nếu có ghi' },
+          warranty_months: { type: 'number', description: 'Thời hạn bảo hành (tháng) nếu có ghi; 1 năm = 12' },
+        },
+        required: ['name', 'quantity'],
+      },
+    },
+  },
+  required: ['items'],
+};
+
+// files: [{ buffer, mimeType }] — các trang của cùng 1 chứng từ
+async function extractStockInvoice(files) {
+  const parts = files.map(f => ({ inlineData: { mimeType: f.mimeType, data: f.buffer.toString('base64') } }));
+  parts.push({ text: `Đây là ${files.length > 1 ? files.length + ' trang của 1' : '1'} chứng từ mua hàng (hóa đơn, phiếu xuất kho, phiếu giao hàng hoặc báo giá) của nhà phân phối linh kiện máy tính. Liệt kê hàng hóa để nhập kho.` });
+  return generateJson(parts, STOCK_INVOICE_SCHEMA,
+    'Bạn bóc tách chứng từ mua hàng Việt Nam (in, viết tay hoặc ảnh chụp màn hình) cho cửa hàng máy tính. ' +
+    'Số tiền là số nguyên VNĐ (bỏ dấu chấm phân cách nghìn; "1.250k" = 1250000; "1tr2" = 1200000). Ngày dạng YYYY-MM-DD. ' +
+    'Mỗi dòng hàng hóa 1 phần tử; bỏ dòng tổng cộng, chiết khấu, phí vận chuyển, ghi chú. Serial ghi dưới dòng hàng nào thì thuộc dòng đó. ' +
+    'Đọc không rõ hoặc không có thì để trống, tuyệt đối không bịa.');
+}
+
 // ---- Chat có gọi công cụ (Zalo Bot): AI tự gọi hàm tra dữ liệu, ta chạy hàm rồi trả kết quả cho AI viết câu trả lời ----
 // tools: [{ name, description, parameters (JSON Schema) }]; run(name, args) → object kết quả (chạy đồng bộ / async)
 // history: [{ role: 'user' | 'model', text }] các lượt trước. Tối đa maxSteps lượt gọi hàm. forceTool: lượt đầu bắt buộc gọi hàm.
@@ -369,4 +406,4 @@ async function chatWithTools({ system, history = [], text, tools = [], run, maxS
   }
 }
 
-module.exports = { isEnabled, chatWithTools, writeProductDescription, researchProduct, researchPcPart, researchIc, lookupIc, translateProduct, extractInvoice };
+module.exports = { isEnabled, chatWithTools, writeProductDescription, researchProduct, researchPcPart, researchIc, lookupIc, translateProduct, extractInvoice, extractStockInvoice };

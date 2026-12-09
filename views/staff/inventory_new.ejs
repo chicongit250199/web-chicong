@@ -3,6 +3,81 @@
 <div class="page-title"><h1><%- icon('plusSquare', 'h-6 w-6 text-brand-600') %>Nhập kho</h1></div>
 <%- include('_inv_tabs', { invTab: 'new', counts: null }) %>
 <% if (error) { %><div class="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800 ring-1 ring-red-200 dark:bg-red-950 dark:text-red-200 dark:ring-red-900"><%= error %></div><% } %>
+<% if (aiEnabled) { %>
+<%# Đọc ảnh hóa đơn bằng AI → kiểm lại → lưu cả lô (public/js/inventory-scan.js) %>
+<section class="card mb-4 space-y-4" x-data="invScan()">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div>
+      <h2 class="flex items-center gap-2 font-semibold"><%- icon('sparkles', 'h-5 w-5 text-brand-600') %>Nhập từ ảnh hóa đơn</h2>
+      <p class="text-sm text-slate-500">Chụp hóa đơn / phiếu xuất của nhà cung cấp (tối đa 6 ảnh hoặc PDF). AI đọc ra danh sách hàng, bạn kiểm lại rồi lưu.</p>
+    </div>
+    <button type="button" x-show="result" @click="reset()" class="btn-secondary py-1.5 text-sm"><%- icon('x', 'h-4 w-4') %>Bỏ, đọc hóa đơn khác</button>
+  </div>
+
+  <div x-show="!result" class="flex flex-wrap items-center gap-3">
+    <label class="btn-secondary cursor-pointer"><%- icon('camera', 'h-4 w-4') %>Chọn / chụp ảnh
+      <input type="file" x-ref="file" class="sr-only" accept="image/*,application/pdf" multiple @change="pick($event)"></label>
+    <span class="min-w-0 flex-1 truncate text-sm text-slate-500" x-text="fileLabel"></span>
+    <button type="button" class="btn-primary" @click="read()" :disabled="busy || !files.length">
+      <span x-show="!busy" class="flex items-center gap-1.5"><%- icon('sparkles', 'h-4 w-4') %>Đọc hóa đơn</span>
+      <span x-show="busy" x-cloak>Đang đọc… (10–40 giây)</span></button>
+  </div>
+
+  <div x-show="error" x-cloak class="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800 ring-1 ring-red-200 dark:bg-red-950 dark:text-red-200 dark:ring-red-900" x-text="error"></div>
+
+  <template x-if="result">
+    <div class="space-y-4">
+      <div class="rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900">
+        AI có thể đọc sai — kiểm lại tên, số lượng, serial và giá trước khi lưu.
+        <span x-show="!result.prices_include_vat">Giá nhập đã cộng VAT theo thuế suất trên hóa đơn.</span>
+      </div>
+      <div class="grid gap-4 sm:grid-cols-3">
+        <label class="block"><span class="label">Nhà phân phối (NPP)</span><input x-model="supplier" list="suppliers" class="input" maxlength="200"></label>
+        <label class="block"><span class="label">Ngày nhập</span><input type="date" x-model="importDate" class="input"></label>
+        <label class="block"><span class="label">Tình trạng (cả lô)</span>
+          <select x-model="condition" class="input"><option value="">— Không ghi —</option><% ['New', '2nd', 'Like New'].forEach(c => { %><option value="<%= c %>"><%= c %></option><% }) %></select></label>
+      </div>
+
+      <template x-for="(r, i) in rows" :key="i">
+        <div class="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+          <div class="flex items-start gap-2">
+            <span class="mt-2 w-6 shrink-0 text-sm font-semibold text-slate-400" x-text="i + 1"></span>
+            <div class="grid flex-1 gap-3 sm:grid-cols-3">
+              <label class="block"><span class="label">Mã hàng</span><input x-model="r.item_code" class="input uppercase" maxlength="64">
+                <span class="mt-1 block text-xs" :class="r.known ? 'text-emerald-600' : 'text-slate-500'" x-text="r.known ? 'Đã có trong kho — dùng lại mã, giá bán' : 'Hàng mới — mã tự sinh'"></span></label>
+              <label class="block sm:col-span-2"><span class="label req">Tên hàng</span><input x-model="r.name" class="input" maxlength="300"></label>
+            </div>
+            <button type="button" @click="remove(i)" class="mt-6 rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600" title="Bỏ dòng này"><%- icon('trash', 'h-4 w-4') %></button>
+          </div>
+          <div class="grid gap-3 pl-8 sm:grid-cols-3">
+            <label class="block sm:col-span-2"><span class="label">Serial <span class="font-normal text-slate-400">(mỗi dòng 1 mã)</span></span>
+              <textarea x-model="r.serials" rows="2" class="input font-mono text-sm"></textarea>
+              <span x-show="r.dup.length" class="mt-1 block text-xs text-red-600" x-text="'Đã có trong kho: ' + r.dup.join(', ')"></span></label>
+            <label class="block"><span class="label">Số lượng</span>
+              <input type="number" min="1" max="500" x-model="r.quantity" class="input" :disabled="serialCount(r) > 0">
+              <span x-show="serialCount(r) > 0" class="mt-1 block text-xs text-slate-500" x-text="serialCount(r) + ' serial = ' + serialCount(r) + ' món'"></span></label>
+          </div>
+          <div class="grid gap-3 pl-8 sm:grid-cols-4">
+            <label class="block"><span class="label">Giá nhập / KT (₫)</span>
+              <input class="input text-right tabular-nums" inputmode="numeric" :value="money(r.tech_price)" @input="setMoney(r, 'tech_price', $event)">
+              <span x-show="r.unit_price && r.vat_rate" class="mt-1 block text-xs text-slate-500" x-text="'HĐ: ' + money(r.unit_price) + ' + VAT ' + r.vat_rate + '%'"></span></label>
+            <label class="block"><span class="label">Giá bán lẻ (₫)</span>
+              <input class="input text-right tabular-nums" inputmode="numeric" :value="money(r.retail_price)" @input="setMoney(r, 'retail_price', $event)"></label>
+            <label class="block"><span class="label">THBH nhập (tháng)</span><input type="number" min="0" x-model="r.warranty_in_months" class="input"></label>
+            <label class="block"><span class="label">THBH xuất (tháng)</span><input type="number" min="0" x-model="r.warranty_out_months" class="input"></label>
+          </div>
+        </div>
+      </template>
+
+      <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4 dark:border-slate-800">
+        <div class="text-sm">Tổng: <b x-text="totalQty"></b> món · <b x-text="rows.length"></b> loại · tiền nhập <b class="tabular-nums" x-text="money(totalCost) + ' ₫'"></b></div>
+        <button type="button" class="btn-primary" @click="save()" :disabled="saving"><%- icon('check', 'h-4 w-4') %><span x-text="saving ? 'Đang lưu…' : 'Lưu ' + totalQty + ' món vào kho'"></span></button>
+      </div>
+    </div>
+  </template>
+</section>
+<h2 class="mb-2 mt-6 text-sm font-semibold uppercase tracking-wide text-slate-500">Hoặc nhập tay từng món</h2>
+<% } %>
 <form method="post" action="/staff/inventory" class="card space-y-4" x-data="{ serials: <%= JSON.stringify(val('serials')) %> }">
   <input type="hidden" name="_csrf" value="<%= csrfToken %>">
   <div class="grid gap-4 sm:grid-cols-3">

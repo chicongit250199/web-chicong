@@ -7,6 +7,10 @@ const inv = require('../../services/inventory');
 const { notify } = require('../../services/events');
 const invCat = require('../../services/invCategory');
 const pcReports = require('../../services/pcReports');
+const ai = require('../../services/aiService');
+const textMatch = require('../../services/textMatch');
+const multer = require('multer');
+const sharp = require('sharp');
 
 const router = express.Router();
 const PAGE = 50;
@@ -79,13 +83,13 @@ const importSchema = v.z.object({
 router.get('/inventory/new', (req, res) => {
   res.locals.nav = 'inventory-new';
   const suppliers = db.prepare(`SELECT DISTINCT supplier FROM inventory_items WHERE supplier IS NOT NULL AND supplier <> '' ORDER BY supplier LIMIT 100`).all().map(r => r.supplier);
-  res.render('staff/inventory_new', { title: 'Nhập kho', values: { import_date: fmt.todayYmd() }, error: null, suppliers });
+  res.render('staff/inventory_new', { title: 'Nhập kho', values: { import_date: fmt.todayYmd() }, error: null, suppliers, aiEnabled: ai.isEnabled(), scripts: ['/js/inventory-scan.js'] });
 });
 
 router.post('/inventory', (req, res) => {
   const render = (status, error) => {
     res.locals.nav = 'inventory-new';
-    res.status(status).render('staff/inventory_new', { title: 'Nhập kho', values: req.body, error, suppliers: [] });
+    res.status(status).render('staff/inventory_new', { title: 'Nhập kho', values: req.body, error, suppliers: [], aiEnabled: ai.isEnabled(), scripts: ['/js/inventory-scan.js'] });
   };
   const { data, error } = v.parse(importSchema, req.body);
   if (error) return render(422, error);
@@ -105,6 +109,128 @@ router.post('/inventory', (req, res) => {
   notify('inventory', `${req.user.full_name} nhập kho ${count} × ${data.name}`, `/staff/inventory?q=${encodeURIComponent(itemCode)}`, req.user.full_name, 'all');
   req.flash('success', `Đã nhập ${count} × ${data.name} (mã ${itemCode}).`);
   res.redirect('/staff/inventory/new');
+});
+
+// ---------- Nhập kho từ ảnh hóa đơn (AI đọc → nhân viên kiểm lại → lưu cả lô) ----------
+const SCAN_TYPES = /^(image\/(jpeg|png|webp|heic|heif)|application\/pdf)$/;
+const scanUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 15 * 1024 * 1024, files: 6 },
+  fileFilter: (req, file, cb) => cb(null, SCAN_TYPES.test(file.mimetype)),
+});
+let scanBusy = 0;
+
+// Ảnh chụp điện thoại thường 3–12 MB: thu về JPEG ≤ 2000px cho nhẹ (chữ vẫn đọc được); PDF / ảnh lỗi gửi nguyên
+async function shrink(f) {
+  if (!f.mimetype.startsWith('image/')) return { buffer: f.buffer, mimeType: f.mimetype };
+  try {
+    const buffer = await sharp(f.buffer).rotate().resize(2000, 2000, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer();
+    return { buffer, mimeType: 'image/jpeg' };
+  } catch { return { buffer: f.buffer, mimeType: f.mimetype }; }
+}
+
+// Món cùng tên đã từng nhập (so tên bỏ dấu, gộp cách viết 16G = 16GB) → dùng lại mã hàng, giá bán lẻ, BH xuất
+function knownItems() {
+  const map = new Map();
+  for (const r of db.prepare(`SELECT item_code, name, retail_price, warranty_out_months, condition FROM inventory_items
+                              WHERE item_code IS NOT NULL AND item_code <> '' ORDER BY id DESC LIMIT 20000`).iterate()) {
+    const k = textMatch.norm(r.name).trim();
+    if (k && !map.has(k)) map.set(k, r);
+  }
+  return map;
+}
+
+router.post('/inventory/scan', (req, res, next) => scanUpload.array('files', 6)(req, res, err => {
+  if (err) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'Ảnh quá lớn (tối đa 15 MB/ảnh).' : err.code === 'LIMIT_FILE_COUNT' ? 'Tối đa 6 ảnh / lần.' : err.message });
+  next();
+}), async (req, res) => {
+  if (!ai.isEnabled()) return res.status(400).json({ error: 'Chưa cấu hình Gemini (GEMINI_API_KEY) nên không đọc được ảnh.' });
+  const files = req.files || [];
+  if (!files.length) return res.status(400).json({ error: 'Chọn ảnh (JPG, PNG, HEIC) hoặc PDF hóa đơn.' });
+  if (scanBusy >= 2) return res.status(429).json({ error: 'Đang đọc hóa đơn khác, thử lại sau ít giây.' });
+  scanBusy++;
+  try {
+    const out = await ai.extractStockInvoice(await Promise.all(files.map(shrink)));
+    const known = knownItems();
+    const inclVat = !!out.prices_include_vat;
+    const items = (Array.isArray(out.items) ? out.items : []).slice(0, 100).map(it => {
+      const name = String(it.name || '').trim().slice(0, 300);
+      const serials = [...new Set((Array.isArray(it.serials) ? it.serials : []).map(x => String(x).trim()).filter(Boolean))].slice(0, 500);
+      const qty = Math.max(1, Math.min(500, Math.round(Number(it.quantity) || serials.length || 1)));
+      const price = Math.round(Number(it.unit_price) || 0);
+      const vat = Number(it.vat_rate) || 0;
+      const k = known.get(textMatch.norm(name).trim());
+      return {
+        name, quantity: Math.max(qty, serials.length), serials: serials.join('\n'),
+        unit_price: price || null, vat_rate: vat,
+        tech_price: price ? (inclVat || !vat ? price : Math.round(price * (1 + vat / 100))) : null,
+        warranty_in_months: it.warranty_months ? Math.round(Number(it.warranty_months)) || null : null,
+        item_code: k ? k.item_code : inv.makeItemCode(name),
+        known: !!k,
+        retail_price: k ? k.retail_price : null,
+        warranty_out_months: k ? k.warranty_out_months : null,
+        dup: inv.existingSerials(serials).map(d => d.serial),
+      };
+    }).filter(it => it.name);
+    const supplier = String(out.supplier || '').trim().slice(0, 200);
+    const date = inv.parseDate(out.invoice_date);
+    res.json({ supplier, import_date: date && date <= fmt.todayYmd() ? date : fmt.todayYmd(), prices_include_vat: inclVat, items });
+  } catch (e) {
+    console.error('[inventory] đọc hóa đơn:', e.message);
+    res.status(502).json({ error: 'AI không đọc được hóa đơn: ' + String(e.message || e).slice(0, 200) });
+  } finally { scanBusy--; }
+});
+
+// Lưu cả lô sau khi kiểm lại (JSON). Lỗi 1 dòng → không lưu dòng nào.
+const batchItem = v.z.object({
+  item_code: v.text(64),
+  name: v.reqText('Dòng thiếu tên hàng', 300),
+  serials: v.text(20000),
+  quantity: v.z.preprocess(x => (x === '' || x == null ? 1 : Number(x)), v.z.number().int().min(1, 'Số lượng tối thiểu 1').max(500, 'Tối đa 500')),
+  condition: condField,
+  warranty_in_months: v.intOpt,
+  tech_price: v.money,
+  retail_price: v.money,
+  warranty_out_months: v.intOpt,
+  note: v.text(1000),
+});
+router.post('/inventory/batch', (req, res) => {
+  const b = req.body || {};
+  const rows = Array.isArray(b.items) ? b.items : [];
+  if (!rows.length) return res.status(400).json({ error: 'Không có dòng hàng nào để lưu.' });
+  if (rows.length > 100) return res.status(400).json({ error: 'Tối đa 100 dòng / lần.' });
+  const head = v.parse(v.z.object({ supplier: v.text(200), import_date: v.date }), b);
+  if (head.error) return res.status(422).json({ error: head.error });
+  const items = [];
+  const allSerials = [];
+  for (let i = 0; i < rows.length; i++) {
+    const { data, error } = v.parse(batchItem, rows[i] || {});
+    if (error) return res.status(422).json({ error: `Dòng ${i + 1}: ${error}` });
+    const serials = [...new Set(String(data.serials || '').split(/[\r\n,;]+/).map(s => s.trim()).filter(Boolean))];
+    items.push({ ...data, serials, itemCode: data.item_code || inv.makeItemCode(data.name) });
+    allSerials.push(...serials);
+  }
+  const twice = allSerials.filter((s, i) => allSerials.indexOf(s) !== i);
+  if (twice.length) return res.status(409).json({ error: `Serial bị lặp giữa các dòng: ${[...new Set(twice)].join(', ')}` });
+  const dup = inv.existingSerials(allSerials);
+  if (dup.length) return res.status(409).json({ error: `Serial đã có trong kho: ${dup.map(d => d.serial).join(', ')}` });
+  const date = head.data.import_date || fmt.todayYmd();
+  const ins = db.prepare(`INSERT INTO inventory_items (item_code, name, serial, import_date, condition, supplier, warranty_in_months, tech_price, retail_price, status, warranty_out_months, note)
+                          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'in_stock', ?, ?)`);
+  let total = 0;
+  db.transaction(() => {
+    for (const d of items) {
+      const count = d.serials.length || d.quantity;
+      for (let i = 0; i < count; i++) {
+        ins.run(d.itemCode, d.name, d.serials[i] || null, date, d.condition, head.data.supplier, d.warranty_in_months, d.tech_price, d.retail_price, d.warranty_out_months, d.note);
+      }
+      total += count;
+    }
+  })();
+  const what = items.length === 1 ? `${total} × ${items[0].name}` : `${total} món (${items.length} loại)`;
+  notify('inventory', `${req.user.full_name} nhập kho ${what} từ hóa đơn${head.data.supplier ? ' ' + head.data.supplier : ''}`, '/staff/inventory', req.user.full_name, 'all');
+  req.flash('success', `Đã nhập kho ${what}.`);
+  res.json({ ok: true, total, redirect: '/staff/inventory/new' });
 });
 
 // ---------- Sửa hàng trong kho ----------
