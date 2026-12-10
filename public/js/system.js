@@ -149,6 +149,37 @@ window.taskAlertCfg = function () {
   };
 };
 
+// Phụ kiện tặng kèm laptop: thêm từ kho (tìm theo tên), bỏ, sắp thứ tự, giá mặc định
+window.laptopGiftsCfg = function (items) {
+  var suggest = window.suggester();
+  return {
+    items: items || [], q: '', results: [], open: false, busy: false, msg: '', err: '', timer: null,
+    search: function () {
+      var self = this;
+      clearTimeout(this.timer);
+      if (!this.q.trim()) { suggest.cancel(); this.results = []; return; }
+      this.timer = setTimeout(function () {
+        suggest('/staff/api/inventory/suggest?q=' + encodeURIComponent(self.q.trim()), function (e, d) { if (!e) { self.results = d.items; self.open = true; } });
+      }, 200);
+    },
+    add: function (g) {
+      this.msg = ''; this.err = '';
+      var dup = this.items.some(function (x) { return (x.item_code || '') === (g.item_code || '') && x.name === g.name; });
+      if (dup) this.err = '"' + g.name + '" đã có trong danh sách.';
+      else this.items.push({ item_code: g.item_code || null, name: g.name, price: 0, qty: g.qty });
+      this.q = ''; this.results = []; this.open = false;
+    },
+    move: function (i, d) { var a = this.items.slice(); var t = a[i]; a[i] = a[i + d]; a[i + d] = t; this.items = a; },
+    save: function () {
+      var self = this; this.busy = true; this.msg = ''; this.err = '';
+      var qty = {}; this.items.forEach(function (x) { qty[(x.item_code || '') + '|' + x.name] = x.qty; });
+      api('/manager/system/laptop-gifts', { method: 'POST', body: { items: this.items.map(function (x) { return { item_code: x.item_code, name: x.name, price: x.price || 0 }; }) } })
+        .then(function (d) { self.items = d.items.map(function (x) { x.qty = qty[(x.item_code || '') + '|' + x.name]; return x; }); self.msg = d.message; })
+        .catch(function (e) { self.err = e.message; }).finally(function () { self.busy = false; });
+    },
+  };
+};
+
 window.printerAdmin = function () {
   var blank = function () { return { uri: '', name: '', info: '', driverMode: 'everywhere', model: '', makeDefault: false }; };
   return {

@@ -14,7 +14,7 @@ window.sellForm = function (staffName, preset, build) {
     loadGifts: function () {
       var self = this;
       api('/staff/api/sell/gifts').then(function (d) {
-        self.gifts = d.gifts.map(function (g) { return Object.assign(g, { on: false, n: 1, price: '0' }); });
+        self.gifts = d.gifts.map(function (g) { return Object.assign(g, { on: false, n: 1, price: String(g.price || 0), price0: String(g.price || 0) }); });
       }).catch(function () {});
     },
     get hasLaptop() {
@@ -190,7 +190,7 @@ window.sellForm = function (staffName, preset, build) {
         .finally(function () { self.sending = false; });
     },
     reset: function () {
-      this.gifts.forEach(function (g) { g.on = false; g.n = 1; g.price = '0'; });
+      this.gifts.forEach(function (g) { g.on = false; g.n = 1; g.price = g.price0 || '0'; });
       this.q = ''; this.results = []; this.group = null; this.unitId = ''; this.price = ''; this.payment = 'cash'; this.paid = ''; this.paid_method = 'cash';
       this.customer_name = ''; this.customer_phone = ''; this.delivery_address = ''; this.warranty = ''; this.kind = 'repair';
       this.cart = []; this.sale_date = ''; this.buildId = null; this.buildCode = ''; this.deposit = 0; this.vat = ''; this.vatRate = 8; this.discount = '';

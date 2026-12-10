@@ -72,21 +72,8 @@ router.get('/sell', (req, res) => {
   res.render('staff/sell', { title: 'Bán hàng / Dịch vụ', recent, preset, build, scripts: ['/js/sell.js'] });
 });
 
-// Phụ kiện tặng kèm khi bán laptop (giá mặc định 0đ, vẫn trừ kho đúng món). like: mẫu tên trong kho (bỏ dấu)
-const LAPTOP_GIFTS = [
-  { key: 'mouse', label: 'Chuột LM106', like: '%lm106%' },
-  { key: 'bag', label: 'Balo Laptop', like: '%balo%laptop%' },
-];
-router.get('/api/sell/gifts', (req, res) => {
-  res.json({ gifts: LAPTOP_GIFTS.map(g => {
-    // nhóm hàng (mã + tên) còn nhiều nhất khớp tên; lấy các món nhập sớm nhất trước
-    const grp = db.prepare(`SELECT item_code, name, COUNT(*) qty FROM inventory_items WHERE status = 'in_stock' AND vn(name) LIKE ?
-        GROUP BY item_code, name ORDER BY qty DESC LIMIT 1`).get(g.like);
-    const units = grp ? db.prepare(`SELECT id, serial FROM inventory_items WHERE status = 'in_stock' AND COALESCE(item_code,'') = COALESCE(?, '') AND name = ?
-        ORDER BY import_date, id LIMIT 30`).all(grp.item_code, grp.name) : [];
-    return { key: g.key, label: g.label, name: grp ? grp.name : g.label, qty: grp ? grp.qty : 0, units };
-  }) });
-});
+// Phụ kiện tặng kèm khi bán laptop (danh sách chỉnh ở Hệ thống → Cài đặt)
+router.get('/api/sell/gifts', (req, res) => res.json({ gifts: require('../../services/laptopGifts').withStock() }));
 
 // Gợi ý hàng còn tồn: gom theo mã hàng + tên, kèm số lượng và danh sách serial
 router.get('/api/inventory/suggest', (req, res) => {

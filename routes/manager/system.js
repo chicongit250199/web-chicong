@@ -26,6 +26,7 @@ router.get('/system', async (req, res) => {
     printTo: Object.keys(DOC_KINDS).map(k => ({ key: k, label: DOC_KINDS[k], thermalOk: THERMAL_KINDS.has(k), value: settings.get('print_to_' + k) || '' })),
     printerOpts: prList.map(p => ({ name: p.name, label: (p.info || p.name) + (printers.isThermal(p) ? ' — máy in bill 80mm' : '') + (p.isDefault ? ' (mặc định)' : ''), thermal: printers.isThermal(p) })),
     printNote: { vi: settings.get('pc_print_note_vi') || DEF.DEFAULT_NOTE_VI, en: settings.get('pc_print_note_en') || DEF.DEFAULT_NOTE_EN },
+    laptopGifts: tab === 'settings' ? require('../../services/laptopGifts').withStock().map(g => ({ item_code: g.item_code, name: g.name, price: g.price, qty: g.qty })) : [],
   });
 });
 
@@ -91,6 +92,12 @@ router.post('/system/speedtest', (req, res) => {
 
 // ---------- Cảnh báo task quá hạn ----------
 router.get('/system/task-alerts', (req, res) => res.set('Cache-Control', 'no-store').json(taskAlerts.thresholds()));
+// Phụ kiện tặng kèm laptop (trang Bán hàng)
+router.post('/system/laptop-gifts', (req, res) => {
+  try { res.json({ items: require('../../services/laptopGifts').save(req.body.items), message: 'Đã lưu danh sách phụ kiện tặng kèm' }); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+});
+
 router.post('/system/task-alerts', (req, res) => {
   try {
     const t = taskAlerts.setThresholds({ pending: Number(req.body.pending), processing: Number(req.body.processing) });
