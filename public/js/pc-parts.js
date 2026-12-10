@@ -37,6 +37,36 @@
     };
   };
 
+  // Chọn nhiều linh kiện để xóa (quản lý). sel: id dạng chuỗi (x-model checkbox)
+  window.partBulk = function () {
+    var last = null;
+    return {
+      sel: [],
+      allIn: function (ids) { var s = this.sel; return ids.length > 0 && ids.every(function (id) { return s.indexOf(id) >= 0; }); },
+      setAll: function (ids, on) {
+        var s = this.sel.filter(function (id) { return ids.indexOf(id) < 0; });
+        this.sel = on ? s.concat(ids) : s;
+      },
+      // Shift + tick: chọn / bỏ cả đoạn từ ô tick trước đến ô này (theo thứ tự trên trang)
+      shiftPick: function (e) {
+        var box = e.target, all = [].slice.call(document.querySelectorAll('input[type=checkbox][value][x-model="sel"]'));
+        if (e.shiftKey && last && last !== box) {
+          var a = all.indexOf(last), b = all.indexOf(box);
+          var ids = all.slice(Math.min(a, b), Math.max(a, b) + 1).map(function (x) { return x.value; });
+          var self = this, on = box.checked;
+          setTimeout(function () { self.setAll(ids, on); }); // sau khi x-model cập nhật ô vừa bấm
+        }
+        last = box;
+      },
+      removeSelected: function () {
+        var self = this, n = this.sel.length;
+        if (!n) return;
+        uiConfirm('Xóa ' + n + ' linh kiện đã chọn khỏi bảng giá?\nCấu hình Build PC đã lưu vẫn giữ nguyên. Không thể hoàn tác.', { tone: 'danger', ok: 'Xóa ' + n + ' món' })
+          .then(function (ok) { if (ok) self.$refs.bulk.submit(); });
+      },
+    };
+  };
+
   // Sửa giá nhanh ngay trên danh sách
   // manual: null = hàng tiệm; true/false = hàng đối tác đang dùng giá sửa tay / giá tự tính
   window.quickPrice = function (id, price, manual) {

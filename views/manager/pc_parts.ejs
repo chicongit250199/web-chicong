@@ -79,16 +79,19 @@
   <% if (f.q || f.stock || f.info || f.req) { %><a href="<%= srcQs(f.src) %><%= f.cat ? (f.src === 'shop' ? '' : '&') + 'cat=' + encodeURIComponent(f.cat) : '' %>" class="btn-secondary">Bỏ lọc</a><% } %>
 </form>
 
+<div x-data="<%= canEdit ? 'partBulk()' : '{}' %>"<% if (canEdit) { %> :class="sel.length && 'pb-20'"<% } %>>
 <div class="space-y-5" x-data="<%= canEdit ? 'receiveStock()' : 'partRequest()' %>">
   <% groups.forEach(g => { %>
     <section>
       <h2 class="mb-2 flex items-center justify-between font-semibold <%= f.cat ? 'sr-only' : '' %>"><span><%= g.category %> <span class="text-sm font-normal text-slate-500">(<%= g.items.length %>)</span></span>
         <% if (canEdit) { %><a href="/manager/pc-parts/new?cat=<%= encodeURIComponent(g.category) %>" class="text-sm font-normal text-brand-600 hover:underline">+ Thêm vào nhóm</a><% } %></h2>
       <div class="tbl-wrap"><table class="tbl">
-        <thead><tr><th>Linh kiện</th><% if (canEdit && f.src !== 'shop') { %><th class="text-right">Giá nhập</th><% } %><th class="text-right">Giá</th><th>BH</th><th>Kho</th><th></th></tr></thead>
+        <% const gIds = JSON.stringify(g.items.map(p => String(p.id))); %>
+        <thead><tr><% if (canEdit) { %><th class="w-8"><input type="checkbox" class="h-4 w-4 accent-brand-600" title="Chọn cả nhóm" :checked="allIn(<%= gIds %>)" @change="setAll(<%= gIds %>, $event.target.checked)"></th><% } %><th>Linh kiện</th><% if (canEdit && f.src !== 'shop') { %><th class="text-right">Giá nhập</th><% } %><th class="text-right">Giá</th><th>BH</th><th>Kho</th><th></th></tr></thead>
         <tbody>
           <% g.items.forEach(p => { const fl = fieldsByType[typeOf(p.category)] || fieldsByType.other; %>
-            <tr id="p<%= p.id %>" class="<%= p.hidden ? 'opacity-50' : '' %>">
+            <tr id="p<%= p.id %>" class="<%= p.hidden ? 'opacity-50' : '' %>"<%- canEdit ? ` :class="sel.includes('${p.id}') && 'bg-red-50 dark:bg-red-950/30'"` : '' %>>
+              <% if (canEdit) { %><td class="w-8"><input type="checkbox" class="h-4 w-4 accent-brand-600" value="<%= p.id %>" x-model="sel" @click="shiftPick($event)" aria-label="Chọn <%= p.name %>"></td><% } %>
               <td class="min-w-64">
                 <% if (canEdit) { %><a href="/manager/pc-parts/<%= p.id %>" class="font-medium hover:text-brand-600"><%= p.name %></a><% } else { %><span class="font-medium"><%= p.name %></span><% } %>
                 <% if (p.condition) { %><span class="<%= /new/i.test(p.condition) && !/like/i.test(p.condition) ? 'badge-blue' : 'badge-gray' %> ml-1"><%= p.condition %></span><% } %>
@@ -151,6 +154,20 @@
   <% }) %>
   <% if (!groups.length) { %><p class="card py-6 text-center text-sm text-slate-500">Không có linh kiện khớp bộ lọc.</p><% } %>
   <% if (canEdit) { %><%- include('../staff/_receive_modal') %><% } else { %><%- include('../staff/_request_modal') %><% } %>
+</div>
+<% if (canEdit) { %>
+  <%# Thanh thao tác khi đã tick: xóa nhiều món một lần (giữ Shift để chọn cả đoạn) %>
+  <div x-show="sel.length" x-cloak class="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
+    <form x-ref="bulk" method="post" action="/manager/pc-parts/bulk-delete" class="mx-auto flex max-w-5xl flex-wrap items-center justify-end gap-3">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="back" value="<%= backUrl %>">
+      <template x-for="id in sel" :key="id"><input type="hidden" name="ids" :value="id"></template>
+      <span class="mr-auto text-sm">Đã chọn <b x-text="sel.length"></b> linh kiện <span class="hidden text-xs text-slate-500 sm:inline">· giữ Shift khi tick để chọn cả đoạn</span></span>
+      <button type="button" @click="sel = []" class="btn-secondary px-3 py-1.5 text-sm">Bỏ chọn</button>
+      <button type="button" @click="removeSelected()" class="btn-danger px-3 py-1.5 text-sm"><%- icon('trash', 'h-4 w-4') %><span x-text="'Xóa ' + sel.length + ' món'"></span></button>
+    </form>
+  </div>
+<% } %>
 </div>
 <% } %>
 

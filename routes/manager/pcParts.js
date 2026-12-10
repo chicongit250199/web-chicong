@@ -58,7 +58,7 @@ function renderList(req, res, canEdit) {
     title: 'Giá Linh Kiện', canEdit, base: canEdit ? '/manager/pc-parts' : '/staff/pc-parts', groups, f, totals, cats: categories().filter(c => catCounts[c] || c === f.cat), catCounts, unlinkedCount: unlinked.length,
     aiEnabled: ai.isEnabled(), aiStatus: pcAi.status(), fieldsByType: pc.FIELDS, typeOf: pc.typeOf,
     feedList: feedList.map(x => ({ id: x.id, name: x.name, count: canEdit ? x.active_count + x.gone_count : x.active_count, last_check_at: x.last_check_at, last_error: canEdit ? x.last_error : null })),
-    recentMs: Date.now() - 3 * 86400e3,
+    recentMs: Date.now() - 3 * 86400e3, backUrl: req.originalUrl,
     scripts: ['/js/pc-parts.js'],
   });
 }
@@ -160,6 +160,20 @@ router.post('/pc-parts/:id/delete', (req, res) => {
   let back = `/manager/pc-parts${p ? '?cat=' + encodeURIComponent(p.category) : ''}`;
   try { const u = new URL(req.get('Referrer') || '', 'http://x'); if (u.pathname === '/manager/pc-parts') back = u.pathname + u.search; } catch {}
   res.redirect(back);
+});
+
+// Xóa nhiều món đã tick trên danh sách
+router.post('/pc-parts/bulk-delete', (req, res) => {
+  const ids = [...new Set([].concat(req.body.ids || []).map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, 5000);
+  let n = 0;
+  if (ids.length) {
+    const del = db.prepare('DELETE FROM pc_parts WHERE id = ?');
+    db.transaction(() => { for (const id of ids) n += del.run(id).changes; })(); // liên kết kho tự xóa theo; cấu hình đã lưu giữ bản chụp
+  }
+  req.flash(n ? 'success' : 'error', n ? `Đã xóa ${n} linh kiện khỏi bảng giá.` : 'Chưa chọn linh kiện nào (hoặc đã bị xóa).');
+  // về đúng trang đang xem (giữ nhóm / bộ lọc)
+  const back = String(req.body.back || '');
+  res.redirect(/^\/manager\/pc-parts(\?[^#]*)?$/.test(back) ? back : '/manager/pc-parts');
 });
 
 // Sửa giá nhanh trên danh sách (JSON)
