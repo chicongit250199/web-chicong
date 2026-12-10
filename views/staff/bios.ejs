@@ -1,5 +1,14 @@
 <%- include('../app/_top') %>
-<% const ACT = { analyze: 'Kiểm tra file', compare: 'So sánh 2 file', transplant: 'Chép vùng', info: 'Chuyển thông tin máy', vga: 'BIOS VGA', find: 'Tìm chuỗi' }; %>
+<% const ACT = { analyze: 'Kiểm tra file', uefi: 'Cây UEFI', fit: 'Descriptor (FIT)', nvram: 'NVRAM', compare: 'So sánh 2 file', transplant: 'Chép vùng', info: 'Chuyển thông tin máy', vga: 'BIOS VGA', find: 'Tìm chuỗi' };
+   // Chọn file: tải lên mới hoặc dùng lại file đã tải trong phiên (không phải tải lại)
+   const pick = (name, label, opt) => `<div class="block min-w-0"><span class="label${opt ? '' : ' req'}">${label}</span>
+     <input type="file" name="${name}" accept=".bin,.rom,.BIN,.ROM,application/octet-stream" class="input p-1.5 text-sm">
+     <select name="${name}_id" x-show="sessionFiles.length" class="input mt-1 py-1 text-xs"><option value="">— hoặc dùng file đã tải trong phiên —</option>
+       <template x-for="f in sessionFiles" :key="f.id"><option :value="f.id" x-text="f.name + ' · ' + size(f.size)"></option></template></select></div>`;
+   const ERR = 'rounded-lg bg-red-50 px-3 py-2 text-red-800 ring-1 ring-red-200 dark:bg-red-950 dark:text-red-200 dark:ring-red-900';
+   const WARN = 'rounded-lg bg-amber-50 px-3 py-2 text-amber-800 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900';
+   const OK = 'rounded-lg bg-emerald-50 px-3 py-2 text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-900';
+   const LNK = 'cursor-pointer text-brand-700 hover:underline dark:text-brand-300'; %>
 <div x-data="biosPage(<%= JSON.stringify({ tab, maxMb }) %>)">
 <div class="page-title">
   <h1><%- icon('cpu', 'h-6 w-6 text-brand-600') %>Fix BIOS</h1>
@@ -10,7 +19,7 @@
 <p class="mb-3 text-xs text-slate-500">File tải lên và file kết quả chỉ lưu tạm <b><%= ttlHours %> giờ</b> trên máy chủ rồi tự xóa — tải file kết quả về máy ngay.</p>
 <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,39rem)] xl:items-start">
 <div class="min-w-0">
-<nav class="tabs mb-3" aria-label="Chức năng">
+<nav class="tabs mb-3 flex-wrap" aria-label="Chức năng">
   <% Object.entries(ACT).forEach(([k, l]) => { %><button type="button" class="tab" :class="tab === '<%= k %>' && 'tab-active'" @click="setTab('<%= k %>')"><%= l %></button><% }) %>
 </nav>
 
@@ -82,7 +91,177 @@
   </template>
 </section>
 
-<%# ---- 2. So sánh 2 file ---- %>
+<%# ---- Cây UEFI (kiểu UEFITool) ---- %>
+<section x-show="tab === 'uefi'" x-cloak class="card space-y-4">
+  <form @submit.prevent="post('/staff/bios/uefi', new FormData($el), 'uefi', uefiLoaded)" class="flex flex-wrap items-end gap-3">
+    <div class="min-w-64 flex-1"><%- pick('file', 'File dump / file BIOS') %></div>
+    <button class="btn-primary" :disabled="busy"><%- icon('search', 'h-4 w-4') %><span x-text="busy ? 'Đang đọc…' : 'Đọc cấu trúc UEFI'"></span></button>
+  </form>
+  <template x-if="res.uefi">
+    <div class="space-y-3 text-sm">
+      <p class="text-slate-600 dark:text-slate-400"><b x-text="res.uefi.vendor || 'Không rõ hãng BIOS'"></b> ·
+        <span x-text="res.uefi.stats.volumes + ' volume · ' + res.uefi.stats.files + ' module · ' + res.uefi.stats.pe + ' file chạy (PE/TE)' + (res.uefi.stats.decompressed ? ' · đã giải nén ' + size(res.uefi.stats.decompressed) : '')"></span></p>
+      <p x-show="!res.uefi.problems.length" class="<%= OK %>">✓ Không thấy checksum sai / module hỏng.</p>
+      <div x-show="res.uefi.problems.length" class="<%= ERR %>"><b x-text="'⛔ ' + res.uefi.problems.length + ' lỗi cấu trúc — dump có thể đọc lỗi hoặc BIOS hỏng:'"></b>
+        <ul class="mt-1 list-disc pl-5 text-xs"><template x-for="p in res.uefi.problems.slice(0, 30)" :key="p"><li x-text="p"></li></template></ul></div>
+      <p x-show="res.uefi.stats.unsupported" class="<%= WARN %>" x-text="'⚠ ' + res.uefi.stats.unsupported + ' phần nén kiểu Tiano/Brotli chưa giải nén được — module bên trong không hiện.'"></p>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <input x-model="uefi.filter" class="input w-64 py-1 text-sm" placeholder="Lọc theo tên / GUID / loại…">
+        <button type="button" class="btn-secondary px-2 py-1 text-xs" @click="uefi.collapsed = {}">Mở hết</button>
+        <button type="button" class="btn-secondary px-2 py-1 text-xs" @click="collapseAll()">Thu gọn volume</button>
+        <span class="text-xs text-slate-500" x-text="uefiRows().length + ' dòng'"></span>
+      </div>
+      <div class="tbl-wrap max-h-[28rem] overflow-y-auto"><table class="tbl text-xs">
+        <thead class="sticky top-0 z-10"><tr><th>Tên / GUID</th><th>Loại</th><th class="text-right">Kích thước</th><th>Vị trí</th><th></th></tr></thead>
+        <tbody><template x-for="n in uefiRows()" :key="n.id">
+          <tr @click="uefi.sel = n.id" class="cursor-pointer" :class="[uefi.sel === n.id && 'bg-brand-100 dark:bg-brand-900/40', n.bad && 'text-red-700 dark:text-red-400']">
+            <td class="whitespace-nowrap" :style="'padding-left:' + (0.5 + n.depth * 1.1) + 'rem'">
+              <button type="button" x-show="n.kind === 'fv' || hasKids(n.id)" @click.stop="toggle(n.id)" class="mr-1 w-4 text-slate-500" x-text="uefi.collapsed[n.id] ? '▸' : '▾'"></button>
+              <span :class="n.kind === 'fv' ? 'font-semibold' : ''" x-text="n.name || n.guid"></span>
+              <span x-show="n.name && n.kind === 'file'" class="ml-1 font-mono text-[10px] text-slate-400" x-text="n.guid"></span></td>
+            <td class="whitespace-nowrap" x-text="n.type"></td>
+            <td class="whitespace-nowrap text-right tabular-nums" x-text="size(n.size)"></td>
+            <td class="whitespace-nowrap font-mono"><button type="button" x-show="n.off != null" class="<%= LNK %>" @click.stop="$dispatch('hex-goto', { id: res.uefi.files[0].id, offset: n.off, length: Math.min(n.size, 64) })" x-text="n.off != null ? hex(n.off) : ''"></button><span x-show="n.off == null" class="text-slate-400">trong vùng nén</span></td>
+            <td class="whitespace-nowrap"><span x-show="n.bad" class="badge-red">lỗi</span><span x-show="n.note" class="text-slate-400" x-text="n.note"></span></td>
+          </tr></template></tbody>
+      </table></div>
+
+      <template x-if="uefiNode()">
+        <div class="space-y-2 rounded-lg p-3 ring-1 ring-slate-200 dark:ring-slate-700">
+          <h3 class="font-semibold" x-text="(uefiNode().name || uefiNode().guid) + ' — ' + uefiNode().type"></h3>
+          <p class="font-mono text-xs text-slate-500" x-text="'GUID ' + (uefiNode().guid || '—') + ' · ' + size(uefiNode().size) + (uefiNode().off != null ? ' · ' + hex(uefiNode().off) : ' · nằm trong vùng nén')"></p>
+          <template x-for="b in uefiNode().bad || []" :key="b"><p class="<%= ERR %>" x-text="'⛔ ' + b"></p></template>
+          <p class="text-xs text-slate-600 dark:text-slate-400" x-show="uefiSections().length" x-text="'Section: ' + uefiSections().map(function (s) { return s.type + (s.name ? ' “' + s.name + '”' : '') + (s.note ? ' (' + s.note + ')' : ''); }).join(' · ')"></p>
+          <div class="flex flex-wrap gap-2" x-show="uefiNode().kind !== 'section'">
+            <button type="button" class="btn-secondary px-3 py-1.5 text-xs" :disabled="busy" @click="uefiExtract('raw')"><%- icon('download', 'h-4 w-4') %>Tách nguyên <span x-text="uefiNode().kind === 'fv' ? 'volume' : 'module (.ffs)'"></span></button>
+            <button type="button" x-show="uefiNode().kind === 'file'" class="btn-secondary px-3 py-1.5 text-xs" :disabled="busy" @click="uefiExtract('body')"><%- icon('download', 'h-4 w-4') %>Tách phần thân (.efi / dữ liệu, đã giải nén)</button>
+          </div>
+        </div>
+      </template>
+
+      <div x-show="res.uefi.microcode.length" class="space-y-1">
+        <h3 class="font-semibold">Microcode CPU <span class="font-normal text-slate-500">(CPU nào chạy được với BIOS này)</span></h3>
+        <div class="tbl-wrap"><table class="tbl text-xs"><thead><tr><th>CPUID</th><th>Dòng CPU</th><th>Bản</th><th>Ngày</th><th class="text-right">Kích thước</th><th>Checksum</th></tr></thead>
+          <tbody><template x-for="(m, i) in res.uefi.microcode" :key="i"><tr><td class="font-mono" x-text="m.cpuid"></td><td x-text="m.cpu || '—'"></td><td class="font-mono" x-text="m.rev"></td><td x-text="m.date"></td><td class="text-right" x-text="size(m.size)"></td>
+            <td><span :class="m.ok ? 'badge-green' : 'badge-red'" x-text="m.ok ? 'đúng' : 'SAI'"></span></td></tr></template></tbody></table></div>
+      </div>
+
+      <%# So với file sạch: chép module hỏng %>
+      <div class="space-y-2 border-t border-slate-200 pt-3 dark:border-slate-700">
+        <h3 class="font-semibold">So với file BIOS sạch <span class="font-normal text-slate-500">(cùng model, cùng phiên bản) — tìm & chép module hỏng</span></h3>
+        <form @submit.prevent="uefiCompare($el)" class="flex flex-wrap items-end gap-3">
+          <div class="min-w-64 flex-1"><%- pick('clean', 'File BIOS sạch') %></div>
+          <button class="btn-secondary" :disabled="busy">So sánh module</button>
+        </form>
+        <template x-if="res.uefiCmp">
+          <div class="space-y-2">
+            <p x-show="!res.uefiCmp.same_size" class="<%= ERR %>">⛔ Hai file khác kích thước — không chép module được.</p>
+            <p x-text="res.uefiCmp.diff.length ? res.uefiCmp.diff.length + ' module khác (file cần sửa ' + res.uefiCmp.modules_a + ' / file sạch ' + res.uefiCmp.modules_b + ' module)' : '✓ Các module giống hệt nhau'"></p>
+            <div x-show="res.uefiCmp.diff.length" class="tbl-wrap max-h-80 overflow-y-auto"><table class="tbl text-xs">
+              <thead class="sticky top-0"><tr><th></th><th>Module</th><th>Tình trạng</th><th>Vị trí</th><th>Bên trong khác</th></tr></thead>
+              <tbody><template x-for="d in res.uefiCmp.diff" :key="d.key"><tr :class="d.bad && 'text-red-700 dark:text-red-400'">
+                <td><input type="checkbox" :disabled="!d.copy" :value="d.key" x-model="uefi.keys" class="accent-brand-600"></td>
+                <td><span x-text="d.name || d.key.split('#')[0]"></span> <span class="text-slate-400" x-text="d.type"></span></td>
+                <td x-text="d.state + (d.bad ? ' · có lỗi' : '') + (!d.copy && d.state === 'Khác nội dung' ? ' · khác kích thước/vị trí' : '')"></td>
+                <td class="font-mono" x-text="d.a_off != null ? hex(d.a_off) : hex(d.b_off)"></td>
+                <td x-text="(d.inner || []).join(', ')"></td></tr></template></tbody>
+            </table></div>
+            <p class="<%= WARN %>">⚠ Chỉ chép module có lỗi / hỏng. Đừng chép module NVRAM hay module chứa SN/MAC nếu không chắc — dùng tab NVRAM và Chuyển thông tin máy.</p>
+            <button type="button" class="btn-primary" :disabled="busy || !uefi.keys.length" @click="uefiCopy()"><%- icon('download', 'h-4 w-4') %><span x-text="'Chép ' + uefi.keys.length + ' module từ file sạch & tải về'"></span></button>
+          </div>
+        </template>
+        <template x-if="res.uefiCopy"><div class="space-y-1"><p class="<%= OK %>" x-text="'✓ Đã chép ' + res.uefiCopy.changes.length + ' module → ' + res.uefiCopy.output.name + ' (đã tải về). Đọc lại cấu trúc file kết quả để kiểm tra.'"></p></div></template>
+      </div>
+    </div>
+  </template>
+</section>
+
+<%# ---- Descriptor (kiểu Intel FIT) ---- %>
+<section x-show="tab === 'fit'" x-cloak class="card space-y-4">
+  <form @submit.prevent="post('/staff/bios/fit', new FormData($el), 'fit', fitLoaded)" class="flex flex-wrap items-end gap-3">
+    <div class="min-w-64 flex-1"><%- pick('file', 'File dump (đủ cả chip, có descriptor)') %></div>
+    <button class="btn-primary" :disabled="busy"><span x-text="busy ? 'Đang đọc…' : 'Đọc descriptor'"></span></button>
+  </form>
+  <template x-if="res.fit && fitForm">
+    <div class="space-y-3 text-sm">
+      <dl class="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+        <div><dt class="inline text-slate-500">Descriptor: </dt><dd class="inline font-semibold" x-text="res.fit.ifd"></dd></div>
+        <div><dt class="inline text-slate-500">Chip: </dt><dd class="inline font-semibold" x-text="res.fit.chips.join(' + ') + (res.fit.chips.length > 1 ? ' (2 chip)' : '')"></dd></div>
+        <div><dt class="inline text-slate-500">ME: </dt><dd class="inline" x-text="res.fit.me && res.fit.me.version ? res.fit.me.version + ' · ' + (res.fit.me.gen || '') : '—'"></dd></div>
+        <div><dt class="inline text-slate-500">PCH strap: </dt><dd class="inline" x-text="res.fit.straps + ' dword'"></dd></div>
+      </dl>
+      <div class="tbl-wrap"><table class="tbl text-xs"><thead><tr><th>Vùng</th><th>Bắt đầu</th><th>Kết thúc</th><th class="text-right">Dung lượng</th></tr></thead>
+        <tbody><template x-for="r in res.fit.regions" :key="r.name"><tr><td class="font-semibold" x-text="r.name"></td><td class="font-mono" x-text="hex(r.start)"></td><td class="font-mono" x-text="hex(r.end)"></td><td class="text-right" x-text="size(r.size)"></td></tr></template></tbody></table></div>
+
+      <h3 class="font-semibold">Quyền đọc / ghi của từng master <span class="font-normal text-slate-500">(Đ = đọc, G = ghi)</span></h3>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="btn-secondary px-3 py-1 text-xs" @click="fitPreset('unlock')">Mở khóa hết (flash bằng FPT được)</button>
+        <button type="button" class="btn-secondary px-3 py-1 text-xs" @click="fitPreset('lock')">Khóa như máy hãng</button>
+        <button type="button" class="btn-secondary px-3 py-1 text-xs" @click="fitLoaded(res.fit)">Về như file gốc</button>
+      </div>
+      <div class="tbl-wrap"><table class="tbl text-xs">
+        <thead><tr><th>Master</th><template x-for="(l, i) in res.fit.region_labels.slice(0, 6)" :key="i"><th class="text-center" x-text="l"></th></template><th>Giá trị gốc</th></tr></thead>
+        <tbody><template x-for="m in fitForm.masters" :key="m.id"><tr>
+          <td class="font-semibold" x-text="m.name"></td>
+          <template x-for="(l, i) in res.fit.region_labels.slice(0, 6)" :key="i"><td class="whitespace-nowrap text-center">
+            <label class="mr-1"><input type="checkbox" :value="i" x-model.number="m.read" class="accent-brand-600"> Đ</label>
+            <label><input type="checkbox" :value="i" x-model.number="m.write" class="accent-red-600"> G</label></td></template>
+          <td class="font-mono" x-text="m.value"></td></tr></template></tbody>
+      </table></div>
+      <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <label x-show="res.fit.hap !== null" class="flex items-center gap-2"><input type="checkbox" x-model="fitForm.hap" class="h-4 w-4 accent-red-600"> Bật HAP (cho ME dừng sau khi khởi động)</label>
+        <span x-show="res.fit.hap === null" class="text-xs text-slate-500">HAP: chỉ hỗ trợ CSME 11+ (gen 6 trở lên)</span>
+        <label class="flex items-center gap-2">MAC <input x-model="fitForm.mac" class="input w-44 py-1 font-mono text-xs uppercase" :placeholder="res.fit.mac || 'không có GbE'"></label>
+      </div>
+      <p class="<%= WARN %>">⚠ HAP: dùng khi ME hỏng không sửa được (lỗi tắt sau 30 phút…); một số máy không lên khi bật HAP — giữ dump gốc. Mở khóa descriptor xong nên khóa lại sau khi nạp xong ME.</p>
+      <button type="button" class="btn-primary" :disabled="busy" @click="fitApply()"><%- icon('download', 'h-4 w-4') %><span x-text="busy ? 'Đang ghi…' : 'Ghi & tải file'"></span></button>
+      <template x-if="res.fitApply"><div class="space-y-1">
+        <p class="<%= OK %>" x-text="'✓ Đã tạo ' + res.fitApply.output.name + ' (đã tải về)'"></p>
+        <div class="tbl-wrap"><table class="tbl text-xs"><thead><tr><th>Mục</th><th>Trước</th><th>Sau</th></tr></thead>
+          <tbody><template x-for="(c, i) in res.fitApply.changes" :key="i"><tr><td x-text="c.field"></td><td class="font-mono text-red-700 dark:text-red-400" x-text="c.before"></td><td class="font-mono font-semibold text-emerald-700 dark:text-emerald-400" x-text="c.after"></td></tr></template></tbody></table></div>
+      </div></template>
+    </div>
+  </template>
+</section>
+
+<%# ---- NVRAM ---- %>
+<section x-show="tab === 'nvram'" x-cloak class="card space-y-4">
+  <form @submit.prevent="post('/staff/bios/nvram', new FormData($el), 'nvram')" class="flex flex-wrap items-end gap-3">
+    <div class="min-w-64 flex-1"><%- pick('file', 'File dump / file BIOS') %></div>
+    <button class="btn-primary" :disabled="busy"><span x-text="busy ? 'Đang đọc…' : 'Đọc NVRAM'"></span></button>
+  </form>
+  <template x-if="res.nvram">
+    <div class="space-y-3 text-sm">
+      <p x-show="!res.nvram.stores.length" class="<%= WARN %>">Không thấy vùng NVRAM kiểu VSS (UEFI chuẩn / Insyde / Phoenix) hay AMI NVAR.</p>
+      <template x-for="(st, si) in res.nvram.stores" :key="st.off">
+        <div class="space-y-1">
+          <h3 class="font-semibold"><span x-text="st.kind"></span> <span class="font-normal text-slate-500" x-text="'· ' + hex(st.off) + ' · dùng ' + size(st.used) + ' / ' + size(st.size) + ' · ' + st.vars.length + ' biến (' + st.vars.filter(function (v) { return v.valid; }).length + ' còn hiệu lực)'"></span>
+            <button type="button" class="ml-2 text-xs <%= LNK %>" @click="$dispatch('hex-goto', { id: res.nvram.files[0].id, offset: st.off, length: 16 })">xem hex</button></h3>
+          <div class="tbl-wrap max-h-64 overflow-y-auto"><table class="tbl text-xs"><thead class="sticky top-0"><tr><th>Tên biến</th><th>GUID</th><th class="text-right">Dữ liệu</th><th>Trạng thái</th></tr></thead>
+            <tbody><template x-for="(v, i) in st.vars" :key="i"><tr :class="!v.valid && 'text-slate-400'">
+              <td class="font-mono"><button type="button" class="<%= LNK %>" @click="$dispatch('hex-goto', { id: res.nvram.files[0].id, offset: v.off, length: 4 })" x-text="v.name || '(không tên)'"></button></td>
+              <td class="font-mono text-[10px]" x-text="v.guid || ''"></td><td class="text-right" x-text="size(v.size)"></td><td x-text="v.valid ? 'hiệu lực' : 'đã xóa / cũ'"></td></tr></template></tbody></table></div>
+        </div>
+      </template>
+    </div>
+  </template>
+  <div class="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-700">
+    <h3 class="font-semibold">Đưa NVRAM về mặc định <span class="font-normal text-slate-500">(máy treo logo, không vào BIOS, lỗi sau khi chỉnh BIOS…)</span></h3>
+    <p class="<%= WARN %>">⚠ Xóa toàn bộ cấu hình BIOS đã lưu. Máy Asus / MSI / một số Lenovo lưu cả SN, MAC, UUID trong NVRAM — đọc NVRAM trước, sau khi nạp kiểm tra lại và dùng tab <b>Chuyển thông tin máy</b> nếu mất. Có file BIOS sạch cùng model thì chọn để chép NVRAM gốc (an toàn hơn xóa trắng).</p>
+    <form @submit.prevent="post('/staff/bios/nvram/reset', new FormData($el), 'nvramReset')" class="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+      <%- pick('target', 'File cần sửa (dump của máy)') %>
+      <%- pick('clean', 'File BIOS sạch (không bắt buộc)', true) %>
+      <button class="btn-primary" :disabled="busy"><span x-text="busy ? 'Đang ghi…' : 'Ghi & tải file'"></span></button>
+    </form>
+    <template x-if="res.nvramReset"><div class="space-y-1">
+      <p class="<%= OK %>" x-text="'✓ Đã tạo ' + res.nvramReset.output.name + ' (đã tải về)'"></p>
+      <ul class="list-disc pl-5 text-xs"><template x-for="(c, i) in res.nvramReset.changes" :key="i"><li x-text="c.store + ' @ ' + hex(c.off) + ': ' + c.action"></li></template></ul>
+    </div></template>
+  </div>
+</section>
+
+<%# ---- So sánh 2 file ---- %>
 <section x-show="tab === 'compare'" x-cloak class="card space-y-4">
   <form @submit.prevent="run('compare', $el)" class="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
     <label class="block"><span class="label req">File A</span><input type="file" name="a" accept=".bin,.rom,.BIN,.ROM,application/octet-stream" required class="input p-1.5 text-sm"></label>

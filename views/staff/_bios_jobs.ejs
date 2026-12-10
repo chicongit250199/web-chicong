@@ -1,5 +1,5 @@
 <%# Danh sách các lần xử lý BIOS (trang Fix BIOS). jobs: bios.recentJobs; hexLinks: nút mở file trong khung hex bên phải %>
-<% const ACTN = { analyze: 'Kiểm tra', compare: 'So sánh', transplant: 'Chép vùng', info: 'Chuyển thông tin', me_replace: 'Thay ME sạch', vga: 'Đọc BIOS VGA', vga_edit: 'Sửa BIOS VGA', vga_extract: 'Tách ROM VGA', vga_replace: 'Thay ROM VGA', find: 'Tìm chuỗi' };
+<% const ACTN = { analyze: 'Kiểm tra', compare: 'So sánh', transplant: 'Chép vùng', info: 'Chuyển thông tin', me_replace: 'Thay ME sạch', vga: 'Đọc BIOS VGA', vga_edit: 'Sửa BIOS VGA', vga_extract: 'Tách ROM VGA', vga_replace: 'Thay ROM VGA', uefi: 'Đọc cây UEFI', uefi_extract: 'Tách module', uefi_compare: 'So module', uefi_copy: 'Chép module', nvram: 'Đọc NVRAM', nvram_reset: 'Reset NVRAM', fit: 'Đọc descriptor', fit_apply: 'Sửa descriptor', find: 'Tìm chuỗi' };
    const sz = n => n == null ? '' : n >= 1048576 ? (Math.round(n / 104857.6) / 10) + ' MB' : Math.round(n / 1024) + ' KB';
    const brief = j => {
      if (j.error) return { bad: true, text: 'Lỗi: ' + j.error };
@@ -11,6 +11,12 @@
      if (j.action === 'vga') return { text: (r.roms || []).map(x => `${x.vendor_name} ${x.device} ${x.family}` + (x.nvidia && x.nvidia.version ? ' · ' + x.nvidia.version : '')).join('; ') };
      if (j.action === 'vga_edit') return { text: j.query || 'Sửa BIOS VGA' };
      if (j.action === 'vga_extract' || j.action === 'vga_replace') return { text: 'ROM ở ' + (r.offset != null ? '0x' + Number(r.offset).toString(16).toUpperCase() : '?') };
+     if (j.action === 'uefi') return { bad: (r.problems || []).length > 0, text: [r.vendor, r.stats ? r.stats.files + ' module' : '', (r.problems || []).length ? r.problems.length + ' lỗi cấu trúc' : 'không lỗi', (r.microcode || []).length ? (r.microcode.length + ' microcode') : ''].filter(Boolean).join(' · ') };
+     if (j.action === 'uefi_compare') return { text: (r.modules || 0) + ' module khác' };
+     if (['uefi_copy', 'nvram_reset', 'fit_apply'].includes(j.action)) return { text: j.query || ((r.changes || []).length + ' thay đổi') };
+     if (j.action === 'uefi_extract') return { text: j.query || '' };
+     if (j.action === 'nvram') return { text: (r.stores || []).map(x => `${x.kind}: ${x.count} biến`).join(' · ') || 'Không thấy NVRAM' };
+     if (j.action === 'fit') return { text: [r.ifd, (r.chips || []).join('+'), (r.masters || []).join(' '), r.hap ? 'HAP bật' : ''].filter(Boolean).join(' · ') };
      if (j.action === 'info' && r.read) return { text: ['Đọc thông tin', r.mac ? 'MAC ' + r.mac : '', r.key ? 'key ' + r.key : 'không có key OEM'].concat((r.strings || []).map(s => `${s.label} ${s.value}: ${s.hits.length} chỗ`)).filter(Boolean).join(' · ') };
      if (j.action === 'info') return { text: (r.changes ? r.changes.length + ' chỗ sửa' : '') + (j.query ? ' · ' + j.query : '') + (r.spec && r.spec.mac ? ' · MAC' : '') + (r.spec && r.spec.key ? ' · key OEM' : '') };
      if (j.action === 'find') return { text: `“${j.query}”: ${(r.hits || []).length} vị trí` };

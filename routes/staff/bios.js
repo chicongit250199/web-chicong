@@ -63,7 +63,7 @@ function handler(action, fields, fn) {
 // ---------- Trang ----------
 router.get('/bios', nav, async (req, res) => {
   res.render('staff/bios', {
-    title: 'Fix BIOS', tab: ['analyze', 'compare', 'transplant', 'info', 'vga', 'find'].includes(req.query.tab) ? req.query.tab : 'analyze',
+    title: 'Fix BIOS', tab: ['analyze', 'uefi', 'fit', 'nvram', 'compare', 'transplant', 'info', 'vga', 'find'].includes(req.query.tab) ? req.query.tab : 'analyze',
     jobs: bios.recentJobs(30), online: await bios.health(), regions: bios.REGIONS, maxMb: bios.MAX_MB, ttlHours: bios.TTL_HOURS,
     scripts: ['/js/bios.js'],
   });
@@ -266,6 +266,98 @@ router.get('/bios/file/:id', (req, res, next) => {
   const name = String(req.query.name || f.orig_name || f.sha1 + '.bin').replace(/[\\/:*?"<>|\r\n]+/g, '_').slice(0, 200);
   res.download(p, name);
 });
+
+// ---------- Công cụ kiểu UEFITool / FIT: cây UEFI, NVRAM, descriptor ----------
+// Mỗi file: tải lên mới (multipart <tên>) hoặc dùng file đã tải trong phiên (<tên>_id). Tên kết thúc "?" = không bắt buộc.
+async function inputFile(req, name) {
+  const up = fileOf(req, name);
+  if (up) return { ...(await bios.store(up.path, origName(up), 'upload')), name: origName(up) };
+  const id = req.body && req.body[name + '_id'];
+  if (id) { const f = bios.liveFile(id); return { ...f, name: f.orig_name || f.sha1 + '.bin' }; }
+  return null;
+}
+function flexJob(action, names, fn) {
+  const fields = names.map(n => ({ name: n.replace('?', ''), maxCount: 1 }));
+  return [withUpload(fields), async (req, res) => {
+    const job = { action, user_id: req.user.id, staff_name: req.user.full_name };
+    try {
+      const files = {};
+      for (const n of names) {
+        const k = n.replace('?', '');
+        files[k] = await inputFile(req, k);
+        if (!files[k] && !n.endsWith('?')) throw bios.httpErr('Chọn file .bin (tải lên hoặc chọn file đã tải)');
+      }
+      const list = Object.values(files).filter(Boolean);
+      if (list[0]) Object.assign(job, { file1_id: list[0].id, file1_name: list[0].name.slice(0, 200) });
+      if (list[1]) Object.assign(job, { file2_id: list[1].id, file2_name: list[1].name.slice(0, 200) });
+      const out = await fn(req, files, job);
+      let output = null;
+      if (out.file) output = { id: out.file.id, sha1: out.file.sha1, size: out.file.size, name: out.name };
+      const id = bios.logJob({ ...job, output_id: output ? output.id : null, result: JSON.stringify(out.log || out.result).slice(0, 200000) });
+      const fileList = Object.entries(files).filter(([, f]) => f).map(([role, f]) => ({ id: f.id, name: f.name, size: f.size, role }));
+      res.json({ ok: true, job_id: id, ...out.result, files: fileList, ...(output ? { output, download: dl(out.file, out.name) } : {}) });
+    } catch (e) {
+      cleanup(req);
+      if (job.file1_id) bios.logJob({ ...job, error: String(e.message).slice(0, 500) });
+      if (!e.status) console.error('[bios]', e);
+      res.status(e.status || 500).json({ error: e.status ? e.message : 'Lỗi xử lý file: ' + e.message });
+    }
+  }];
+}
+const safe = s => String(s || '').replace(/[^\w.-]+/g, '_').slice(0, 60);
+const spec = req => { try { return typeof req.body.spec === 'string' ? JSON.parse(req.body.spec) : (req.body.spec || {}); } catch { return {}; } };
+
+// Cây UEFI
+router.post('/bios/uefi', ...flexJob('uefi', ['file'], async (req, f) => {
+  const r = (await bios.call('/uefi', { rawPath: bios.pathOf(f.file) })).data;
+  return { result: r, log: { vendor: r.vendor, stats: r.stats, problems: r.problems.slice(0, 30), microcode: r.microcode } };
+}));
+router.post('/bios/uefi/extract', ...flexJob('uefi_extract', ['file'], async (req, f, job) => {
+  const id = Number(req.body.id), what = req.body.what === 'body' ? 'body' : 'raw';
+  if (!Number.isInteger(id) || id < 0) throw bios.httpErr('Chọn module');
+  const r = await callToFile(`/uefi_extract?id=${id}&what=${what}`, { rawPath: bios.pathOf(f.file) });
+  const name = `${baseName(f.file.name)}_${safe(req.body.label) || 'module_' + id}.${r.meta.ext || 'bin'}`;
+  job.query = String(req.body.label || id).slice(0, 200);
+  return { file: await bios.store(r.file, name, 'result'), name, result: { id, what } };
+}));
+router.post('/bios/uefi/compare', ...flexJob('uefi_compare', ['target', 'clean'], async (req, f) => {
+  const r = (await bios.call('/uefi_compare', { parts: [{ name: 'a', path: bios.pathOf(f.target) }, { name: 'b', path: bios.pathOf(f.clean) }] })).data;
+  return { result: r, log: { modules: r.diff.length, problems: r.problems_a.slice(0, 20) } };
+}));
+router.post('/bios/uefi/copy', ...flexJob('uefi_copy', ['target', 'clean'], async (req, f) => {
+  const keys = (Array.isArray(spec(req).keys) ? spec(req).keys : []).slice(0, 300).map(String);
+  const r = await callToFile('/uefi_copy', { parts: [{ name: 'target', path: bios.pathOf(f.target) }, { name: 'clean', path: bios.pathOf(f.clean) }, { name: 'spec', data: JSON.stringify({ keys }) }] });
+  const name = `${baseName(f.target.name)}_modules_fixed.bin`;
+  return { file: await bios.store(r.file, name, 'result'), name, result: { changes: r.meta.changes || [] } };
+}));
+// NVRAM
+router.post('/bios/nvram', ...flexJob('nvram', ['file'], async (req, f) => {
+  const r = (await bios.call('/nvram', { rawPath: bios.pathOf(f.file) })).data;
+  return { result: r, log: { stores: r.stores.map(s => ({ kind: s.kind, off: s.off, count: s.vars.length })) } };
+}));
+router.post('/bios/nvram/reset', ...flexJob('nvram_reset', ['target', 'clean?'], async (req, f) => {
+  const parts = [{ name: 'target', path: bios.pathOf(f.target) }];
+  if (f.clean) parts.push({ name: 'clean', path: bios.pathOf(f.clean) });
+  const r = await callToFile('/nvram_reset', { parts });
+  const name = `${baseName(f.target.name)}_nvram_reset.bin`;
+  return { file: await bios.store(r.file, name, 'result'), name, result: { changes: r.meta.changes || [], from_clean: !!f.clean } };
+}));
+// Descriptor (kiểu FIT)
+router.post('/bios/fit', ...flexJob('fit', ['file'], async (req, f) => {
+  const r = (await bios.call('/fit', { rawPath: bios.pathOf(f.file) })).data;
+  return { result: r, log: { ifd: r.ifd, chips: r.chips, masters: r.masters.map(m => m.value), hap: r.hap } };
+}));
+router.post('/bios/fit/apply', ...flexJob('fit_apply', ['file'], async (req, f, job) => {
+  const s = spec(req), clean = {};
+  if (['unlock', 'lock'].includes(s.preset)) clean.preset = s.preset;
+  if (s.masters && typeof s.masters === 'object') clean.masters = s.masters;
+  if (typeof s.hap === 'boolean') clean.hap = s.hap;
+  if (s.mac) clean.mac = String(s.mac).slice(0, 20);
+  const r = await callToFile('/fit_apply', { parts: [{ name: 'file', path: bios.pathOf(f.file) }, { name: 'spec', data: JSON.stringify(clean) }] });
+  const name = `${baseName(f.file.name)}_fit.bin`;
+  job.query = (r.meta.changes || []).map(c => `${c.field}: ${c.after}`).join(', ').slice(0, 300);
+  return { file: await bios.store(r.file, name, 'result'), name, result: { changes: r.meta.changes || [] } };
+}));
 
 // ---------- Khung xem hex (kiểu HxD) ----------
 // Đọc 1 đoạn byte của file: ?offset=&length= (tối đa 64 KB) -> nhị phân

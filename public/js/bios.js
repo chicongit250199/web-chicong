@@ -50,6 +50,98 @@ window.biosPage = function (o) {
         .finally(function () { self.busy = false; });
     },
     init: function () { this.setVendor('dell'); },
+    sessionFiles: [],
+    // Gửi 1 thao tác (FormData hoặc JSON) -> res[key]; tự tải file kết quả nếu có
+    post: function (url, body, key, after) {
+      var self = this; this.err = '';
+      if (body instanceof FormData) {
+        var big = false;
+        body.forEach(function (v) { if (v instanceof File && v.size > self.maxMb * 1048576) big = true; });
+        if (big) { this.err = 'File quá lớn (tối đa ' + this.maxMb + ' MB).'; return; }
+      }
+      this.busy = true;
+      var r = Object.assign({}, this.res); delete r[key]; this.res = r;
+      return api(url, { method: 'POST', body: body })
+        .then(function (d) {
+          var x = Object.assign({}, self.res); x[key] = d; self.res = x; self.lastJob = d; self.pushFiles(d);
+          if (after) after.call(self, d);
+          if (d.download) window.location = d.download;
+        })
+        .catch(function (e) { self.err = e.message; })
+        .finally(function () { self.busy = false; });
+    },
+    // ---- Cây UEFI ----
+    uefi: { filter: '', collapsed: {}, sel: null, keys: [], vp: [], kids: {} },
+    uefiLoaded: function (d) {
+      var vp = [], kids = {};
+      d.nodes.forEach(function (n) {
+        var p = n.parent;
+        while (p != null && d.nodes[p].kind === 'section') p = d.nodes[p].parent;
+        vp[n.id] = p;
+        if (n.kind !== 'section' && p != null) kids[p] = true;
+      });
+      this.uefi = { filter: '', collapsed: {}, sel: null, keys: [], vp: vp, kids: kids };
+      var r = Object.assign({}, this.res); delete r.uefiCmp; delete r.uefiCopy; this.res = r;
+    },
+    hasKids: function (id) { return !!this.uefi.kids[id]; },
+    toggle: function (id) { var c = Object.assign({}, this.uefi.collapsed); if (c[id]) delete c[id]; else c[id] = true; this.uefi.collapsed = c; },
+    collapseAll: function () { var c = {}; (this.res.uefi ? this.res.uefi.nodes : []).forEach(function (n) { if (n.kind === 'fv') c[n.id] = true; }); this.uefi.collapsed = c; },
+    uefiRows: function () {
+      var d = this.res.uefi; if (!d) return [];
+      var f = this.uefi.filter.trim().toLowerCase(), vp = this.uefi.vp, col = this.uefi.collapsed, out = [];
+      d.nodes.forEach(function (n) {
+        if (n.kind === 'section') return;
+        var depth = 0, p = vp[n.id], hidden = false;
+        while (p != null) { depth++; if (col[p]) hidden = true; p = vp[p]; }
+        if (f) { if (((n.name || '') + ' ' + (n.guid || '') + ' ' + n.type).toLowerCase().indexOf(f) === -1) return; }
+        else if (hidden) return;
+        out.push(Object.assign({}, n, { depth: depth }));
+      });
+      return out;
+    },
+    uefiNode: function () { return this.res.uefi && this.uefi.sel != null ? this.res.uefi.nodes[this.uefi.sel] : null; },
+    uefiSections: function () {
+      var d = this.res.uefi, id = this.uefi.sel, out = [];
+      if (!d || id == null) return out;
+      for (var i = id + 1; i < d.nodes.length && d.nodes[i].depth > d.nodes[id].depth; i++) if (d.nodes[i].kind === 'section') out.push(d.nodes[i]);
+      return out.slice(0, 12);
+    },
+    uefiExtract: function (what) {
+      var n = this.uefiNode(); if (!n) return;
+      this.post('/staff/bios/uefi/extract', { file_id: this.res.uefi.files[0].id, id: n.id, what: what, label: n.name || n.guid }, 'uefiExtract');
+    },
+    uefiCompare: function (form) {
+      var fd = new FormData(form); fd.append('target_id', this.res.uefi.files[0].id);
+      this.post('/staff/bios/uefi/compare', fd, 'uefiCmp', function (d) {
+        this.uefi.keys = d.diff.filter(function (x) { return x.copy && x.bad; }).map(function (x) { return x.key; });
+      });
+    },
+    uefiCopy: function () {
+      var c = this.res.uefiCmp.files.find(function (f) { return f.role === 'clean'; }), t = this.res.uefiCmp.files.find(function (f) { return f.role === 'target'; });
+      this.post('/staff/bios/uefi/copy', { target_id: t.id, clean_id: c.id, spec: { keys: this.uefi.keys } }, 'uefiCopy');
+    },
+    // ---- Descriptor (FIT) ----
+    fitForm: null,
+    fitLoaded: function (d) {
+      this.fitForm = { masters: d.masters.map(function (m) { return { id: m.id, name: m.name, value: m.value, read: m.read.slice(), write: m.write.slice() }; }), hap: !!d.hap, mac: '' };
+    },
+    fitPreset: function (kind) {
+      var n = this.res.fit.region_count, all = [];
+      for (var i = 0; i < n; i++) all.push(i);
+      var LOCK = { 1: [[0, 1, 3], [1, 3]], 2: [[0, 2, 3], [2]], 3: [[0, 3], [3]] };
+      this.fitForm.masters.forEach(function (m) {
+        if (kind === 'unlock') { m.read = all.slice(); m.write = all.slice(); }
+        else if (LOCK[m.id]) { m.read = LOCK[m.id][0].slice(); m.write = LOCK[m.id][1].slice(); }
+      });
+    },
+    fitApply: function () {
+      var f = this.fitForm, masters = {};
+      f.masters.forEach(function (m) { masters[m.id] = { read: m.read, write: m.write }; });
+      var spec = { masters: masters };
+      if (this.res.fit.hap !== null && f.hap !== this.res.fit.hap) spec.hap = f.hap;
+      if (f.mac.trim()) spec.mac = f.mac.trim();
+      this.post('/staff/bios/fit/apply', { file_id: this.res.fit.files[0].id, spec: spec }, 'fitApply');
+    },
     // ---- BIOS VGA ----
     VGA_FIELDS: [['tdp', 'TDP', 'W'], ['tdc', 'TDC', 'A'], ['max_power', 'Công suất tối đa', 'W'], ['power_limit_pct', 'Giới hạn OD', '%'], ['tjmax', 'Nhiệt tối đa', '°C'], ['shutdown_temp', 'Nhiệt tự tắt', '°C']],
     vga: { data: null, file: null, forms: [], result: null },
@@ -116,6 +208,8 @@ window.biosPage = function (o) {
       var list = (d.files || []).slice();
       if (d.output && d.output.id) list.push({ id: d.output.id, name: d.output.name, size: d.output.size, role: 'kết quả' });
       if (!list.length) return;
+      var self = this;
+      list.forEach(function (f) { self.sessionFiles = [f].concat(self.sessionFiles.filter(function (x) { return x.id !== f.id; })).slice(0, 20); });
       window.dispatchEvent(new CustomEvent('bios-files', { detail: { files: list, regions: d.regions && d.regions.length ? d.regions : null } }));
     },
     hexGo: function (r, offset, length) {

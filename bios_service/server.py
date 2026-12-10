@@ -4,6 +4,8 @@
 # POST /intel (raw) | POST /me_replace (multipart: target, me) -> .bin
 # POST /vga_info (raw) | /vga_edit?offset= (multipart: file, spec) | /vga_extract?offset= (raw) | /vga_replace?offset= (multipart: bios, rom) -> .bin
 # Kết quả dạng .bin kèm header X-Result = base64(JSON)
+# POST /uefi (raw) | /uefi_extract?id=&what= (raw) | /uefi_compare (a, b) | /uefi_copy (target, clean, spec) | /nvram (raw) | /nvram_reset (target[, clean])
+# POST /fit (raw) | /fit_apply (file, spec)
 # GET /health
 import argparse
 import base64
@@ -16,6 +18,8 @@ from urllib.parse import urlparse, parse_qs
 import bios_core
 import bios_info
 import bios_intel
+import fit
+import uefi
 import vga_bios
 
 MAX_SIZE = 70 * 1024 * 1024
@@ -86,6 +90,30 @@ class Handler(BaseHTTPRequestHandler):
                 f = parse_multipart(self.headers, body)
                 out, warnings = vga_bios.replace(f["bios"], int(q.get("offset", "0")), f["rom"])
                 return self._bin(out, {"warnings": warnings})
+            if url.path == "/uefi":
+                return self._send(200, uefi.report(body))
+            if url.path == "/uefi_extract":
+                out, ext = uefi.extract(body, int(q.get("id", "-1")), q.get("what", "raw"))
+                return self._bin(out, {"ext": ext})
+            if url.path == "/uefi_compare":
+                f = parse_multipart(self.headers, body)
+                return self._send(200, uefi.compare(f["a"], f["b"]))
+            if url.path == "/uefi_copy":
+                f = parse_multipart(self.headers, body)
+                out, log = uefi.copy_modules(f["target"], f["clean"], json.loads(f["spec"].decode("utf-8")).get("keys", []))
+                return self._bin(out, {"changes": log})
+            if url.path == "/nvram":
+                return self._send(200, uefi.nvram_report(body))
+            if url.path == "/nvram_reset":
+                f = parse_multipart(self.headers, body)
+                out, log = uefi.nvram_reset(f["target"], f.get("clean"))
+                return self._bin(out, {"changes": log})
+            if url.path == "/fit":
+                return self._send(200, fit.describe(body))
+            if url.path == "/fit_apply":
+                f = parse_multipart(self.headers, body)
+                out, log = fit.apply(f["file"], json.loads(f["spec"].decode("utf-8")))
+                return self._bin(out, {"changes": log})
             if url.path == "/info":
                 return self._send(200, bios_info.read_info(body))
             if url.path == "/transfer_info":
