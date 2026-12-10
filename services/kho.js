@@ -10,7 +10,7 @@ const db = require('../db');
 const MOUNT = process.env.KHO_MOUNT || '/srv/kho';
 const SHARE_DIR = path.join(MOUNT, 'chia-se');
 const HELPER = process.env.KHO_ADMIN || '/usr/local/sbin/kho-admin';
-const SHARE_PATH = '\\\\192.168.1.199\\Kho';
+const SHARE_PATH = '\\\\192.168.1.199\\Data';
 const ENV = { PATH: '/usr/sbin:/usr/bin:/sbin:/bin', LANG: 'C.UTF-8' };
 
 const httpErr = (msg, status = 400) => Object.assign(new Error(msg), { status });

@@ -705,7 +705,7 @@
       <h2 class="flex items-center gap-2 font-semibold"><%- icon('network', 'h-5 w-5 text-brand-600') %>Kết nối từ máy Windows</h2>
       <ol class="mt-2 list-decimal space-y-1 pl-5 text-sm">
         <li>Mở File Explorer → chuột phải <b>This PC</b> → <b>Map network drive…</b></li>
-        <li>Folder: <code class="select-all rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800" x-text="d.share_path || '\\\\192.168.1.199\\Kho'"></code> · tick <b>Reconnect at sign-in</b> và <b>Connect using different credentials</b>.</li>
+        <li>Folder: <code class="select-all rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800" x-text="d.share_path || '\\\\192.168.1.199\\Data'"></code> · tick <b>Reconnect at sign-in</b> và <b>Connect using different credentials</b>.</li>
         <li>Nhập tên đăng nhập + mật khẩu của nhân viên (bên dưới), tick <b>Remember my credentials</b>. Báo sai mật khẩu dù gõ đúng → nhập tên dạng <code>CHICONGCOMPUTER\ten</code>.</li>
       </ol>
       <p class="mt-2 text-xs text-slate-500">Chỉ máy trong mạng 192.168.1.x · bắt buộc SMB3 có ký (đúng yêu cầu Windows 11 24H2) · không cho vào kiểu khách. Mỗi máy Windows chỉ nhớ <b>một</b> tài khoản cho 1 máy chủ — muốn đổi tài khoản: <code>net use * /delete</code> rồi kết nối lại.</p>
