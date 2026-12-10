@@ -13,6 +13,7 @@ Người dùng xem giao diện trên Mac/điện thoại trong mạng LAN; NUC *
 - Đồng bộ Google Sheet (`services/sheetSync.js`): 1 chiều web → Sheet, ghi đè các trang tính Doanh thu / Chi phí / Tổng hợp tháng / Kho tồn / Kho đã bán; tự chạy hằng ngày (settings `gsheet_sync_at`, mặc định 00:00), cấu hình ở Hệ thống → Cài đặt (`gsheet_id`, `gsheet_from`). Dùng tài khoản dịch vụ `credentials/service-account.json` (file Sheet phải chia sẻ quyền chỉnh sửa cho email của nó). Server thử (`BACKUP_DISABLED=true`) không tự đồng bộ.
 - Máy in: CUPS trên NUC (`services/printers.js`, gọi lpstat/lpadmin/lp), quản lý ở trang Hệ thống; user chạy web cần thuộc nhóm `lpadmin`. Ngưỡng task quá hạn chỉnh ở trang Hệ thống (bảng settings `task_*_alert_days`).
 - Địa chỉ LAN: http://chicongcomputer.local (hoặc http://192.168.1.199:3000) (ufw chỉ mở cho 192.168.1.0/24).
+- Ổ HDD kho (USB Toshiba 1 TB, ext4 nhãn `kho`) gắn ở `/srv/kho` (fstab `nofail`): `chia-se/` chia sẻ Samba `\\192.168.1.199\Kho` (user `kho`, mật khẩu trong `credentials/samba-kho.txt`; SMB3 bắt buộc ký, chỉ LAN); `he-thong/` không chia sẻ — `backup/` (bản sao lưu thứ 2, `BACKUP_MIRROR_DIR`) và `bios-web/` (`data/bios` là liên kết tới đây).
 - DB: SQLite `data/chicong.db` (WAL). Migration: thêm file `db/migrations/NNN_ten.sql` (tự chạy khi khởi động). Sao lưu: `npm run backup` → `data/backups/`.
 
 ## Kiểm thử

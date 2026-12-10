@@ -17,7 +17,8 @@ const TTL_HOURS = 24;                                          // file tải lê
 const LOG_DIR = path.join(__dirname, '..', 'logs');            // log PM2 của chicong-bios: logs/bios-out[-N].log, bios-error[-N].log
 const REGIONS = ['ME', 'GbE', 'BIOS', 'Descriptor', 'PDR', 'EC', 'DevExp', 'BIOS2', 'IE', 'PTT'];
 
-fs.mkdirSync(TMP, { recursive: true, mode: 0o700 });
+// data/bios có thể là liên kết sang HDD (/srv/kho/he-thong/bios-web): ổ chưa gắn thì không làm sập web, chỉ báo lỗi khi tải file
+try { fs.mkdirSync(TMP, { recursive: true, mode: 0o700 }); } catch (e) { console.error('[bios] không tạo được thư mục file BIOS:', e.message); }
 
 const httpErr = (msg, status = 400) => Object.assign(new Error(msg), { status });
 const filePath = sha1 => path.join(DIR, sha1.slice(0, 2), sha1 + '.bin');
