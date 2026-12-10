@@ -130,10 +130,10 @@
 <%# ---- 4. Chuyển thông tin máy: SN, MAC, key OEM từ dump lỗi sang file chạy ok ---- %>
 <section x-show="tab === 'info'" x-cloak class="card space-y-4">
   <p class="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900">Đưa thông tin của máy khách (SN, MAC, key Windows OEM…) từ <b>file dump lỗi</b> sang <b>file chạy ok</b> (dump của máy cùng main hoặc file BIOS sạch). Hai file phải cùng mainboard, cùng dung lượng chip. Bấm <b>Xem trước</b> để xem từng chỗ sẽ sửa rồi mới ghi. File gốc giữ nguyên, kết quả là file mới.</p>
-  <form x-ref="infoForm" @submit.prevent="infoPreview($el)" @input="info.plan = null" @change="info.plan = null" class="space-y-4">
+  <form x-ref="infoForm" @submit.prevent="infoPreview($el)" @input="info.plan = null; info.read = null" @change="info.plan = null; info.read = null" class="space-y-4">
     <div class="grid gap-3 sm:grid-cols-2">
       <label class="block"><span class="label req">File dump lỗi (của máy khách)</span><input type="file" name="old" accept=".bin,.rom,.BIN,.ROM,application/octet-stream" required class="input p-1.5 text-sm"></label>
-      <label class="block"><span class="label req">File chạy ok</span><input type="file" name="new" accept=".bin,.rom,.BIN,.ROM,application/octet-stream" required class="input p-1.5 text-sm"></label>
+      <label class="block"><span class="label">File chạy ok <span class="font-normal text-slate-400">(không bắt buộc — bỏ trống để chỉ đọc thông tin dump)</span></span><input type="file" name="new" x-ref="infoNew" @change="info.hasNew = !!$el.files.length" accept=".bin,.rom,.BIN,.ROM,application/octet-stream" class="input p-1.5 text-sm"></label>
     </div>
     <div class="flex flex-wrap items-center gap-2">
       <span class="label mb-0">Hãng máy:</span>
@@ -160,10 +160,31 @@
       <label class="flex items-center gap-2"><input type="checkbox" x-model="info.key" class="h-4 w-4 accent-brand-600"> Key Windows OEM (bảng MSDM)</label>
     </div>
     <div class="flex flex-wrap gap-2">
-      <button class="btn-secondary" :disabled="busy"><%- icon('search', 'h-4 w-4') %><span x-text="busy && !info.plan ? 'Đang đọc…' : 'Xem trước'"></span></button>
+      <button class="btn-secondary" :disabled="busy"><%- icon('search', 'h-4 w-4') %><span x-text="busy ? 'Đang đọc…' : (info.hasNew ? 'Xem trước' : 'Đọc thông tin dump')"></span></button>
       <button type="button" x-show="info.plan && info.plan.changed" @click="infoApply()" class="btn-primary" :disabled="busy"><%- icon('download', 'h-4 w-4') %><span x-text="busy ? 'Đang ghi…' : 'Ghi & tải file'"></span></button>
     </div>
   </form>
+  <%# chỉ có file dump: thông tin máy đọc được %>
+  <template x-if="info.read">
+    <div class="space-y-3 text-sm">
+      <h3 class="font-semibold" x-text="'Thông tin trong ' + info.read.old_file.name"></h3>
+      <dl class="grid gap-x-6 gap-y-1 rounded-lg bg-slate-50 px-3 py-2 sm:grid-cols-2 dark:bg-slate-800/50">
+        <div><dt class="inline text-slate-500">MAC LAN (GbE): </dt><dd class="inline font-mono font-semibold" :class="info.read.mac === '88:88:88:88:87:88' && 'text-amber-700'" x-text="info.read.mac ? info.read.mac + (info.read.mac === '88:88:88:88:87:88' ? ' (MAC mặc định — không phải MAC thật)' : '') : 'không có (LAN không phải Intel / vùng GbE trống)'"></dd></div>
+        <div><dt class="inline text-slate-500">Key Windows OEM: </dt><dd class="inline font-mono font-semibold" x-text="info.read.key || 'không có'"></dd>
+          <span x-show="info.read.msdm.length" class="text-xs text-slate-500" x-text="'(bảng MSDM ở ' + info.read.msdm.map(function (t) { return hex(t.offset); }).join(', ') + ')'"></span></div>
+      </dl>
+      <template x-for="s in info.read.strings" :key="s.label + s.value">
+        <div class="rounded-lg px-3 py-2 ring-1" :class="s.hits.length ? 'ring-emerald-200 dark:ring-emerald-900' : 'bg-amber-50 ring-amber-200 dark:bg-amber-950 dark:ring-amber-900'">
+          <p><b x-text="s.label + ': '"></b><span class="font-mono" x-text="s.value"></span> —
+            <span x-text="s.hits.length ? 'thấy ' + s.hits.length + ' chỗ' : 'không thấy trong dump (gõ sai, hoặc hãng lưu dạng khác)'"></span></p>
+          <p x-show="s.hits.length" class="mt-1 font-mono text-xs text-slate-500"><template x-for="h in s.hits" :key="h.offset + h.encoding"><span class="mr-3 inline-block" x-text="hex(h.offset) + ' ' + (h.encoding === 'ascii' ? 'ASCII' : 'UTF-16') + ' · ' + h.region"></span></template></p>
+        </div>
+      </template>
+      <p x-show="!info.read.strings.length" class="text-xs text-slate-500">Gõ SN / MTM ở trên rồi đọc lại để xem nằm ở đâu trong dump.</p>
+      <p class="text-xs text-slate-500">Muốn đưa thông tin này sang file chạy ok: chọn thêm <b>File chạy ok</b> rồi bấm Xem trước.</p>
+    </div>
+  </template>
+
   <template x-if="info.plan">
     <div class="space-y-3 text-sm">
       <dl class="grid gap-x-6 gap-y-1 rounded-lg bg-slate-50 px-3 py-2 sm:grid-cols-2 dark:bg-slate-800/50">

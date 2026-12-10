@@ -121,6 +121,31 @@ router.post('/bios/find', ...handler('find', [{ name: 'file', maxCount: 1 }], as
 // ---------- 5. Chuyển thông tin máy (SN, MAC, key OEM) từ dump lỗi sang file chạy ok ----------
 const infoParts = (oldF, newF, spec) => [{ name: 'old', path: bios.pathOf(oldF) }, { name: 'new', path: bios.pathOf(newF) }, { name: 'spec', data: JSON.stringify(spec) }];
 
+// Bước 0 — chỉ có file dump: đọc thông tin máy trong dump (MAC, key OEM, SN gõ vào nằm ở đâu). Ghi nhật ký.
+router.post('/bios/info/read', withUpload([{ name: 'old', maxCount: 1 }]), async (req, res) => {
+  const up = fileOf(req, 'old');
+  if (!up) return res.status(422).json({ error: 'Chưa chọn file dump' });
+  const job = { action: 'info', task_id: taskIdOf(req), user_id: req.user.id, staff_name: req.user.full_name };
+  try {
+    let spec = {};
+    try { spec = JSON.parse(req.body.spec || '{}'); } catch { /* rỗng */ }
+    const strings = (Array.isArray(spec.strings) ? spec.strings : []).slice(0, 8)
+      .map(s => ({ label: String(s.label || 'Chuỗi').slice(0, 40), value: String(s.value || '').trim().slice(0, 64) })).filter(s => s.value);
+    const f = await bios.store(up.path, origName(up), 'upload');
+    Object.assign(job, { file1_id: f.id, file1_name: origName(up).slice(0, 200) });
+    const info = (await bios.call('/info', { rawPath: bios.pathOf(f) })).data;
+    for (const s of strings) s.hits = (await bios.call('/find?text=' + encodeURIComponent(s.value), { rawPath: bios.pathOf(f) })).data.hits || [];
+    const result = { read: true, mac: info.mac, key: info.key, msdm: info.msdm, loose_keys: info.loose_keys, strings };
+    const id = bios.logJob({ ...job, query: strings.map(s => `${s.label}: ${s.value}`).join(', ').slice(0, 300) || null, result: JSON.stringify(result) });
+    res.json({ ok: true, job_id: id, ...result, old_file: { id: f.id, name: origName(up) } });
+  } catch (e) {
+    cleanup(req);
+    if (job.file1_id) bios.logJob({ ...job, error: String(e.message).slice(0, 500) });
+    if (!e.status) console.error('[bios]', e);
+    res.status(e.status || 500).json({ error: e.status ? e.message : 'Lỗi xử lý file: ' + e.message });
+  }
+});
+
 // Bước 1 — xem trước: tải 2 file lên (lưu theo sha1), trả về danh sách sẽ thay đổi. Chưa ghi gì, chưa ghi nhật ký.
 router.post('/bios/info/preview', withUpload([{ name: 'old', maxCount: 1 }, { name: 'new', maxCount: 1 }]), async (req, res) => {
   if (!fileOf(req, 'old') || !fileOf(req, 'new')) { cleanup(req); return res.status(422).json({ error: 'Chưa chọn đủ 2 file .bin' }); }

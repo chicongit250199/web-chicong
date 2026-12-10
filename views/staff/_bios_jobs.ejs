@@ -7,6 +7,7 @@
      if (j.action === 'analyze') return { bad: (r.warnings || []).some(w => /toàn|rỗng|trống/.test(w)), text: [r.size_mb != null ? r.size_mb + ' MB' : '', r.gbe && r.gbe.mac ? 'MAC ' + r.gbe.mac : '', r.me_version ? 'ME ' + r.me_version : '', (r.warnings || []).length ? (r.warnings.length + ' cảnh báo') : 'không cảnh báo'].filter(Boolean).join(' · ') };
      if (j.action === 'compare') return { text: r.same_size === false ? 'Khác kích thước' : r.identical ? 'Giống hệt' : (r.diff_blocks + ' khối khác: ' + Object.entries(r.by_region || {}).map(([k, v]) => `${k} ${v}`).join(', ')) };
      if (j.action === 'transplant') return { text: 'Chép vùng ' + (j.region || '') + ' từ donor' };
+     if (j.action === 'info' && r.read) return { text: ['Đọc thông tin', r.mac ? 'MAC ' + r.mac : '', r.key ? 'key ' + r.key : 'không có key OEM'].concat((r.strings || []).map(s => `${s.label} ${s.value}: ${s.hits.length} chỗ`)).filter(Boolean).join(' · ') };
      if (j.action === 'info') return { text: (r.changes ? r.changes.length + ' chỗ sửa' : '') + (j.query ? ' · ' + j.query : '') + (r.spec && r.spec.mac ? ' · MAC' : '') + (r.spec && r.spec.key ? ' · key OEM' : '') };
      if (j.action === 'find') return { text: `“${j.query}”: ${(r.hits || []).length} vị trí` };
      return { text: '' };

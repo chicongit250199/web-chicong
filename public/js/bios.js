@@ -11,7 +11,7 @@ window.biosPage = function (o) {
       lenovo: { name: 'Lenovo', fields: [['Serial', '8 ký tự, VD PF2ABCDE'], ['MTM (Model)', 'VD 20L5S0XX00']] },
       other: { name: 'Asus / Acer / khác', fields: [['Serial number', 'SN trên tem']] },
     },
-    info: { vendor: 'dell', strings: [], mac: true, mac_value: '', key: true, plan: null, files: null, done: null },
+    info: { vendor: 'dell', strings: [], mac: true, mac_value: '', key: true, plan: null, read: null, hasNew: false, files: null, done: null },
     setVendor: function (k) {
       this.info.vendor = k; this.info.plan = null;
       var keep = this.info.strings.filter(function (s) { return s.label === 'Chuỗi khác' && s.value; });
@@ -25,11 +25,19 @@ window.biosPage = function (o) {
       var self = this; this.err = '';
       var big = Array.prototype.some.call(form.querySelectorAll('input[type=file]'), function (i) { return i.files[0] && i.files[0].size > self.maxMb * 1048576; });
       if (big) { this.err = 'File quá lớn (tối đa ' + this.maxMb + ' MB).'; return; }
-      var fd = new FormData();
+      var fd = new FormData(), nf = form.querySelector('input[name=new]').files[0];
       fd.append('old', form.querySelector('input[name=old]').files[0]);
-      fd.append('new', form.querySelector('input[name=new]').files[0]);
+      this.busy = true; this.info.plan = null; this.info.read = null; this.info.done = null;
+      if (!nf) { // chỉ có dump: đọc thông tin
+        if (this.task) fd.append('task_id', this.task.id);
+        fd.append('spec', JSON.stringify(this.infoSpec()));
+        return api('/staff/bios/info/read', { method: 'POST', body: fd })
+          .then(function (d) { self.info.read = d; self.lastJob = d; })
+          .catch(function (e) { self.err = e.message; })
+          .finally(function () { self.busy = false; });
+      }
+      fd.append('new', nf);
       fd.append('spec', JSON.stringify(this.infoSpec()));
-      this.busy = true; this.info.plan = null; this.info.done = null;
       api('/staff/bios/info/preview', { method: 'POST', body: fd })
         .then(function (d) { self.info.files = { old: d.old_file, new: d.new_file }; self.info.plan = d; })
         .catch(function (e) { self.err = e.message; })
