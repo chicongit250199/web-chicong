@@ -64,7 +64,7 @@ function handler(action, fields, fn) {
 router.get('/bios', nav, async (req, res) => {
   res.render('staff/bios', {
     title: 'Fix BIOS', tab: ['analyze', 'uefi', 'fit', 'nvram', 'compare', 'transplant', 'info', 'vga', 'find'].includes(req.query.tab) ? req.query.tab : 'analyze',
-    jobs: bios.recentJobs(30), online: await bios.health(), regions: bios.REGIONS, maxMb: bios.MAX_MB, ttlHours: bios.TTL_HOURS,
+    jobs: bios.recentJobs(30), online: await bios.health(), regions: bios.REGIONS, maxMb: bios.MAX_MB, ttlText: bios.TTL_TEXT,
     scripts: ['/js/bios.js'],
   });
 });
@@ -110,7 +110,7 @@ function vgaJob(action, fn) {
     const src = bios.getFile(b.file_id);
     const job = { action, user_id: req.user.id, staff_name: req.user.full_name };
     try {
-      bios.liveFile(b.file_id); // còn trên máy chủ (chưa quá 24 giờ)
+      bios.liveFile(b.file_id); // còn trên máy chủ (chưa hết hạn)
       const offset = Number(b.offset);
       if (!Number.isInteger(offset) || offset < 0) throw bios.httpErr('Vị trí ROM không hợp lệ');
       Object.assign(job, { file1_id: src.id, file1_name: String(b.name || src.orig_name || 'vga.rom').slice(0, 200) });
@@ -237,7 +237,7 @@ router.post('/bios/info/apply', async (req, res) => {
   const oldF = bios.getFile(b.old_id), newF = bios.getFile(b.new_id);
   const job = { action: 'info', user_id: req.user.id, staff_name: req.user.full_name };
   try {
-    bios.liveFile(b.old_id); bios.liveFile(b.new_id); // còn trên máy chủ (chưa quá 24 giờ)
+    bios.liveFile(b.old_id); bios.liveFile(b.new_id); // còn trên máy chủ (chưa hết hạn)
     const oldName = String(b.old_name || oldF.orig_name || 'dump_loi.bin').slice(0, 200), newName = String(b.new_name || newF.orig_name || 'file_ok.bin').slice(0, 200);
     Object.assign(job, { file1_id: oldF.id, file1_name: oldName, file2_id: newF.id, file2_name: newName });
     const spec = bios.infoSpec(b);
@@ -262,7 +262,7 @@ router.get('/bios/file/:id', (req, res, next) => {
   const f = bios.getFile(req.params.id);
   if (!f) return next();
   const p = bios.pathOf(f);
-  if (f.deleted_at || !fs.existsSync(p)) return res.status(410).send(`File đã tự xóa — file BIOS chỉ lưu tạm ${bios.TTL_HOURS} giờ trên máy chủ.`);
+  if (f.deleted_at || !fs.existsSync(p)) return res.status(410).send(`File đã tự xóa — file BIOS chỉ lưu ${bios.TTL_TEXT} trên máy chủ.`);
   const name = String(req.query.name || f.orig_name || f.sha1 + '.bin').replace(/[\\/:*?"<>|\r\n]+/g, '_').slice(0, 200);
   res.download(p, name);
 });

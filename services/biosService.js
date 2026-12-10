@@ -1,5 +1,5 @@
 'use strict';
-// Fix BIOS: lưu file tạm theo sha1 (KHÔNG ghi đè; tự xóa sau 24 giờ kể từ lần tải lên / dùng gần nhất), gửi sang dịch vụ Python bios_service/server.py (chỉ nghe 127.0.0.1:8765),
+// Fix BIOS: lưu file tạm theo sha1 (KHÔNG ghi đè; tự xóa sau 30 ngày kể từ lần tải lên / dùng gần nhất), gửi sang dịch vụ Python bios_service/server.py (chỉ nghe 127.0.0.1:8765),
 // ghi nhật ký từng lần xử lý (bios_jobs). Trình duyệt không gọi thẳng dịch vụ — web nhận upload rồi chuyển tiếp.
 // File đọc/ghi qua đĩa (stream), không giữ cả file 64 MB trong RAM của web (PM2 tự restart web khi vượt 400 MB).
 const fs = require('fs');
@@ -13,7 +13,8 @@ const DIR = path.join(path.dirname(config.dbPath), 'bios');   // data/bios/<2 k�
 const TMP = path.join(DIR, 'tmp');                             // file đang tải lên / đang nhận kết quả
 const SERVICE = new URL(process.env.BIOS_SERVICE_URL || 'http://127.0.0.1:8765');
 const MAX_MB = 64;
-const TTL_HOURS = 24;                                          // file tải lên + file kết quả chỉ lưu tạm 24 giờ
+const TTL_HOURS = 30 * 24;                                     // file tải lên + file kết quả lưu 30 ngày trên Data Server (HDD) rồi tự xóa
+const TTL_TEXT = TTL_HOURS % 24 ? `${TTL_HOURS} giờ` : `${TTL_HOURS / 24} ngày`;
 const LOG_DIR = path.join(__dirname, '..', 'logs');            // log PM2 của chicong-bios: logs/bios-out[-N].log, bios-error[-N].log
 const REGIONS = ['ME', 'GbE', 'BIOS', 'Descriptor', 'PDR', 'EC', 'DevExp', 'BIOS2', 'IE', 'PTT'];
 
@@ -42,17 +43,17 @@ async function store(tmpPath, origName, kind = 'upload') {
     fs.chmodSync(dest, 0o400); // chỉ đọc: không ai ghi đè được bản dump gốc
   }
   db.prepare('INSERT OR IGNORE INTO bios_files (sha1, size, orig_name, kind) VALUES (?, ?, ?, ?)').run(sha1, size, String(origName || '').slice(0, 200) || null, kind);
-  // tải lại file đã hết hạn / đang lưu: tính lại 24 giờ từ bây giờ
+  // tải lại file đã hết hạn / đang lưu: tính lại thời hạn từ bây giờ
   db.prepare(`UPDATE bios_files SET expires_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+${TTL_HOURS} hours'), deleted_at = NULL WHERE sha1 = ?`).run(sha1);
   return db.prepare('SELECT * FROM bios_files WHERE sha1 = ?').get(sha1);
 }
 
 const getFile = id => db.prepare('SELECT * FROM bios_files WHERE id = ?').get(id);
-// File còn trên máy chủ (chưa quá 24 giờ) — dùng cho các thao tác trên file đã tải lên trước đó
+// File còn trên máy chủ (chưa hết hạn) — dùng cho các thao tác trên file đã tải lên trước đó
 function liveFile(id) {
   const f = getFile(id);
   if (!f) throw httpErr('Không thấy file đã tải lên — chọn lại file', 404);
-  if (f.deleted_at || !fs.existsSync(filePath(f.sha1))) throw httpErr(`File "${f.orig_name || f.sha1}" đã tự xóa (chỉ lưu tạm ${TTL_HOURS} giờ) — tải file lên lại`, 410);
+  if (f.deleted_at || !fs.existsSync(filePath(f.sha1))) throw httpErr(`File "${f.orig_name || f.sha1}" đã tự xóa (chỉ lưu ${TTL_TEXT}) — tải file lên lại`, 410);
   return f;
 }
 
@@ -71,7 +72,7 @@ function purgeExpired() {
       if (Date.now() - fs.statSync(p).mtimeMs > 2 * 3600e3) fs.unlinkSync(p);
     }
   } catch (e) { console.error('[bios] dọn tmp', e.message); }
-  if (n) console.log(`[bios] đã xóa ${n} file BIOS quá ${TTL_HOURS} giờ`);
+  if (n) console.log(`[bios] đã xóa ${n} file BIOS quá ${TTL_TEXT}`);
   return n;
 }
 setTimeout(purgeExpired, 20e3).unref();
@@ -202,4 +203,4 @@ function fixedName(orig, region) {
   return `${base}_${region}_fixed.bin`;
 }
 
-module.exports = { DIR, TMP, MAX_MB, TTL_HOURS, liveFile, purgeExpired, serviceLog, filePath, REGIONS, store, getFile, pathOf, call, health, logJob, recentJobs, fixedName, infoSpec, httpErr };
+module.exports = { DIR, TMP, MAX_MB, TTL_HOURS, TTL_TEXT, liveFile, purgeExpired, serviceLog, filePath, REGIONS, store, getFile, pathOf, call, health, logJob, recentJobs, fixedName, infoSpec, httpErr };
