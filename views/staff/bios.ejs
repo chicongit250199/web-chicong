@@ -1,37 +1,15 @@
 <%- include('../app/_top') %>
 <% const ACT = { analyze: 'Kiểm tra file', compare: 'So sánh 2 file', transplant: 'Chép vùng', info: 'Chuyển thông tin máy', vga: 'BIOS VGA', find: 'Tìm chuỗi' }; %>
-<div x-data="biosPage(<%= JSON.stringify({ tab, task: task || null, maxMb }) %>)">
+<div x-data="biosPage(<%= JSON.stringify({ tab, maxMb }) %>)">
 <div class="page-title">
   <h1><%- icon('cpu', 'h-6 w-6 text-brand-600') %>Fix BIOS</h1>
   <span class="<%= online ? 'badge-green' : 'badge-red' %>" title="Dịch vụ xử lý BIOS trên máy chủ (bios_service)"><%= online ? 'Dịch vụ BIOS đang chạy' : 'Dịch vụ BIOS chưa chạy' %></span>
 </div>
 <% if (!online) { %><p class="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800 ring-1 ring-red-200 dark:bg-red-950 dark:text-red-200 dark:ring-red-900">Dịch vụ xử lý BIOS trên máy chủ đang tắt — báo quản lý (chạy <code>pm2 start ecosystem.config.js --only chicong-bios</code>).</p><% } %>
 
-<%# ---- Gắn với phiếu nhận máy (không bắt buộc) ---- %>
-<section class="card mb-4">
-  <div class="flex flex-wrap items-center gap-3">
-    <span class="label mb-0">Gắn với phiếu nhận máy <span class="font-normal text-slate-400">(không bắt buộc)</span></span>
-    <template x-if="task">
-      <span class="flex items-center gap-2 rounded-lg bg-brand-50 px-3 py-1.5 text-sm ring-1 ring-brand-200 dark:bg-brand-900/30 dark:ring-brand-800">
-        <a :href="'/staff/tasks/' + task.id" target="_blank" class="font-mono font-semibold text-brand-700 hover:underline dark:text-brand-300" x-text="task.ticket_code"></a>
-        <span x-text="task.device_model + (task.customer_name ? ' · ' + task.customer_name : '')"></span>
-        <button type="button" @click="task = null" class="text-slate-400 hover:text-red-600" title="Bỏ gắn"><%- icon('x', 'h-4 w-4') %></button>
-      </span>
-    </template>
-    <div x-show="!task" class="relative min-w-64 flex-1" @click.outside="tOpen = false">
-      <input x-model="tq" @input="searchTask()" class="input py-1.5 text-sm" placeholder="Gõ mã phiếu, SĐT, model máy hoặc tên khách..." autocomplete="off">
-      <div x-show="tOpen && tItems.length" x-cloak class="absolute z-20 mt-1 max-h-72 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900">
-        <template x-for="t in tItems" :key="t.id">
-          <button type="button" @click="task = t; tOpen = false; tq = ''" class="block w-full px-3 py-2 text-left text-sm hover:bg-brand-50 dark:hover:bg-slate-800">
-            <span class="font-mono font-semibold" x-text="t.ticket_code"></span> · <span x-text="t.device_model"></span>
-            <span class="block text-xs text-slate-500" x-text="[t.customer_name, t.customer_phone].filter(Boolean).join(' · ')"></span>
-          </button>
-        </template>
-      </div>
-    </div>
-  </div>
-</section>
-
+<p class="mb-3 text-xs text-slate-500">File tải lên và file kết quả chỉ lưu tạm <b><%= ttlHours %> giờ</b> trên máy chủ rồi tự xóa — tải file kết quả về máy ngay.</p>
+<div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,39rem)] xl:items-start">
+<div class="min-w-0">
 <nav class="tabs mb-3" aria-label="Chức năng">
   <% Object.entries(ACT).forEach(([k, l]) => { %><button type="button" class="tab" :class="tab === '<%= k %>' && 'tab-active'" @click="setTab('<%= k %>')"><%= l %></button><% }) %>
 </nav>
@@ -64,7 +42,7 @@
         <tbody>
           <template x-for="r in res.analyze.regions" :key="r.index">
             <tr :class="r.empty && ['BIOS', 'ME'].includes(r.name) && 'bg-red-50 dark:bg-red-950/30'">
-              <td class="font-semibold" x-text="r.name"></td><td class="font-mono text-xs" x-text="hex(r.start)"></td><td class="font-mono text-xs" x-text="hex(r.end)"></td>
+              <td class="font-semibold" x-text="r.name"></td><td class="font-mono text-xs"><button type="button" class="cursor-pointer text-brand-700 hover:underline dark:text-brand-300" title="Xem trong khung hex" @click="hexGo(res.analyze, r.start)" x-text="hex(r.start)"></button></td><td class="font-mono text-xs" x-text="hex(r.end)"></td>
               <td class="text-right tabular-nums" x-text="size(r.size)"></td>
               <td><span :class="r.empty ? (['BIOS', 'ME'].includes(r.name) ? 'badge-red' : 'badge-amber') : 'badge-green'" x-text="r.empty ? 'Trống (toàn FF)' : 'Có dữ liệu'"></span></td>
               <td class="font-mono text-xs" x-text="r.sha1"></td>
@@ -126,7 +104,7 @@
             <tbody><template x-for="(n, name) in res.compare.by_region" :key="name"><tr><td class="font-semibold" x-text="name === '?' ? '(ngoài các vùng)' : name"></td><td class="text-right tabular-nums" x-text="n"></td></tr></template></tbody>
           </table></div>
           <details x-show="res.compare.diffs.length" class="text-xs"><summary class="cursor-pointer text-brand-700 dark:text-brand-300" x-text="'Vị trí các khối khác (' + res.compare.diffs.length + (res.compare.diff_blocks > res.compare.diffs.length ? ' / ' + res.compare.diff_blocks : '') + ')'"></summary>
-            <p class="mt-2 font-mono leading-6"><template x-for="d in res.compare.diffs" :key="d.offset"><span class="mr-3 inline-block" x-text="hex(d.offset) + ' ' + d.region"></span></template></p></details>
+            <p class="mt-2 font-mono leading-6"><template x-for="d in res.compare.diffs" :key="d.offset"><button type="button" class="mr-3 inline-block cursor-pointer text-brand-700 hover:underline dark:text-brand-300" @click="hexGo(res.compare, d.offset, res.compare.block_size)" x-text="hex(d.offset) + ' ' + d.region"></button></template></p></details>
         </div>
       </template>
       <p class="text-xs text-slate-500" x-text="savedText()"></p>
@@ -270,7 +248,7 @@
         <div class="space-y-3 rounded-lg p-3 ring-1 ring-slate-200 dark:ring-slate-700">
           <div class="flex flex-wrap items-baseline justify-between gap-2">
             <h3 class="text-base font-semibold"><span x-text="r.vendor_name"></span> <span class="font-mono text-sm text-slate-500" x-text="r.vendor + ':' + r.device"></span> — <span x-text="r.family"></span></h3>
-            <span class="text-xs text-slate-500" x-text="'Vị trí ' + hex(r.offset) + ' · ' + size(r.length)"></span>
+            <button type="button" class="text-xs cursor-pointer text-brand-700 hover:underline dark:text-brand-300" title="Xem trong khung hex" @click="$dispatch('hex-goto', { id: vga.file.id, offset: r.offset, length: 2 })" x-text="'Vị trí ' + hex(r.offset) + ' · ' + size(r.length)"></button>
           </div>
           <p class="text-xs text-slate-600 dark:text-slate-400"><template x-for="im in r.images" :key="im.offset"><span class="mr-4 inline-block"><span x-text="im.code_name + ' ' + size(im.length)"></span>
             <span x-show="im.checksum_ok !== null" :class="im.checksum_ok ? 'text-emerald-700 dark:text-emerald-400' : 'font-semibold text-red-600'" x-text="im.checksum_ok ? '· checksum đúng' : '· checksum SAI'"></span></span></template></p>
@@ -350,7 +328,7 @@
       <p><strong x-text="res.find.hits.length ? res.find.hits.length + (res.find.hits.length >= 50 ? '+' : '') + ' vị trí' : 'Không thấy'"></strong> <span class="text-slate-500" x-text="'chuỗi “' + res.find.text + '” (ASCII và UTF-16)'"></span></p>
       <div x-show="res.find.hits.length" class="tbl-wrap"><table class="tbl">
         <thead><tr><th>#</th><th>Vị trí</th><th>Kiểu mã</th><th>Vùng</th></tr></thead>
-        <tbody><template x-for="(h, i) in res.find.hits" :key="i"><tr><td class="text-slate-400" x-text="i + 1"></td><td class="font-mono" x-text="hex(h.offset)"></td><td x-text="h.encoding === 'ascii' ? 'ASCII' : 'UTF-16 LE'"></td><td class="font-semibold" x-text="h.region === '?' ? '(ngoài các vùng)' : h.region"></td></tr></template></tbody>
+        <tbody><template x-for="(h, i) in res.find.hits" :key="i"><tr><td class="text-slate-400" x-text="i + 1"></td><td class="font-mono"><button type="button" class="cursor-pointer text-brand-700 hover:underline dark:text-brand-300" title="Xem trong khung hex" @click="hexGo(res.find, h.offset, h.encoding === 'ascii' ? res.find.text.length : res.find.text.length * 2)" x-text="hex(h.offset)"></button></td><td x-text="h.encoding === 'ascii' ? 'ASCII' : 'UTF-16 LE'"></td><td class="font-semibold" x-text="h.region === '?' ? '(ngoài các vùng)' : h.region"></td></tr></template></tbody>
       </table></div>
       <p class="text-xs text-slate-500" x-text="savedText()"></p>
     </div>
@@ -360,7 +338,66 @@
 <%# ---- Lịch sử xử lý ---- %>
 <section class="card mt-4">
   <h2 class="mb-2 font-semibold">Lịch sử xử lý gần đây</h2>
-  <%- include('_bios_jobs', { jobs, showTask: true }) %>
+  <%- include('_bios_jobs', { jobs, hexLinks: true }) %>
 </section>
+</div>
+
+<%# ---- Bên phải: khung hex (kiểu HxD) + log dịch vụ BIOS ---- %>
+<aside x-data="biosPanel()" @bios-files.window="addFiles($event.detail)" @hex-open.window="openFile($event.detail)" @hex-goto.window="gotoEvent($event.detail)"
+       class="card flex h-[75vh] min-w-0 flex-col p-0 xl:sticky xl:top-4 xl:h-[calc(100vh-6rem)]">
+  <div class="flex items-center gap-1 border-b border-slate-200 px-2 pt-2 dark:border-slate-700">
+    <button type="button" class="tab" :class="pane === 'hex' && 'tab-active'" @click="pane = 'hex'; $nextTick(() => render())">Hex</button>
+    <button type="button" class="tab" :class="pane === 'log' && 'tab-active'" @click="pane = 'log'; loadLog()">Log dịch vụ BIOS</button>
+  </div>
+
+  <%# Hex %>
+  <div x-show="pane === 'hex'" class="flex min-h-0 flex-1 flex-col">
+    <div class="space-y-2 border-b border-slate-200 p-2 text-xs dark:border-slate-700">
+      <div class="flex flex-wrap items-center gap-2">
+        <select class="input w-auto min-w-0 max-w-full flex-1 py-1 text-xs" @change="openFile(files[$event.target.value])" :disabled="!files.length">
+          <option x-show="!files.length" value="">Chưa có file — tải file lên ở bên trái, hoặc bấm HEX trong lịch sử</option>
+          <template x-for="(f, i) in files" :key="f.id"><option :value="i" :selected="cur && cur.id === f.id" x-text="f.name + ' · ' + size(f.size) + (f.role ? ' · ' + f.role : '')"></option></template>
+        </select>
+        <select x-show="cur && regions[cur.id]" class="input w-auto py-1 text-xs" @change="if ($event.target.value !== '') goto(+$event.target.value); $event.target.value = ''">
+          <option value="">Nhảy tới vùng…</option>
+          <template x-for="r in (cur && regions[cur.id]) || []" :key="r.name"><option :value="r.start" x-text="r.name + ' · ' + hex8(r.start)"></option></template>
+        </select>
+      </div>
+      <div class="flex flex-wrap items-center gap-2" x-show="cur">
+        <form @submit.prevent="gotoInput()" class="flex items-center gap-1"><input x-model="gotoText" class="input w-28 py-1 font-mono text-xs" placeholder="Offset (hex)"><button class="btn-secondary px-2 py-1 text-xs">Tới</button></form>
+        <form @submit.prevent="search()" class="flex min-w-0 flex-1 items-center gap-1">
+          <select x-model="mode" class="input w-auto py-1 text-xs"><option value="text">Chữ</option><option value="hex">Hex</option></select>
+          <input x-model="q" class="input min-w-0 flex-1 py-1 font-mono text-xs" :placeholder="mode === 'hex' ? 'VD 24 46 50 54' : 'Chữ cần tìm (ASCII + UTF-16)'">
+          <button class="btn-secondary px-2 py-1 text-xs" :disabled="searching" x-text="searching ? '…' : 'Tìm tiếp'"></button>
+        </form>
+      </div>
+      <p x-show="msg" class="text-amber-700 dark:text-amber-400" x-text="msg"></p>
+    </div>
+    <div class="whitespace-pre border-b border-slate-200 bg-slate-50 px-2 font-mono text-[12px] leading-[18px] text-slate-500 dark:border-slate-700 dark:bg-slate-800/60" x-show="cur">Offset    00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F  Ký tự</div>
+    <div x-ref="view" @scroll="render()" class="relative min-h-0 flex-1 overflow-auto">
+      <div x-ref="spacer"></div>
+      <div x-ref="rows" @click="pick($event)" class="absolute left-0 right-0 top-0 cursor-default select-none whitespace-pre px-2 font-mono text-[12px] leading-[18px]"></div>
+      <p x-show="!cur" class="p-4 text-sm text-slate-500">Khung xem hex: file vừa tải lên / file kết quả sẽ hiện ở đây. Bấm vào byte để xem giá trị; bấm vị trí trong kết quả (vùng, chỗ tìm thấy, khối khác) để nhảy tới.</p>
+    </div>
+    <div x-show="cur" class="border-t border-slate-200 px-2 py-1 font-mono text-[11px] text-slate-600 dark:border-slate-700 dark:text-slate-400" x-text="status()"></div>
+  </div>
+
+  <%# Log dịch vụ %>
+  <div x-show="pane === 'log'" x-cloak class="flex min-h-0 flex-1 flex-col">
+    <div class="flex flex-wrap items-center gap-3 border-b border-slate-200 p-2 text-xs dark:border-slate-700">
+      <label class="flex items-center gap-1"><input type="checkbox" x-model="showHealth" @change="loadLog()" class="accent-brand-600"> Hiện lượt kiểm tra /health</label>
+      <label class="flex items-center gap-1"><input type="checkbox" x-model="follow" class="accent-brand-600"> Tự cuộn xuống cuối</label>
+      <button type="button" @click="loadLog()" class="ml-auto text-brand-700 hover:underline dark:text-brand-300">Tải lại</button>
+      <span class="text-slate-400" x-text="logAt ? 'cập nhật ' + logAt : ''"></span>
+    </div>
+    <div x-ref="log" class="min-h-0 flex-1 overflow-auto bg-slate-950 p-2 font-mono text-[11px] leading-[16px] text-slate-200">
+      <template x-for="(l, i) in logLines" :key="i">
+        <div class="whitespace-pre-wrap break-all" :class="l.cls"><span class="text-slate-500" x-text="l.time"></span> <span x-text="l.line"></span></div>
+      </template>
+      <p x-show="!logLines.length" class="text-slate-500">Chưa có log.</p>
+    </div>
+  </div>
+</aside>
+</div>
 </div>
 <%- include('../app/_bottom') %>

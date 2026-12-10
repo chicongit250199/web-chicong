@@ -70,15 +70,6 @@
         </section>
       <% } %>
 
-      <%# File BIOS đã xử lý cho phiếu này (trang Fix BIOS) — file gốc + file kết quả, không bao giờ xóa %>
-      <section class="card">
-        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 class="font-semibold">File BIOS<%= biosJobs.length ? ` (${biosJobs.length})` : '' %></h2>
-          <a href="/staff/bios?task=<%= task.id %>" class="text-sm font-medium text-brand-600 hover:underline">Mở Fix BIOS cho phiếu này</a>
-        </div>
-        <%- include('_bios_jobs', { jobs: biosJobs, showTask: false }) %>
-      </section>
-
       <% if (histories.length) { %>
         <section class="card">
           <h2 class="mb-3 font-semibold">Lịch sử các lần sửa trước</h2>

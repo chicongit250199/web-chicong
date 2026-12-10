@@ -32,18 +32,12 @@ const fileOf = (req, name) => (req.files && req.files[name] && req.files[name][0
 // tên gốc tiếng Việt: multer đọc latin1 -> đổi lại utf8
 const origName = f => Buffer.from(f.originalname || '', 'latin1').toString('utf8');
 
-function taskIdOf(req) {
-  const id = Number(req.body.task_id);
-  if (!Number.isInteger(id) || id <= 0) return null;
-  return db.prepare('SELECT id FROM tasks WHERE id = ?').get(id) ? id : null;
-}
-
 // Chạy 1 thao tác: lưu file -> gọi dịch vụ -> ghi nhật ký (cả khi lỗi). fn trả về { result, output_id }
 function handler(action, fields, fn) {
   return [withUpload(fields), async (req, res) => {
     const need = fields.filter(x => !fileOf(req, x.name));
     if (need.length) { cleanup(req); return res.status(422).json({ error: 'Chưa chọn đủ file .bin' }); }
-    const job = { action, task_id: taskIdOf(req), user_id: req.user.id, staff_name: req.user.full_name };
+    const job = { action, user_id: req.user.id, staff_name: req.user.full_name };
     const files = {};
     try {
       // lưu file gốc trước (kể cả khi xử lý lỗi vẫn giữ bản dump)
@@ -55,7 +49,8 @@ function handler(action, fields, fn) {
       }
       const out = await fn(req, files, job);
       const id = bios.logJob({ ...job, ...out.log, result: JSON.stringify(out.result).slice(0, 200000) });
-      res.json({ ok: true, job_id: id, task_id: job.task_id, ...out.result, ...(out.extra || {}) });
+      const fileList = Object.entries(files).map(([role, f]) => ({ id: f.id, name: f.name, size: f.size, role }));
+      res.json({ ok: true, job_id: id, ...out.result, ...(out.extra || {}), files: fileList });
     } catch (e) {
       cleanup(req);
       if (job.file1_id) bios.logJob({ ...job, error: String(e.message).slice(0, 500) });
@@ -67,22 +62,11 @@ function handler(action, fields, fn) {
 
 // ---------- Trang ----------
 router.get('/bios', nav, async (req, res) => {
-  const task = /^\d+$/.test(req.query.task || '') ? db.prepare('SELECT id, ticket_code, device_model, customer_name FROM tasks WHERE id = ?').get(req.query.task) : null;
   res.render('staff/bios', {
     title: 'Fix BIOS', tab: ['analyze', 'compare', 'transplant', 'info', 'vga', 'find'].includes(req.query.tab) ? req.query.tab : 'analyze',
-    jobs: bios.recentJobs(30), online: await bios.health(), regions: bios.REGIONS, maxMb: bios.MAX_MB, task,
+    jobs: bios.recentJobs(30), online: await bios.health(), regions: bios.REGIONS, maxMb: bios.MAX_MB, ttlHours: bios.TTL_HOURS,
     scripts: ['/js/bios.js'],
   });
-});
-
-// Chọn phiếu nhận máy: gõ mã phiếu / SĐT / model / tên khách
-router.get('/api/bios/tasks', (req, res) => {
-  const s = String(req.query.q || '').trim();
-  if (!s) return res.json({ items: [] });
-  const items = db.prepare(`SELECT id, ticket_code, device_model, customer_name, customer_phone, status FROM tasks
-      WHERE ticket_code LIKE @like OR customer_phone LIKE @like OR vn(device_model) LIKE @v OR vn(customer_name) LIKE @v
-      ORDER BY created_at DESC LIMIT 12`).all({ like: `%${s}%`, v: `%${db.vn(s)}%` });
-  res.json({ items });
 });
 
 // ---------- 4 thao tác ----------
@@ -124,9 +108,9 @@ function vgaJob(action, fn) {
   return async (req, res) => {
     const b = req.body || {};
     const src = bios.getFile(b.file_id);
-    const job = { action, task_id: taskIdOf(req), user_id: req.user.id, staff_name: req.user.full_name };
+    const job = { action, user_id: req.user.id, staff_name: req.user.full_name };
     try {
-      if (!src) throw bios.httpErr('Không thấy file đã tải lên — đọc lại file', 404);
+      bios.liveFile(b.file_id); // còn trên máy chủ (chưa quá 24 giờ)
       const offset = Number(b.offset);
       if (!Number.isInteger(offset) || offset < 0) throw bios.httpErr('Vị trí ROM không hợp lệ');
       Object.assign(job, { file1_id: src.id, file1_name: String(b.name || src.orig_name || 'vga.rom').slice(0, 200) });
@@ -206,7 +190,7 @@ const infoParts = (oldF, newF, spec) => [{ name: 'old', path: bios.pathOf(oldF) 
 router.post('/bios/info/read', withUpload([{ name: 'old', maxCount: 1 }]), async (req, res) => {
   const up = fileOf(req, 'old');
   if (!up) return res.status(422).json({ error: 'Chưa chọn file dump' });
-  const job = { action: 'info', task_id: taskIdOf(req), user_id: req.user.id, staff_name: req.user.full_name };
+  const job = { action: 'info', user_id: req.user.id, staff_name: req.user.full_name };
   try {
     let spec = {};
     try { spec = JSON.parse(req.body.spec || '{}'); } catch { /* rỗng */ }
@@ -218,7 +202,7 @@ router.post('/bios/info/read', withUpload([{ name: 'old', maxCount: 1 }]), async
     for (const s of strings) s.hits = (await bios.call('/find?text=' + encodeURIComponent(s.value), { rawPath: bios.pathOf(f) })).data.hits || [];
     const result = { read: true, mac: info.mac, key: info.key, msdm: info.msdm, loose_keys: info.loose_keys, strings };
     const id = bios.logJob({ ...job, query: strings.map(s => `${s.label}: ${s.value}`).join(', ').slice(0, 300) || null, result: JSON.stringify(result) });
-    res.json({ ok: true, job_id: id, ...result, old_file: { id: f.id, name: origName(up) } });
+    res.json({ ok: true, job_id: id, ...result, old_file: { id: f.id, name: origName(up) }, files: [{ id: f.id, name: origName(up), size: f.size, role: 'dump' }] });
   } catch (e) {
     cleanup(req);
     if (job.file1_id) bios.logJob({ ...job, error: String(e.message).slice(0, 500) });
@@ -238,7 +222,8 @@ router.post('/bios/info/preview', withUpload([{ name: 'old', maxCount: 1 }, { na
     for (const k of ['old', 'new']) { const up = fileOf(req, k); f[k] = { ...(await bios.store(up.path, origName(up), 'upload')), name: origName(up) }; }
     if (f.old.id === f.new.id) throw bios.httpErr('Hai file giống hệt nhau');
     const r = await bios.call('/transfer_info', { parts: infoParts(f.old, f.new, spec) });
-    res.json({ ok: true, ...r.data, old_file: { id: f.old.id, name: f.old.name }, new_file: { id: f.new.id, name: f.new.name } });
+    res.json({ ok: true, ...r.data, old_file: { id: f.old.id, name: f.old.name }, new_file: { id: f.new.id, name: f.new.name },
+      files: [{ id: f.old.id, name: f.old.name, size: f.old.size, role: 'dump lỗi' }, { id: f.new.id, name: f.new.name, size: f.new.size, role: 'file ok' }] });
   } catch (e) {
     cleanup(req);
     if (!e.status) console.error('[bios]', e);
@@ -250,9 +235,9 @@ router.post('/bios/info/preview', withUpload([{ name: 'old', maxCount: 1 }, { na
 router.post('/bios/info/apply', async (req, res) => {
   const b = req.body || {};
   const oldF = bios.getFile(b.old_id), newF = bios.getFile(b.new_id);
-  const job = { action: 'info', task_id: taskIdOf(req), user_id: req.user.id, staff_name: req.user.full_name };
+  const job = { action: 'info', user_id: req.user.id, staff_name: req.user.full_name };
   try {
-    if (!oldF || !newF) throw bios.httpErr('Không thấy file đã tải lên — bấm Xem trước lại', 404);
+    bios.liveFile(b.old_id); bios.liveFile(b.new_id); // còn trên máy chủ (chưa quá 24 giờ)
     const oldName = String(b.old_name || oldF.orig_name || 'dump_loi.bin').slice(0, 200), newName = String(b.new_name || newF.orig_name || 'file_ok.bin').slice(0, 200);
     Object.assign(job, { file1_id: oldF.id, file1_name: oldName, file2_id: newF.id, file2_name: newName });
     const spec = bios.infoSpec(b);
@@ -277,9 +262,51 @@ router.get('/bios/file/:id', (req, res, next) => {
   const f = bios.getFile(req.params.id);
   if (!f) return next();
   const p = bios.pathOf(f);
-  if (!fs.existsSync(p)) return res.status(404).send('File không còn trên máy chủ');
+  if (f.deleted_at || !fs.existsSync(p)) return res.status(410).send(`File đã tự xóa — file BIOS chỉ lưu tạm ${bios.TTL_HOURS} giờ trên máy chủ.`);
   const name = String(req.query.name || f.orig_name || f.sha1 + '.bin').replace(/[\\/:*?"<>|\r\n]+/g, '_').slice(0, 200);
   res.download(p, name);
+});
+
+// ---------- Khung xem hex (kiểu HxD) ----------
+// Đọc 1 đoạn byte của file: ?offset=&length= (tối đa 64 KB) -> nhị phân
+router.get('/bios/file/:id/hex', (req, res) => {
+  let f;
+  try { f = bios.liveFile(req.params.id); } catch (e) { return res.status(e.status || 404).json({ error: e.message }); }
+  const offset = Math.max(0, Math.min(Number(req.query.offset) || 0, f.size));
+  const length = Math.max(0, Math.min(Number(req.query.length) || 16384, 65536, f.size - offset));
+  const buf = Buffer.alloc(length), fd = fs.openSync(bios.pathOf(f), 'r');
+  try { fs.readSync(fd, buf, 0, length, offset); } finally { fs.closeSync(fd); }
+  res.set({ 'Content-Type': 'application/octet-stream', 'Cache-Control': 'private, max-age=3600', 'X-File-Size': String(f.size) });
+  res.send(buf);
+});
+
+// Tìm tiếp trong file: q (chữ: ASCII + UTF-16, hoặc hex "AA BB ..") từ vị trí from -> { offset, length } (null: hết)
+router.get('/bios/file/:id/search', (req, res) => {
+  let f;
+  try { f = bios.liveFile(req.params.id); } catch (e) { return res.status(e.status || 404).json({ error: e.message }); }
+  const q = String(req.query.q || '').slice(0, 200), from = Math.max(0, Number(req.query.from) || 0);
+  let needles;
+  if (req.query.mode === 'hex') {
+    const h = q.replace(/[^0-9a-f]/gi, '');
+    if (!h || h.length % 2) return res.status(400).json({ error: 'Chuỗi hex không hợp lệ (VD: 24 46 50 54)' });
+    needles = [Buffer.from(h, 'hex')];
+  } else {
+    if (!q) return res.status(400).json({ error: 'Nhập chữ cần tìm' });
+    needles = [Buffer.from(q, 'latin1'), Buffer.from(q, 'utf16le')];
+  }
+  const data = fs.readFileSync(bios.pathOf(f));
+  let best = null;
+  for (const n of needles) {
+    let i = data.indexOf(n, from);
+    if (i === -1 && from > 0) i = data.indexOf(n, 0); // hết file: tìm lại từ đầu
+    if (i !== -1 && (best === null || ((i - from + data.length) % data.length) < ((best.offset - from + data.length) % data.length))) best = { offset: i, length: n.length };
+  }
+  res.json(best ? { ...best, wrapped: best.offset < from } : { offset: null });
+});
+
+// Log dịch vụ BIOS (Python, PM2)
+router.get('/api/bios/log', (req, res) => {
+  res.json({ lines: bios.serviceLog({ lines: Math.min(Number(req.query.lines) || 300, 1000), hideHealth: req.query.health !== '1' }) });
 });
 
 module.exports = router;

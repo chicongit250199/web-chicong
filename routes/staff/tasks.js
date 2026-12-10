@@ -190,7 +190,7 @@ router.get('/tasks/:id', (req, res, next) => {
   if (!task) return next();
   res.locals.nav = { done: 'return', unrepairable: 'return' }[task.status] || 'm-tasks'; // chờ trả -> Nhận - Trả, còn lại -> Quản lý task
   res.render('staff/task_detail', {
-    title: task.ticket_code, task, histories: q.histories.all(task.id), biosJobs: require('../../services/biosService').jobsOfTask(task.id),
+    title: task.ticket_code, task, histories: q.histories.all(task.id),
     warrantyOf: task.warranty_of ? warrantyInfo(q.warrantySrc.get(task.warranty_of)) : null, warrantyKids: q.warrantyKids.all(task.id), staffList: q.staff.all(),
     revenues: q.revenue.all(task.id), extras: extrasOf(task.id), canWork: canWork(task, req.user), canEdit: canEdit(task, req.user), canDelete: canDelete(task, req.user), warrantyOptions: v.WARRANTY_OPTIONS,
     scripts: ['/js/task-complete.js'],

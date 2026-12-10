@@ -1,5 +1,5 @@
 'use strict';
-// Fix BIOS: lưu file (theo sha1, KHÔNG ghi đè / xóa), gửi sang dịch vụ Python bios_service/server.py (chỉ nghe 127.0.0.1:8765),
+// Fix BIOS: lưu file tạm theo sha1 (KHÔNG ghi đè; tự xóa sau 24 giờ kể từ lần tải lên / dùng gần nhất), gửi sang dịch vụ Python bios_service/server.py (chỉ nghe 127.0.0.1:8765),
 // ghi nhật ký từng lần xử lý (bios_jobs). Trình duyệt không gọi thẳng dịch vụ — web nhận upload rồi chuyển tiếp.
 // File đọc/ghi qua đĩa (stream), không giữ cả file 64 MB trong RAM của web (PM2 tự restart web khi vượt 400 MB).
 const fs = require('fs');
@@ -13,6 +13,8 @@ const DIR = path.join(path.dirname(config.dbPath), 'bios');   // data/bios/<2 k�
 const TMP = path.join(DIR, 'tmp');                             // file đang tải lên / đang nhận kết quả
 const SERVICE = new URL(process.env.BIOS_SERVICE_URL || 'http://127.0.0.1:8765');
 const MAX_MB = 64;
+const TTL_HOURS = 24;                                          // file tải lên + file kết quả chỉ lưu tạm 24 giờ
+const LOG_DIR = path.join(__dirname, '..', 'logs');            // log PM2 của chicong-bios: logs/bios-out[-N].log, bios-error[-N].log
 const REGIONS = ['ME', 'GbE', 'BIOS', 'Descriptor', 'PDR', 'EC', 'DevExp', 'BIOS2', 'IE', 'PTT'];
 
 fs.mkdirSync(TMP, { recursive: true, mode: 0o700 });
@@ -39,10 +41,66 @@ async function store(tmpPath, origName, kind = 'upload') {
     fs.chmodSync(dest, 0o400); // chỉ đọc: không ai ghi đè được bản dump gốc
   }
   db.prepare('INSERT OR IGNORE INTO bios_files (sha1, size, orig_name, kind) VALUES (?, ?, ?, ?)').run(sha1, size, String(origName || '').slice(0, 200) || null, kind);
+  // tải lại file đã hết hạn / đang lưu: tính lại 24 giờ từ bây giờ
+  db.prepare(`UPDATE bios_files SET expires_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+${TTL_HOURS} hours'), deleted_at = NULL WHERE sha1 = ?`).run(sha1);
   return db.prepare('SELECT * FROM bios_files WHERE sha1 = ?').get(sha1);
 }
 
 const getFile = id => db.prepare('SELECT * FROM bios_files WHERE id = ?').get(id);
+// File còn trên máy chủ (chưa quá 24 giờ) — dùng cho các thao tác trên file đã tải lên trước đó
+function liveFile(id) {
+  const f = getFile(id);
+  if (!f) throw httpErr('Không thấy file đã tải lên — chọn lại file', 404);
+  if (f.deleted_at || !fs.existsSync(filePath(f.sha1))) throw httpErr(`File "${f.orig_name || f.sha1}" đã tự xóa (chỉ lưu tạm ${TTL_HOURS} giờ) — tải file lên lại`, 410);
+  return f;
+}
+
+// Xóa file hết hạn (giữ dòng bios_files / nhật ký để còn xem lịch sử) + file tạm bỏ dở quá 2 giờ
+function purgeExpired() {
+  const rows = db.prepare(`SELECT id, sha1 FROM bios_files WHERE deleted_at IS NULL AND expires_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`).all();
+  const mark = db.prepare(`UPDATE bios_files SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`);
+  let n = 0;
+  for (const r of rows) {
+    try { fs.unlinkSync(filePath(r.sha1)); n++; } catch (e) { if (e.code !== 'ENOENT') { console.error('[bios] xóa file', r.sha1, e.message); continue; } }
+    mark.run(r.id);
+  }
+  try {
+    for (const f of fs.readdirSync(TMP)) {
+      const p = path.join(TMP, f);
+      if (Date.now() - fs.statSync(p).mtimeMs > 2 * 3600e3) fs.unlinkSync(p);
+    }
+  } catch (e) { console.error('[bios] dọn tmp', e.message); }
+  if (n) console.log(`[bios] đã xóa ${n} file BIOS quá ${TTL_HOURS} giờ`);
+  return n;
+}
+setTimeout(purgeExpired, 20e3).unref();
+setInterval(purgeExpired, 15 * 60e3).unref();
+
+// Log dịch vụ Python (PM2): ghép log thường + log lỗi (request của http.server ghi ra stderr), lấy phần cuối
+function serviceLog({ lines = 300, hideHealth = true } = {}) {
+  let names = [];
+  try { names = fs.readdirSync(LOG_DIR).filter(f => /^bios-(out|error)(-\d+)?\.log$/.test(f)); } catch { /* chưa có log */ }
+  // mỗi loại lấy file mới sửa gần nhất (PM2 thêm số tiến trình vào tên)
+  const pick = kind => names.filter(f => f.startsWith(`bios-${kind}`)).map(f => ({ f, t: fs.statSync(path.join(LOG_DIR, f)).mtimeMs })).sort((a, b) => b.t - a.t)[0];
+  const out = [];
+  for (const kind of ['out', 'error']) {
+    const x = pick(kind);
+    if (!x) continue;
+    const p = path.join(LOG_DIR, x.f), size = fs.statSync(p).size, len = Math.min(size, 256 * 1024);
+    const buf = Buffer.alloc(len), fd = fs.openSync(p, 'r');
+    try { fs.readSync(fd, buf, 0, len, size - len); } finally { fs.closeSync(fd); }
+    const ls = buf.toString('utf8').split('\n');
+    if (size > len) ls.shift(); // dòng đầu có thể bị cắt
+    ls.forEach((l, i) => { if (l.trim()) out.push({ kind, i, line: l }); });
+  }
+  const ts = l => (l.match(/^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)/) || [])[1] || '';
+  // dòng không có giờ (traceback nhiều dòng) dùng giờ của dòng trước trong cùng file
+  let last = { out: '', error: '' };
+  for (const x of out) { x.t = ts(x.line) || last[x.kind]; last[x.kind] = x.t; }
+  out.sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : a.kind === b.kind ? a.i - b.i : 0));
+  const res = out.filter(x => !(hideHealth && /"GET \/health /.test(x.line)));
+  return res.slice(-lines).map(x => ({ kind: x.kind, t: x.t, line: x.line.replace(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d:\s?/, '') }));
+}
 const pathOf = f => filePath(f.sha1);
 
 // ---------- Gọi dịch vụ Python ----------
@@ -123,10 +181,9 @@ function logJob(j) {
     .run({ task_id: null, file2_id: null, file2_name: null, output_id: null, region: null, query: null, result: null, error: null, ...j }).lastInsertRowid;
 }
 
-const JOB_SQL = `SELECT j.*, t.ticket_code, t.device_model, f1.sha1 f1_sha1, f1.size f1_size, f2.sha1 f2_sha1, o.sha1 out_sha1, o.orig_name out_name, o.size out_size
-  FROM bios_jobs j LEFT JOIN tasks t ON t.id = j.task_id LEFT JOIN bios_files f1 ON f1.id = j.file1_id LEFT JOIN bios_files f2 ON f2.id = j.file2_id LEFT JOIN bios_files o ON o.id = j.output_id`;
+const JOB_SQL = `SELECT j.*, f1.size f1_size, f1.deleted_at f1_del, f2.size f2_size, f2.deleted_at f2_del, o.orig_name out_name, o.size out_size, o.deleted_at out_del
+  FROM bios_jobs j LEFT JOIN bios_files f1 ON f1.id = j.file1_id LEFT JOIN bios_files f2 ON f2.id = j.file2_id LEFT JOIN bios_files o ON o.id = j.output_id`;
 const recentJobs = (limit = 30) => db.prepare(`${JOB_SQL} ORDER BY j.id DESC LIMIT ?`).all(limit);
-const jobsOfTask = taskId => db.prepare(`${JOB_SQL} WHERE j.task_id = ? ORDER BY j.id DESC`).all(taskId);
 
 // Chuyển thông tin máy: chuẩn hóa yêu cầu từ trình duyệt -> spec cho bios_info.transfer
 function infoSpec(b) {
@@ -144,4 +201,4 @@ function fixedName(orig, region) {
   return `${base}_${region}_fixed.bin`;
 }
 
-module.exports = { DIR, TMP, MAX_MB, REGIONS, store, getFile, pathOf, call, health, logJob, recentJobs, jobsOfTask, fixedName, infoSpec, httpErr };
+module.exports = { DIR, TMP, MAX_MB, TTL_HOURS, liveFile, purgeExpired, serviceLog, filePath, REGIONS, store, getFile, pathOf, call, health, logJob, recentJobs, fixedName, infoSpec, httpErr };
