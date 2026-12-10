@@ -122,11 +122,17 @@
     // Co phiếu cho vừa 1 trang A4 (vùng in 186 × 273 mm, lề 12 mm): đo chiều cao ở đúng bề rộng khi in rồi đặt --fit
     (function () {
       var MM = 96 / 25.4, W = 186 * MM, H = 271 * MM;
-      // co tỉ lệ z: bề rộng thật khi chưa co là W / z (chữ nhỏ đi thì mỗi dòng chứa nhiều chữ hơn) -> tìm z lớn nhất vừa trang
+      // tìm tỉ lệ co z lớn nhất vừa trang: khi in, phiếu co z vẫn trải hết bề rộng W (bề rộng trước khi co là W / z)
       function fit() {
         var el = document.querySelector('.sheet');
         var old = el.style.cssText;
-        var tall = function (z) { el.style.cssText = 'width:' + (W / z) + 'px;max-width:none;padding:0;zoom:1'; return el.scrollHeight * z > H; };
+        // đo chiều cao thật sau khi co (trình duyệt làm tròn cỡ chữ nên không tỉ lệ đúng z) bằng mốc đặt ngay sau phiếu
+        var mark = document.createElement('div');
+        el.parentNode.insertBefore(mark, el.nextSibling);
+        var tall = function (z) {
+          el.style.cssText = 'width:' + (W / z) + 'px;max-width:none;padding:0;margin:0;zoom:' + z;
+          return mark.getBoundingClientRect().top - el.getBoundingClientRect().top > H * 0.98;
+        };
         var z = 1;
         if (tall(1)) {
           var lo = 0.5, hi = 1;
@@ -134,6 +140,7 @@
           z = Math.floor(lo * 1000) / 1000;
         }
         el.style.cssText = old;
+        mark.remove();
         document.documentElement.style.setProperty('--fit', z);
       }
       fit();
