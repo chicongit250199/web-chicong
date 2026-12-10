@@ -16,30 +16,32 @@
   <style>
     @page { size: A4; margin: 12mm; }
     body { font: 13px/1.45 "Times New Roman", Times, serif; color: #111; background: #fff; margin: 0; }
-    .sheet { max-width: 190mm; margin: 0 auto; padding: 8mm 0; }
-    .head { display: flex; align-items: center; gap: 14px; border-bottom: 2px solid #c00; padding-bottom: 8px; }
-    .head img { height: 64px; width: auto; }
+    .sheet { max-width: 186mm; margin: 0 auto; padding: 8mm 0; }
+    .head { display: flex; align-items: center; gap: 14px; border-bottom: 2px solid #c00; padding-bottom: 6px; }
+    .head img { height: 56px; width: auto; }
     .brand { font-size: 22px; font-weight: 700; color: #c00; letter-spacing: .5px; }
     .muted { color: #333; font-size: 12px; }
-    h1 { text-align: center; font-size: 19px; margin: 14px 0 2px; }
+    h1 { text-align: center; font-size: 19px; margin: 10px 0 2px; }
     .date { text-align: center; font-style: italic; }
-    .code { text-align: center; font-size: 14px; margin: 2px 0 10px; }
+    .code { text-align: center; font-size: 14px; margin: 2px 0 8px; }
     .info { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 20px; margin-bottom: 6px; }
     table { width: 100%; border-collapse: collapse; margin-top: 6px; }
-    th, td { border: 1px solid #555; padding: 4px 5px; vertical-align: top; }
+    th, td { border: 1px solid #555; padding: 3px 5px; vertical-align: top; }
+    table.items { font-size: 12.5px; line-height: 1.35; }
     th { background: #f1f1f1; font-weight: 700; text-align: center; }
     td.r { text-align: right; white-space: nowrap; } td.c { text-align: center; white-space: nowrap; }
     .sum td { border: none; padding: 2px 5px; } .sum td:first-child { text-align: right; width: 70%; }
     .sum .big { font-size: 15px; font-weight: 700; }
     .words { margin: 6px 0; font-style: italic; }
     .note { white-space: pre-line; font-size: 12px; margin-top: 8px; }
-    .sign { display: flex; justify-content: space-around; margin-top: 18px; text-align: center; }
-    .sign p { margin: 0; } .sign .space { height: 64px; }
+    .sign { display: flex; justify-content: space-around; margin-top: 12px; text-align: center; break-inside: avoid; }
+    .sign p { margin: 0; } .sign .space { height: 56px; }
     .actions { text-align: center; margin: 14px; } .actions a, .actions button { margin: 0 4px; padding: 7px 14px; font-size: 14px; cursor: pointer; }
     .actions .primary { background: #c00; color: #fff; border: 1px solid #a00; border-radius: 4px; font-weight: 600; }
     .actions .copies { font-size: 13px; margin: 0 6px; } .actions .copies input { width: 76px; padding: 4px; }
     .psmsg { font-size: 13px; margin-top: 6px; min-height: 1em; }
-    @media print { .actions { display: none; } .sheet { padding: 0; } }
+    /* In: luôn nằm trên 1 trang A4 — script bên dưới đo nội dung, dài quá thì co nhỏ (--fit) */
+    @media print { .actions { display: none; } .sheet { padding: 0; max-width: none; zoom: var(--fit, 1); } }
   </style>
 </head>
 <body>
@@ -72,8 +74,8 @@
     </div>
     <div><%= T.greet %></div>
 
-    <table>
-      <thead><tr><th style="width:34px"><%= T.no %></th><th><%= T.comp %></th><th style="width:36px"><%= T.qty %></th><th style="width:86px"><%= T.unit %></th><th style="width:96px"><%= T.amount %></th><th style="width:72px"><%= T.war %></th><th style="width:120px"><%= T.note %></th></tr></thead>
+    <table class="items">
+      <thead><tr><th style="width:30px"><%= T.no %></th><th><%= T.comp %></th><th style="width:30px"><%= T.qty %></th><th style="width:78px"><%= T.unit %></th><th style="width:86px"><%= T.amount %></th><th style="width:66px"><%= T.war %></th><th style="width:88px"><%= T.note %></th></tr></thead>
       <tbody>
         <% items.forEach((l, i) => { %>
           <tr><td class="c"><%= i + 1 %></td><td><%= l.label %></td><td class="c"><%= l.qty %></td><td class="r"><%= n(l.price) %></td><td class="r"><%= n(l.amount) %></td>
@@ -116,7 +118,31 @@
       <div><p><strong><%= T.cust %></strong></p><p class="muted"><%= T.sign %></p><div class="space"></div><p><%= b.customer_name || '' %></p></div>
     </div>
   </div>
-  <script nonce="<%= nonce %>">document.getElementById('print-btn').onclick = function () { window.print(); };</script>
+  <script nonce="<%= nonce %>">
+    // Co phiếu cho vừa 1 trang A4 (vùng in 186 × 273 mm, lề 12 mm): đo chiều cao ở đúng bề rộng khi in rồi đặt --fit
+    (function () {
+      var MM = 96 / 25.4, W = 186 * MM, H = 271 * MM;
+      // co tỉ lệ z: bề rộng thật khi chưa co là W / z (chữ nhỏ đi thì mỗi dòng chứa nhiều chữ hơn) -> tìm z lớn nhất vừa trang
+      function fit() {
+        var el = document.querySelector('.sheet');
+        var old = el.style.cssText;
+        var tall = function (z) { el.style.cssText = 'width:' + (W / z) + 'px;max-width:none;padding:0;zoom:1'; return el.scrollHeight * z > H; };
+        var z = 1;
+        if (tall(1)) {
+          var lo = 0.5, hi = 1;
+          for (var i = 0; i < 10; i++) { var mid = (lo + hi) / 2; if (tall(mid)) hi = mid; else lo = mid; }
+          z = Math.floor(lo * 1000) / 1000;
+        }
+        el.style.cssText = old;
+        document.documentElement.style.setProperty('--fit', z);
+      }
+      fit();
+      if (document.fonts) document.fonts.ready.then(fit);
+      window.addEventListener('load', fit);
+      window.addEventListener('beforeprint', fit);
+    })();
+    document.getElementById('print-btn').onclick = function () { window.print(); };
+  </script>
   <script src="/js/print-server.js" defer></script>
 </body>
 </html>
