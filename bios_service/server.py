@@ -1,5 +1,6 @@
 # POST /analyze (raw body .bin) | POST /find?text=ABC (raw body)
 # POST /compare (multipart: a, b) | POST /transplant?region=ME (multipart: target, donor) -> .bin
+# POST /info (raw body) | POST /transfer_info[?apply=1] (multipart: old, new, spec JSON) -> JSON xem trước / .bin
 # GET /health
 import argparse
 import json
@@ -9,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 import bios_core
+import bios_info
 
 MAX_SIZE = 70 * 1024 * 1024
 
@@ -56,6 +58,15 @@ class Handler(BaseHTTPRequestHandler):
                 out = bios_core.transplant(f["target"], f["donor"], q.get("region", "ME"))
                 return self._send(200, out, "application/octet-stream",
                                   {"Content-Disposition": 'attachment; filename="fixed.bin"'})
+            if url.path == "/info":
+                return self._send(200, bios_info.read_info(body))
+            if url.path == "/transfer_info":
+                f = parse_multipart(self.headers, body)
+                p = bios_info.transfer(f["old"], f["new"], json.loads(f["spec"].decode("utf-8")))
+                if q.get("apply") == "1":
+                    return self._send(200, bytes(p.out), "application/octet-stream",
+                                      {"Content-Disposition": 'attachment; filename="info_fixed.bin"'})
+                return self._send(200, p.result())
             self._send(404, {"error": "not found"})
         except (ValueError, KeyError) as e:
             self._send(400, {"error": str(e)})

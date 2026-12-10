@@ -1,5 +1,5 @@
 <%- include('../app/_top') %>
-<% const ACT = { analyze: 'Kiểm tra file', compare: 'So sánh 2 file', transplant: 'Chép vùng', find: 'Tìm chuỗi' }; %>
+<% const ACT = { analyze: 'Kiểm tra file', compare: 'So sánh 2 file', transplant: 'Chép vùng', info: 'Chuyển thông tin máy', find: 'Tìm chuỗi' }; %>
 <div x-data="biosPage(<%= JSON.stringify({ tab, task: task || null, maxMb }) %>)">
 <div class="page-title">
   <h1><%- icon('cpu', 'h-6 w-6 text-brand-600') %>Fix BIOS</h1>
@@ -127,7 +127,72 @@
   </template>
 </section>
 
-<%# ---- 4. Tìm chuỗi ---- %>
+<%# ---- 4. Chuyển thông tin máy: SN, MAC, key OEM từ dump lỗi sang file chạy ok ---- %>
+<section x-show="tab === 'info'" x-cloak class="card space-y-4">
+  <p class="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900">Đưa thông tin của máy khách (SN, MAC, key Windows OEM…) từ <b>file dump lỗi</b> sang <b>file chạy ok</b> (dump của máy cùng main hoặc file BIOS sạch). Hai file phải cùng mainboard, cùng dung lượng chip. Bấm <b>Xem trước</b> để xem từng chỗ sẽ sửa rồi mới ghi. File gốc giữ nguyên, kết quả là file mới.</p>
+  <form x-ref="infoForm" @submit.prevent="infoPreview($el)" @input="info.plan = null" @change="info.plan = null" class="space-y-4">
+    <div class="grid gap-3 sm:grid-cols-2">
+      <label class="block"><span class="label req">File dump lỗi (của máy khách)</span><input type="file" name="old" accept=".bin,.rom,.BIN,.ROM,application/octet-stream" required class="input p-1.5 text-sm"></label>
+      <label class="block"><span class="label req">File chạy ok</span><input type="file" name="new" accept=".bin,.rom,.BIN,.ROM,application/octet-stream" required class="input p-1.5 text-sm"></label>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="label mb-0">Hãng máy:</span>
+      <template x-for="(p, k) in VENDORS" :key="k">
+        <button type="button" @click="setVendor(k)" class="rounded-lg px-3 py-1.5 text-sm ring-1" :class="info.vendor === k ? 'bg-brand-600 text-white ring-brand-600' : 'ring-slate-300 hover:bg-brand-50 dark:ring-slate-600 dark:hover:bg-slate-800'" x-text="p.name"></button>
+      </template>
+    </div>
+    <div class="space-y-2">
+      <div class="hidden gap-2 text-xs text-slate-500 sm:grid sm:grid-cols-[10rem_1fr_1fr_2rem]"><span>Thông tin</span><span>Giá trị của máy khách (trên tem / trong BIOS cũ)</span><span>Giá trị đang có trong file chạy ok (nếu biết)</span><span></span></div>
+      <template x-for="(s, i) in info.strings" :key="i">
+        <div class="grid gap-2 sm:grid-cols-[10rem_1fr_1fr_2rem] sm:items-center">
+          <input x-model="s.label" class="input py-1.5 text-sm font-semibold" maxlength="40">
+          <input x-model="s.value" class="input py-1.5 font-mono text-sm uppercase placeholder:normal-case" maxlength="64" :placeholder="s.hint || 'Giá trị của máy khách'">
+          <input x-model="s.donor" class="input py-1.5 font-mono text-sm uppercase placeholder:normal-case" maxlength="64" placeholder="Để trống: tự tìm">
+          <button type="button" @click="info.strings.splice(i, 1); info.plan = null" class="text-slate-400 hover:text-red-600" title="Bỏ dòng"><%- icon('x', 'h-4 w-4') %></button>
+        </div>
+      </template>
+      <button type="button" x-show="info.strings.length < 8" @click="info.strings.push({ label: 'Chuỗi khác', value: '', donor: '' })" class="text-sm font-medium text-brand-700 hover:underline dark:text-brand-300">+ Thêm chuỗi (UUID dạng chữ, asset tag, MAC dạng chữ…)</button>
+    </div>
+    <div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+      <label class="flex items-center gap-2"><input type="checkbox" x-model="info.mac" class="h-4 w-4 accent-brand-600"> MAC LAN (vùng GbE Intel)</label>
+      <label x-show="info.mac" class="flex items-center gap-2">MAC trên tem <span class="text-slate-400">(để trống: lấy từ dump lỗi)</span>
+        <input x-model="info.mac_value" class="input w-48 py-1 font-mono text-sm uppercase placeholder:normal-case" placeholder="AA:BB:CC:DD:EE:FF" maxlength="20"></label>
+      <label class="flex items-center gap-2"><input type="checkbox" x-model="info.key" class="h-4 w-4 accent-brand-600"> Key Windows OEM (bảng MSDM)</label>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <button class="btn-secondary" :disabled="busy"><%- icon('search', 'h-4 w-4') %><span x-text="busy && !info.plan ? 'Đang đọc…' : 'Xem trước'"></span></button>
+      <button type="button" x-show="info.plan && info.plan.changed" @click="infoApply()" class="btn-primary" :disabled="busy"><%- icon('download', 'h-4 w-4') %><span x-text="busy ? 'Đang ghi…' : 'Ghi & tải file'"></span></button>
+    </div>
+  </form>
+  <template x-if="info.plan">
+    <div class="space-y-3 text-sm">
+      <dl class="grid gap-x-6 gap-y-1 rounded-lg bg-slate-50 px-3 py-2 sm:grid-cols-2 dark:bg-slate-800/50">
+        <div><dt class="inline text-slate-500">Dump lỗi — MAC: </dt><dd class="inline font-mono font-semibold" x-text="info.plan.old_info.mac || '—'"></dd></div>
+        <div><dt class="inline text-slate-500">Dump lỗi — Key OEM: </dt><dd class="inline font-mono font-semibold" x-text="info.plan.old_info.key || '—'"></dd></div>
+        <div><dt class="inline text-slate-500">File kết quả — MAC: </dt><dd class="inline font-mono font-semibold" x-text="info.plan.new_info.mac || '—'"></dd></div>
+        <div><dt class="inline text-slate-500">File kết quả — Key OEM: </dt><dd class="inline font-mono font-semibold" x-text="info.plan.new_info.key || '—'"></dd></div>
+      </dl>
+      <template x-for="w in info.plan.warnings" :key="w"><p class="rounded-lg bg-amber-50 px-3 py-2 text-amber-800 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900" x-text="'⚠ ' + w"></p></template>
+      <p x-show="!info.plan.changed" class="font-semibold">Không có gì để thay đổi.</p>
+      <div x-show="info.plan.changes.length" class="tbl-wrap"><table class="tbl">
+        <thead><tr><th>Thông tin</th><th>Vị trí</th><th>Vùng</th><th>Đang là</th><th>Sẽ thành</th><th>Cách làm</th></tr></thead>
+        <tbody><template x-for="(c, i) in info.plan.changes" :key="i"><tr>
+          <td class="font-semibold" x-text="c.field"></td><td class="font-mono text-xs" x-text="hex(c.offset)"></td><td x-text="c.region"></td>
+          <td class="break-all font-mono text-xs text-red-700 dark:text-red-400" x-text="c.before"></td><td class="break-all font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-400" x-text="c.after"></td>
+          <td class="text-xs" x-text="c.how"></td></tr></template></tbody>
+      </table></div>
+      <template x-if="info.done">
+        <div class="space-y-2">
+          <p class="rounded-lg bg-emerald-50 px-3 py-2 text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-900">✓ Đã tạo file <b x-text="info.done.output.name"></b> — đã tải về. Nạp xong vào máy kiểm tra lại SN / MAC / key trong BIOS và Windows.</p>
+          <a :href="info.done.download" class="btn-secondary px-3 py-1.5 text-sm"><%- icon('download', 'h-4 w-4') %><span x-text="'Tải lại ' + info.done.output.name"></span></a>
+          <p class="text-xs text-slate-500" x-text="'SHA1 kết quả: ' + info.done.output.sha1 + ' · Đã lưu nhật ký #' + info.done.job_id"></p>
+        </div>
+      </template>
+    </div>
+  </template>
+</section>
+
+<%# ---- 5. Tìm chuỗi ---- %>
 <section x-show="tab === 'find'" x-cloak class="card space-y-4">
   <form @submit.prevent="run('find', $el)" class="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
     <label class="block"><span class="label req">File .bin</span><input type="file" name="file" accept=".bin,.rom,.BIN,.ROM,application/octet-stream" required class="input p-1.5 text-sm"></label>

@@ -69,7 +69,7 @@ function handler(action, fields, fn) {
 router.get('/bios', nav, async (req, res) => {
   const task = /^\d+$/.test(req.query.task || '') ? db.prepare('SELECT id, ticket_code, device_model, customer_name FROM tasks WHERE id = ?').get(req.query.task) : null;
   res.render('staff/bios', {
-    title: 'Fix BIOS', tab: ['analyze', 'compare', 'transplant', 'find'].includes(req.query.tab) ? req.query.tab : 'analyze',
+    title: 'Fix BIOS', tab: ['analyze', 'compare', 'transplant', 'info', 'find'].includes(req.query.tab) ? req.query.tab : 'analyze',
     jobs: bios.recentJobs(30), online: await bios.health(), regions: bios.REGIONS, maxMb: bios.MAX_MB, task,
     scripts: ['/js/bios.js'],
   });
@@ -117,6 +117,54 @@ router.post('/bios/find', ...handler('find', [{ name: 'file', maxCount: 1 }], as
   const r = await bios.call('/find?text=' + encodeURIComponent(text), { rawPath: bios.pathOf(files.file) });
   return { result: { text, hits: r.data.hits || [] }, log: { query: text } };
 }));
+
+// ---------- 5. Chuyển thông tin máy (SN, MAC, key OEM) từ dump lỗi sang file chạy ok ----------
+const infoParts = (oldF, newF, spec) => [{ name: 'old', path: bios.pathOf(oldF) }, { name: 'new', path: bios.pathOf(newF) }, { name: 'spec', data: JSON.stringify(spec) }];
+
+// Bước 1 — xem trước: tải 2 file lên (lưu theo sha1), trả về danh sách sẽ thay đổi. Chưa ghi gì, chưa ghi nhật ký.
+router.post('/bios/info/preview', withUpload([{ name: 'old', maxCount: 1 }, { name: 'new', maxCount: 1 }]), async (req, res) => {
+  if (!fileOf(req, 'old') || !fileOf(req, 'new')) { cleanup(req); return res.status(422).json({ error: 'Chưa chọn đủ 2 file .bin' }); }
+  try {
+    let spec = {};
+    try { spec = JSON.parse(req.body.spec || '{}'); } catch { /* rỗng */ }
+    spec = bios.infoSpec(spec);
+    const f = {};
+    for (const k of ['old', 'new']) { const up = fileOf(req, k); f[k] = { ...(await bios.store(up.path, origName(up), 'upload')), name: origName(up) }; }
+    if (f.old.id === f.new.id) throw bios.httpErr('Hai file giống hệt nhau');
+    const r = await bios.call('/transfer_info', { parts: infoParts(f.old, f.new, spec) });
+    res.json({ ok: true, ...r.data, old_file: { id: f.old.id, name: f.old.name }, new_file: { id: f.new.id, name: f.new.name } });
+  } catch (e) {
+    cleanup(req);
+    if (!e.status) console.error('[bios]', e);
+    res.status(e.status || 500).json({ error: e.status ? e.message : 'Lỗi xử lý file: ' + e.message });
+  }
+});
+
+// Bước 2 — ghi: dùng lại 2 file đã lưu (không tải lại), tạo <tên file ok>_info_fixed.bin, ghi nhật ký
+router.post('/bios/info/apply', async (req, res) => {
+  const b = req.body || {};
+  const oldF = bios.getFile(b.old_id), newF = bios.getFile(b.new_id);
+  const job = { action: 'info', task_id: taskIdOf(req), user_id: req.user.id, staff_name: req.user.full_name };
+  try {
+    if (!oldF || !newF) throw bios.httpErr('Không thấy file đã tải lên — bấm Xem trước lại', 404);
+    const oldName = String(b.old_name || oldF.orig_name || 'dump_loi.bin').slice(0, 200), newName = String(b.new_name || newF.orig_name || 'file_ok.bin').slice(0, 200);
+    Object.assign(job, { file1_id: oldF.id, file1_name: oldName, file2_id: newF.id, file2_name: newName });
+    const spec = bios.infoSpec(b);
+    const plan = (await bios.call('/transfer_info', { parts: infoParts(oldF, newF, spec) })).data;
+    if (!plan.changed) throw bios.httpErr('Không có gì để thay đổi — file chạy ok đã mang đúng thông tin này');
+    const tmp = path.join(bios.TMP, `${Date.now()}-${crypto.randomBytes(6).toString('hex')}.out`);
+    try { await bios.call('/transfer_info?apply=1', { parts: infoParts(oldF, newF, spec), toFile: tmp }); } catch (e) { fs.unlink(tmp, () => {}); throw e; }
+    const name = bios.fixedName(newName, 'info');
+    const out = await bios.store(tmp, name, 'result');
+    const result = { spec, changes: plan.changes, warnings: plan.warnings, new_info: plan.new_info, output: { id: out.id, sha1: out.sha1, size: out.size, name } };
+    const id = bios.logJob({ ...job, output_id: out.id, query: spec.strings.map(s => `${s.label}: ${s.value}`).join(', ').slice(0, 300) || null, result: JSON.stringify(result).slice(0, 200000) });
+    res.json({ ok: true, job_id: id, ...result, download: `/staff/bios/file/${out.id}?name=${encodeURIComponent(name)}` });
+  } catch (e) {
+    if (job.file1_id) bios.logJob({ ...job, error: String(e.message).slice(0, 500) });
+    if (!e.status) console.error('[bios]', e);
+    res.status(e.status || 500).json({ error: e.status ? e.message : 'Lỗi xử lý file: ' + e.message });
+  }
+});
 
 // Tải file (gốc / kết quả). name: tên tải về (mặc định tên lúc lưu)
 router.get('/bios/file/:id', (req, res, next) => {

@@ -55,7 +55,7 @@ function call(endpoint, { rawPath, parts, toFile } = {}) {
       pieces = [];
       for (const p of parts) {
         pieces.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${p.name}"; filename="${p.name}.bin"\r\nContent-Type: application/octet-stream\r\n\r\n`));
-        pieces.push({ path: p.path });
+        pieces.push(p.data ? Buffer.from(p.data) : { path: p.path }); // data: phần nhỏ (JSON) gửi kèm
         pieces.push(Buffer.from('\r\n'));
       }
       pieces.push(Buffer.from(`--${boundary}--\r\n`));
@@ -126,10 +126,20 @@ const JOB_SQL = `SELECT j.*, t.ticket_code, t.device_model, f1.sha1 f1_sha1, f1.
 const recentJobs = (limit = 30) => db.prepare(`${JOB_SQL} ORDER BY j.id DESC LIMIT ?`).all(limit);
 const jobsOfTask = taskId => db.prepare(`${JOB_SQL} WHERE j.task_id = ? ORDER BY j.id DESC`).all(taskId);
 
+// Chuyển thông tin máy: chuẩn hóa yêu cầu từ trình duyệt -> spec cho bios_info.transfer
+function infoSpec(b) {
+  const strings = (Array.isArray(b.strings) ? b.strings : []).slice(0, 8)
+    .map(s => ({ label: String(s.label || 'Chuỗi').trim().slice(0, 40), value: String(s.value || '').trim().slice(0, 64), donor: String(s.donor || '').trim().slice(0, 64) }))
+    .filter(s => s.value);
+  const spec = { mac: !!b.mac, mac_value: String(b.mac_value || '').trim().slice(0, 20), key: !!b.key, strings };
+  if (!spec.mac && !spec.key && !strings.length) throw httpErr('Chọn ít nhất 1 thông tin cần chuyển (MAC, key, hoặc nhập SN...)');
+  return spec;
+}
+
 // Tên file kết quả chép vùng: <tên gốc>_<vùng>_fixed.bin
 function fixedName(orig, region) {
   const base = String(orig || 'bios').replace(/\.[^.\\/]+$/, '').replace(/[\\/:*?"<>|\r\n]+/g, '_').slice(0, 120) || 'bios';
   return `${base}_${region}_fixed.bin`;
 }
 
-module.exports = { DIR, TMP, MAX_MB, REGIONS, store, getFile, pathOf, call, health, logJob, recentJobs, jobsOfTask, fixedName, httpErr };
+module.exports = { DIR, TMP, MAX_MB, REGIONS, store, getFile, pathOf, call, health, logJob, recentJobs, jobsOfTask, fixedName, infoSpec, httpErr };
