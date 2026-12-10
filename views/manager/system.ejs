@@ -744,7 +744,7 @@
             <tr>
               <td class="font-mono font-semibold" x-text="a.name"></td>
               <td>
-                <template x-if="edit !== a.name"><span><span x-text="a.full_name || a.staff_name || (a.name === 'kho' ? 'Tài khoản chung' : '—')"></span>
+                <template x-if="edit !== a.name"><span><span x-text="a.full_name || a.staff_name || (a.name === 'data' ? 'Tài khoản chung' : '—')"></span>
                   <span x-show="a.staff_name" class="block text-xs text-slate-500" x-text="'NV: ' + a.staff_name"></span>
                   <span x-show="a.note" class="block text-xs text-slate-500" x-text="a.note"></span></span></template>
                 <template x-if="edit === a.name"><div class="space-y-1">

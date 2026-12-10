@@ -6,7 +6,7 @@
 import grp, json, os, pwd, re, subprocess, sys
 
 MARK = "kho-share"
-GROUP = "kho"
+GROUP = "data"
 SHARE = "Data"
 MOUNT = "/srv/kho"
 STATE = "/etc/samba/kho-quyen.json"       # {"readonly": [...]}
