@@ -36,8 +36,8 @@
 <div class="tbl-wrap"><table class="tbl">
   <thead><tr><th>Lúc</th><th>Người làm</th><th>Thao tác</th><th>File</th><th>Kết quả</th></tr></thead>
   <tbody>
-    <% jobs.forEach(j => { const b = brief(j); %>
-      <tr>
+    <% jobs.forEach((j, ji) => { const b = brief(j); %>
+      <tr<%- ji >= 5 ? ' x-show="histAll" x-cloak' : '' %>>
         <td class="whitespace-nowrap text-xs"><%= fmt.datetime(j.created_at) %></td>
         <td class="whitespace-nowrap text-xs"><%= j.staff_name || '' %></td>
         <td class="whitespace-nowrap"><%= ACTN[j.action] || j.action %></td>
@@ -51,4 +51,5 @@
     <% }) %>
   </tbody>
 </table></div>
+<% if (jobs.length > 5) { %><button type="button" class="mt-2 text-sm text-brand-700 hover:underline dark:text-brand-300" @click="histAll = !histAll" x-text="histAll ? 'Thu gọn' : 'Xem thêm <%= jobs.length - 5 %> lần cũ hơn'"></button><% } %>
 <% } %>

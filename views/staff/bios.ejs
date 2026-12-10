@@ -543,7 +543,7 @@
 </section>
 
 <%# ---- Lịch sử xử lý ---- %>
-<section class="card mt-4">
+<section class="card mt-4" x-data="{ histAll: false }">
   <h2 class="mb-2 font-semibold">Lịch sử xử lý gần đây</h2>
   <%- include('_bios_jobs', { jobs, hexLinks: true }) %>
 </section>
