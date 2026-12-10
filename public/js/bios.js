@@ -59,7 +59,7 @@ window.biosPage = function (o) {
     },
     sessionFiles: [],
     // ---- File đang làm ----
-    cur: null, drag: false, uploading: 0,
+    cur: null, drag: false, uploading: 0, panel: '',
     needCur: function () { if (this.cur) return true; this.err = 'Chọn file BIOS ở ô "File BIOS đang làm" phía trên trước.'; return false; },
     setCur: function (f) {
       this.cur = f ? { id: f.id, name: f.name, size: f.size } : null;
@@ -291,10 +291,23 @@ window.biosPanel = function () {
   return {
     pane: 'hex', files: [], cur: null, regions: {}, sel: null, mark: null, gotoText: '', q: '', mode: 'text', msg: '', searching: false,
     cache: {}, pending: {}, logLines: [], showHealth: false, follow: true, logAt: '', timer: null, raf: 0,
+    // Ẩn mặc định; khi ẩn: không vẽ hex, không tải dữ liệu, không hỏi log (ngủ cho nhẹ)
+    open: false,
     init: function () {
       var self = this;
-      new ResizeObserver(function () { self.render(); }).observe(this.$refs.view);
-      this.timer = setInterval(function () { if (self.pane === 'log' && !document.hidden) self.loadLog(true); }, 4000);
+      new ResizeObserver(function () { if (self.open) self.render(); }).observe(this.$refs.view);
+      this.timer = setInterval(function () { if (self.open && self.pane === 'log' && !document.hidden) self.loadLog(true); }, 4000);
+      var p = ''; try { p = localStorage.getItem('bios_panel') || ''; } catch (e) { /* */ }
+      this.$nextTick(function () { self.setOpen(p); });
+    },
+    setOpen: function (p) {
+      var self = this;
+      this.open = !!p;
+      if (p) this.pane = p;
+      try { localStorage.setItem('bios_panel', p || ''); } catch (e) { /* */ }
+      window.dispatchEvent(new CustomEvent('bios-panel-state', { detail: { open: this.open, pane: this.pane } }));
+      if (!p) return;
+      this.$nextTick(function () { if (self.pane === 'hex') self.render(); else self.loadLog(); });
     },
     size: function (n) { return n >= 1048576 ? (Math.round(n / 104857.6) / 10) + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : n + ' B'; },
     hex8: function (n) { return '0x' + Number(n).toString(16).toUpperCase().padStart(8, '0'); },
@@ -311,13 +324,14 @@ window.biosPanel = function () {
       if (!this.files.some(function (x) { return x.id === f.id; })) this.files = [f].concat(this.files).slice(0, 30);
       if (this.cur && this.cur.id === f.id) return;
       this.cur = this.files.find(function (x) { return x.id === f.id; });
-      this.cache = {}; this.pending = {}; this.sel = null; this.mark = null; this.msg = ''; this.pane = 'hex';
+      this.cache = {}; this.pending = {}; this.sel = null; this.mark = null; this.msg = ''; if (!this.open) this.pane = 'hex';
       var self = this;
       this.$nextTick(function () { self.$refs.view.scrollTop = 0; self.render(); });
     },
     gotoEvent: function (d) {
       var f = this.files.find(function (x) { return x.id === d.id; });
       if (!f) return;
+      if (!this.open || this.pane !== 'hex') this.setOpen('hex');
       this.openFile(f);
       var self = this;
       this.$nextTick(function () { self.goto(d.offset, d.length); });
@@ -335,6 +349,7 @@ window.biosPanel = function () {
     },
     scrollToRow: function (r) {
       var g = this.geom(), maxTop = g.H - g.vh;
+      this.$refs.spacer.style.height = g.H + 'px';   // khung vừa mở (lúc ẩn chưa vẽ) -> dựng chiều cao trước khi cuộn
       r = Math.max(0, Math.min(r, g.rows - g.vis));
       g.v.scrollTop = g.real <= MAXH ? r * ROW : (g.rows > g.vis ? r / (g.rows - g.vis) * maxTop : 0);
     },
@@ -367,7 +382,7 @@ window.biosPanel = function () {
       this.raf = requestAnimationFrame(function () { self.raf = 0; self.draw(); });
     },
     draw: function () {
-      if (!this.cur || this.pane !== 'hex') return;
+      if (!this.open || !this.cur || this.pane !== 'hex') return;
       var g = this.geom();
       this.$refs.spacer.style.height = g.H + 'px';
       var first = this.firstRow(g), last = Math.min(g.rows, first + g.vis + 2), html = [];

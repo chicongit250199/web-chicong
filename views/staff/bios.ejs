@@ -13,15 +13,19 @@
    const OK = 'rounded-lg bg-emerald-50 px-3 py-2 text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-900';
    const FI = 'accept=".bin,.rom,.BIN,.ROM,application/octet-stream"';
    const LNK = 'cursor-pointer text-brand-700 hover:underline dark:text-brand-300'; %>
-<div x-data="biosPage(<%= JSON.stringify({ tab, maxMb }) %>)">
+<div x-data="biosPage(<%= JSON.stringify({ tab, maxMb }) %>)" @bios-panel-state.window="panel = $event.detail.open ? $event.detail.pane : ''">
 <div class="page-title">
   <h1><%- icon('cpu', 'h-6 w-6 text-brand-600') %>Fix BIOS</h1>
-  <span class="<%= online ? 'badge-green' : 'badge-red' %>" title="Dịch vụ xử lý BIOS trên máy chủ (bios_service)"><%= online ? 'Dịch vụ BIOS đang chạy' : 'Dịch vụ BIOS chưa chạy' %></span>
+  <div class="flex flex-wrap items-center gap-2">
+    <span class="<%= online ? 'badge-green' : 'badge-red' %>" title="Dịch vụ xử lý BIOS trên máy chủ (bios_service)"><%= online ? 'Dịch vụ BIOS đang chạy' : 'Dịch vụ BIOS chưa chạy' %></span>
+    <button type="button" class="rounded-lg px-3 py-1.5 text-sm ring-1" :class="panel === 'hex' ? 'bg-brand-600 text-white ring-brand-600' : 'ring-slate-300 hover:bg-brand-50 dark:ring-slate-600 dark:hover:bg-slate-800'" @click="$dispatch('bios-panel', panel === 'hex' ? '' : 'hex')" title="Khung xem hex kiểu HxD">Hex</button>
+    <button type="button" class="rounded-lg px-3 py-1.5 text-sm ring-1" :class="panel === 'log' ? 'bg-brand-600 text-white ring-brand-600' : 'ring-slate-300 hover:bg-brand-50 dark:ring-slate-600 dark:hover:bg-slate-800'" @click="$dispatch('bios-panel', panel === 'log' ? '' : 'log')" title="Log dịch vụ BIOS">Log</button>
+  </div>
 </div>
 <% if (!online) { %><p class="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800 ring-1 ring-red-200 dark:bg-red-950 dark:text-red-200 dark:ring-red-900">Dịch vụ xử lý BIOS trên máy chủ đang tắt — báo quản lý (chạy <code>pm2 start ecosystem.config.js --only chicong-bios</code>).</p><% } %>
 
 <p class="mb-3 text-xs text-slate-500">File tải lên và file kết quả lưu <b><%= ttlText %></b> trên Data Server rồi tự xóa (dùng lại file thì tính lại từ lần dùng gần nhất).</p>
-<div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,39rem)] xl:items-start">
+<div class="grid gap-4 xl:items-start" :class="panel && 'xl:grid-cols-[minmax(0,1fr)_minmax(0,39rem)]'">
 <div class="min-w-0">
 <%# File đang làm: chọn 1 lần rồi bấm các chức năng %>
 <section class="card mb-3" @dragover.prevent="drag = true" @dragleave.prevent="drag = false" @drop.prevent="drag = false; dropFile($event)" :class="drag && 'ring-2 ring-brand-500'">
@@ -546,11 +550,12 @@
 </div>
 
 <%# ---- Bên phải: khung hex (kiểu HxD) + log dịch vụ BIOS ---- %>
-<aside x-data="biosPanel()" @bios-files.window="addFiles($event.detail)" @hex-open.window="openFile($event.detail)" @hex-goto.window="gotoEvent($event.detail)"
-       class="card flex h-[75vh] min-w-0 flex-col p-0 xl:sticky xl:top-4 xl:h-[calc(100vh-6rem)]">
+<aside x-data="biosPanel()" @bios-files.window="addFiles($event.detail)" @hex-open.window="setOpen('hex'); openFile($event.detail)" @hex-goto.window="gotoEvent($event.detail)" @bios-panel.window="setOpen($event.detail)"
+       x-show="open" x-cloak class="card flex h-[75vh] min-w-0 flex-col p-0 xl:sticky xl:top-4 xl:h-[calc(100vh-6rem)]">
   <div class="flex items-center gap-1 border-b border-slate-200 px-2 pt-2 dark:border-slate-700">
-    <button type="button" class="tab" :class="pane === 'hex' && 'tab-active'" @click="pane = 'hex'; $nextTick(() => render())">Hex</button>
-    <button type="button" class="tab" :class="pane === 'log' && 'tab-active'" @click="pane = 'log'; loadLog()">Log dịch vụ BIOS</button>
+    <button type="button" class="tab" :class="pane === 'hex' && 'tab-active'" @click="setOpen('hex')">Hex</button>
+    <button type="button" class="tab" :class="pane === 'log' && 'tab-active'" @click="setOpen('log')">Log dịch vụ BIOS</button>
+    <button type="button" class="ml-auto mb-1 rounded p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" title="Ẩn khung (ngừng chạy cho nhẹ)" @click="setOpen('')"><%- icon('x', 'h-4 w-4') %></button>
   </div>
 
   <%# Hex %>
