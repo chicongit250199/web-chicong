@@ -54,6 +54,8 @@ function liveFile(id) {
   const f = getFile(id);
   if (!f) throw httpErr('Không thấy file đã tải lên — chọn lại file', 404);
   if (f.deleted_at || !fs.existsSync(filePath(f.sha1))) throw httpErr(`File "${f.orig_name || f.sha1}" đã tự xóa (chỉ lưu ${TTL_TEXT}) — tải file lên lại`, 410);
+  // dùng lại file -> tính lại thời hạn từ bây giờ
+  db.prepare(`UPDATE bios_files SET expires_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+${TTL_HOURS} hours') WHERE id = ?`).run(f.id);
   return f;
 }
 

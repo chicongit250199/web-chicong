@@ -35,17 +35,15 @@ const origName = f => Buffer.from(f.originalname || '', 'latin1').toString('utf8
 // Chạy 1 thao tác: lưu file -> gọi dịch vụ -> ghi nhật ký (cả khi lỗi). fn trả về { result, output_id }
 function handler(action, fields, fn) {
   return [withUpload(fields), async (req, res) => {
-    const need = fields.filter(x => !fileOf(req, x.name));
-    if (need.length) { cleanup(req); return res.status(422).json({ error: 'Chưa chọn đủ file .bin' }); }
     const job = { action, user_id: req.user.id, staff_name: req.user.full_name };
     const files = {};
     try {
-      // lưu file gốc trước (kể cả khi xử lý lỗi vẫn giữ bản dump)
+      // mỗi file: tải lên mới (<tên>) hoặc file đã tải trước đó (<tên>_id) — lưu trước, lỗi xử lý vẫn giữ bản dump
       for (const [i, x] of fields.entries()) {
-        const up = fileOf(req, x.name);
-        const row = await bios.store(up.path, origName(up), 'upload');
-        files[x.name] = { ...row, name: origName(up) };
-        job[`file${i + 1}_id`] = row.id; job[`file${i + 1}_name`] = origName(up).slice(0, 200);
+        const f = await inputFile(req, x.name);
+        if (!f) throw bios.httpErr('Chưa chọn đủ file .bin', 422);
+        files[x.name] = f;
+        job[`file${i + 1}_id`] = f.id; job[`file${i + 1}_name`] = f.name.slice(0, 200);
       }
       const out = await fn(req, files, job);
       const id = bios.logJob({ ...job, ...out.log, result: JSON.stringify(out.result).slice(0, 200000) });
@@ -67,6 +65,20 @@ router.get('/bios', nav, async (req, res) => {
     jobs: bios.recentJobs(30), online: await bios.health(), regions: bios.REGIONS, maxMb: bios.MAX_MB, ttlText: bios.TTL_TEXT,
     scripts: ['/js/bios.js'],
   });
+});
+
+// ---------- Chọn file đang làm: tải lên 1 lần, các chức năng dùng lại theo id ----------
+router.post('/bios/upload', withUpload([{ name: 'file', maxCount: 1 }]), async (req, res) => {
+  const up = fileOf(req, 'file');
+  if (!up) return res.status(422).json({ error: 'Chưa chọn file' });
+  try {
+    const f = await bios.store(up.path, origName(up), 'upload');
+    res.json({ ok: true, file: { id: f.id, name: origName(up), size: f.size, sha1: f.sha1 } });
+  } catch (e) {
+    cleanup(req);
+    if (!e.status) console.error('[bios]', e);
+    res.status(e.status || 500).json({ error: e.status ? e.message : 'Lỗi lưu file: ' + e.message });
+  }
 });
 
 // ---------- 4 thao tác ----------
@@ -188,21 +200,20 @@ const infoParts = (oldF, newF, spec) => [{ name: 'old', path: bios.pathOf(oldF) 
 
 // Bước 0 — chỉ có file dump: đọc thông tin máy trong dump (MAC, key OEM, SN gõ vào nằm ở đâu). Ghi nhật ký.
 router.post('/bios/info/read', withUpload([{ name: 'old', maxCount: 1 }]), async (req, res) => {
-  const up = fileOf(req, 'old');
-  if (!up) return res.status(422).json({ error: 'Chưa chọn file dump' });
   const job = { action: 'info', user_id: req.user.id, staff_name: req.user.full_name };
   try {
+    const f = await inputFile(req, 'old');
+    if (!f) throw bios.httpErr('Chưa chọn file dump', 422);
     let spec = {};
     try { spec = JSON.parse(req.body.spec || '{}'); } catch { /* rỗng */ }
     const strings = (Array.isArray(spec.strings) ? spec.strings : []).slice(0, 8)
       .map(s => ({ label: String(s.label || 'Chuỗi').slice(0, 40), value: String(s.value || '').trim().slice(0, 64) })).filter(s => s.value);
-    const f = await bios.store(up.path, origName(up), 'upload');
-    Object.assign(job, { file1_id: f.id, file1_name: origName(up).slice(0, 200) });
+    Object.assign(job, { file1_id: f.id, file1_name: f.name.slice(0, 200) });
     const info = (await bios.call('/info', { rawPath: bios.pathOf(f) })).data;
     for (const s of strings) s.hits = (await bios.call('/find?text=' + encodeURIComponent(s.value), { rawPath: bios.pathOf(f) })).data.hits || [];
     const result = { read: true, mac: info.mac, key: info.key, msdm: info.msdm, loose_keys: info.loose_keys, strings };
     const id = bios.logJob({ ...job, query: strings.map(s => `${s.label}: ${s.value}`).join(', ').slice(0, 300) || null, result: JSON.stringify(result) });
-    res.json({ ok: true, job_id: id, ...result, old_file: { id: f.id, name: origName(up) }, files: [{ id: f.id, name: origName(up), size: f.size, role: 'dump' }] });
+    res.json({ ok: true, job_id: id, ...result, old_file: { id: f.id, name: f.name }, files: [{ id: f.id, name: f.name, size: f.size, role: 'dump' }] });
   } catch (e) {
     cleanup(req);
     if (job.file1_id) bios.logJob({ ...job, error: String(e.message).slice(0, 500) });
@@ -213,13 +224,12 @@ router.post('/bios/info/read', withUpload([{ name: 'old', maxCount: 1 }]), async
 
 // Bước 1 — xem trước: tải 2 file lên (lưu theo sha1), trả về danh sách sẽ thay đổi. Chưa ghi gì, chưa ghi nhật ký.
 router.post('/bios/info/preview', withUpload([{ name: 'old', maxCount: 1 }, { name: 'new', maxCount: 1 }]), async (req, res) => {
-  if (!fileOf(req, 'old') || !fileOf(req, 'new')) { cleanup(req); return res.status(422).json({ error: 'Chưa chọn đủ 2 file .bin' }); }
   try {
     let spec = {};
     try { spec = JSON.parse(req.body.spec || '{}'); } catch { /* rỗng */ }
     spec = bios.infoSpec(spec);
     const f = {};
-    for (const k of ['old', 'new']) { const up = fileOf(req, k); f[k] = { ...(await bios.store(up.path, origName(up), 'upload')), name: origName(up) }; }
+    for (const k of ['old', 'new']) { f[k] = await inputFile(req, k); if (!f[k]) throw bios.httpErr('Chưa chọn đủ 2 file .bin', 422); }
     if (f.old.id === f.new.id) throw bios.httpErr('Hai file giống hệt nhau');
     const r = await bios.call('/transfer_info', { parts: infoParts(f.old, f.new, spec) });
     res.json({ ok: true, ...r.data, old_file: { id: f.old.id, name: f.old.name }, new_file: { id: f.new.id, name: f.new.name },

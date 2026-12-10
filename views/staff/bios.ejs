@@ -5,9 +5,13 @@
      <input type="file" name="${name}" accept=".bin,.rom,.BIN,.ROM,application/octet-stream" class="input p-1.5 text-sm">
      <select name="${name}_id" x-show="sessionFiles.length" class="input mt-1 py-1 text-xs"><option value="">— hoặc dùng file đã tải trong phiên —</option>
        <template x-for="f in sessionFiles" :key="f.id"><option :value="f.id" x-text="f.name + ' · ' + size(f.size)"></option></template></select></div>`;
+   // File đang làm (chọn 1 lần ở đầu trang): gửi theo id, không tải lại
+   const cur = (name, label) => `<div class="block min-w-0"><span class="label">${label}</span><input type="hidden" data-cur name="${name}_id" :value="cur ? cur.id : ''">
+     <p class="input truncate bg-slate-50 py-2 text-sm dark:bg-slate-800/60" :class="!cur && 'text-slate-400'" x-text="cur ? cur.name + ' · ' + size(cur.size) : 'Chưa chọn — chọn file ở trên'"></p></div>`;
    const ERR = 'rounded-lg bg-red-50 px-3 py-2 text-red-800 ring-1 ring-red-200 dark:bg-red-950 dark:text-red-200 dark:ring-red-900';
    const WARN = 'rounded-lg bg-amber-50 px-3 py-2 text-amber-800 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900';
    const OK = 'rounded-lg bg-emerald-50 px-3 py-2 text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-900';
+   const FI = 'accept=".bin,.rom,.BIN,.ROM,application/octet-stream"';
    const LNK = 'cursor-pointer text-brand-700 hover:underline dark:text-brand-300'; %>
 <div x-data="biosPage(<%= JSON.stringify({ tab, maxMb }) %>)">
 <div class="page-title">
@@ -19,6 +23,26 @@
 <p class="mb-3 text-xs text-slate-500">File tải lên và file kết quả lưu <b><%= ttlText %></b> trên Data Server rồi tự xóa (dùng lại file thì tính lại từ lần dùng gần nhất).</p>
 <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,39rem)] xl:items-start">
 <div class="min-w-0">
+<%# File đang làm: chọn 1 lần rồi bấm các chức năng %>
+<section class="card mb-3" @dragover.prevent="drag = true" @dragleave.prevent="drag = false" @drop.prevent="drag = false; dropFile($event)" :class="drag && 'ring-2 ring-brand-500'">
+  <div class="flex flex-wrap items-center gap-3">
+    <%- icon('cpu', 'h-8 w-8 shrink-0 text-brand-600') %>
+    <div class="min-w-0 flex-1">
+      <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">File BIOS đang làm</p>
+      <template x-if="cur"><p class="truncate text-base font-semibold"><span x-text="cur.name"></span> <span class="text-sm font-normal text-slate-500" x-text="'· ' + size(cur.size)"></span></p></template>
+      <p x-show="!cur" class="text-sm text-slate-500">Chọn hoặc kéo thả file dump .bin / .rom vào đây — web tự kiểm tra, sau đó bấm chức năng bên dưới.</p>
+      <p x-show="uploading" x-cloak class="text-sm text-brand-700 dark:text-brand-300" x-text="'Đang tải lên… ' + uploading + '%'"></p>
+    </div>
+    <label class="btn-primary cursor-pointer" :class="(busy || uploading) && 'pointer-events-none opacity-60'"><%- icon('upload', 'h-4 w-4') %><span x-text="cur ? 'Đổi file' : 'Chọn file'"></span>
+      <input type="file" class="hidden" <%- FI %> @change="uploadCur($event.target.files[0]); $event.target.value = ''"></label>
+    <select x-show="sessionFiles.length > (cur ? 1 : 0)" x-cloak class="input w-56 py-1.5 text-sm" @change="if ($event.target.value) { useFile($event.target.value); $event.target.value = ''; }">
+      <option value="">File đã dùng gần đây…</option>
+      <template x-for="f in sessionFiles" :key="f.id"><option :value="f.id" :disabled="cur && f.id === cur.id" x-text="f.name + ' · ' + size(f.size)"></option></template>
+    </select>
+    <button type="button" x-show="cur" x-cloak class="btn-secondary px-3 py-1.5 text-sm" @click="hexGo({ files: [cur] }, 0)">Xem hex</button>
+  </div>
+</section>
+
 <nav class="tabs mb-3 flex-wrap" aria-label="Chức năng">
   <% Object.entries(ACT).forEach(([k, l]) => { %><button type="button" class="tab" :class="tab === '<%= k %>' && 'tab-active'" @click="setTab('<%= k %>')"><%= l %></button><% }) %>
 </nav>
@@ -28,7 +52,7 @@
 <%# ---- 1. Kiểm tra file ---- %>
 <section x-show="tab === 'analyze'" x-cloak class="card space-y-4">
   <form @submit.prevent="run('analyze', $el)" class="flex flex-wrap items-end gap-3">
-    <label class="block min-w-64 flex-1"><span class="label req">File dump .bin</span><input type="file" name="file" accept=".bin,.rom,.BIN,.ROM,application/octet-stream" required class="input p-1.5 text-sm"></label>
+    <div class="min-w-64 flex-1"><%- cur('file', 'File') %></div>
     <button class="btn-primary" :disabled="busy"><%- icon('search', 'h-4 w-4') %><span x-text="busy ? 'Đang kiểm tra…' : 'Kiểm tra'"></span></button>
   </form>
   <template x-if="res.analyze">
@@ -93,8 +117,8 @@
 
 <%# ---- Cây UEFI (kiểu UEFITool) ---- %>
 <section x-show="tab === 'uefi'" x-cloak class="card space-y-4">
-  <form @submit.prevent="post('/staff/bios/uefi', new FormData($el), 'uefi', uefiLoaded)" class="flex flex-wrap items-end gap-3">
-    <div class="min-w-64 flex-1"><%- pick('file', 'File dump / file BIOS') %></div>
+  <form @submit.prevent="needCur() && post('/staff/bios/uefi', new FormData($el), 'uefi', uefiLoaded)" class="flex flex-wrap items-end gap-3">
+    <div class="min-w-64 flex-1"><%- cur('file', 'File') %></div>
     <button class="btn-primary" :disabled="busy"><%- icon('search', 'h-4 w-4') %><span x-text="busy ? 'Đang đọc…' : 'Đọc cấu trúc UEFI'"></span></button>
   </form>
   <template x-if="res.uefi">
@@ -179,8 +203,8 @@
 
 <%# ---- Descriptor (kiểu Intel FIT) ---- %>
 <section x-show="tab === 'fit'" x-cloak class="card space-y-4">
-  <form @submit.prevent="post('/staff/bios/fit', new FormData($el), 'fit', fitLoaded)" class="flex flex-wrap items-end gap-3">
-    <div class="min-w-64 flex-1"><%- pick('file', 'File dump (đủ cả chip, có descriptor)') %></div>
+  <form @submit.prevent="needCur() && post('/staff/bios/fit', new FormData($el), 'fit', fitLoaded)" class="flex flex-wrap items-end gap-3">
+    <div class="min-w-64 flex-1"><%- cur('file', 'File (dump đủ cả chip, có descriptor)') %></div>
     <button class="btn-primary" :disabled="busy"><span x-text="busy ? 'Đang đọc…' : 'Đọc descriptor'"></span></button>
   </form>
   <template x-if="res.fit && fitForm">
@@ -227,8 +251,8 @@
 
 <%# ---- NVRAM ---- %>
 <section x-show="tab === 'nvram'" x-cloak class="card space-y-4">
-  <form @submit.prevent="post('/staff/bios/nvram', new FormData($el), 'nvram')" class="flex flex-wrap items-end gap-3">
-    <div class="min-w-64 flex-1"><%- pick('file', 'File dump / file BIOS') %></div>
+  <form @submit.prevent="needCur() && post('/staff/bios/nvram', new FormData($el), 'nvram')" class="flex flex-wrap items-end gap-3">
+    <div class="min-w-64 flex-1"><%- cur('file', 'File') %></div>
     <button class="btn-primary" :disabled="busy"><span x-text="busy ? 'Đang đọc…' : 'Đọc NVRAM'"></span></button>
   </form>
   <template x-if="res.nvram">
@@ -249,8 +273,8 @@
   <div class="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-700">
     <h3 class="font-semibold">Đưa NVRAM về mặc định <span class="font-normal text-slate-500">(máy treo logo, không vào BIOS, lỗi sau khi chỉnh BIOS…)</span></h3>
     <p class="<%= WARN %>">⚠ Xóa toàn bộ cấu hình BIOS đã lưu. Máy Asus / MSI / một số Lenovo lưu cả SN, MAC, UUID trong NVRAM — đọc NVRAM trước, sau khi nạp kiểm tra lại và dùng tab <b>Chuyển thông tin máy</b> nếu mất. Có file BIOS sạch cùng model thì chọn để chép NVRAM gốc (an toàn hơn xóa trắng).</p>
-    <form @submit.prevent="post('/staff/bios/nvram/reset', new FormData($el), 'nvramReset')" class="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-      <%- pick('target', 'File cần sửa (dump của máy)') %>
+    <form @submit.prevent="needCur() && post('/staff/bios/nvram/reset', new FormData($el), 'nvramReset')" class="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+      <%- cur('target', 'File cần sửa') %>
       <%- pick('clean', 'File BIOS sạch (không bắt buộc)', true) %>
       <button class="btn-primary" :disabled="busy"><span x-text="busy ? 'Đang ghi…' : 'Ghi & tải file'"></span></button>
     </form>
@@ -264,8 +288,8 @@
 <%# ---- So sánh 2 file ---- %>
 <section x-show="tab === 'compare'" x-cloak class="card space-y-4">
   <form @submit.prevent="run('compare', $el)" class="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-    <label class="block"><span class="label req">File A</span><input type="file" name="a" accept=".bin,.rom,.BIN,.ROM,application/octet-stream" required class="input p-1.5 text-sm"></label>
-    <label class="block"><span class="label req">File B</span><input type="file" name="b" accept=".bin,.rom,.BIN,.ROM,application/octet-stream" required class="input p-1.5 text-sm"></label>
+    <%- cur('a', 'File A (đang làm)') %>
+    <%- pick('b', 'File B (so với)') %>
     <button class="btn-primary" :disabled="busy"><span x-text="busy ? 'Đang so…' : 'So sánh'"></span></button>
   </form>
   <template x-if="res.compare">
@@ -295,8 +319,8 @@
 <section x-show="tab === 'transplant'" x-cloak class="card space-y-4">
   <p class="rounded-lg bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 ring-1 ring-red-200 dark:bg-red-950 dark:text-red-200 dark:ring-red-900">⚠ Chỉ dùng donor cùng mainboard, cùng phiên bản BIOS. Luôn giữ bản dump gốc.</p>
   <form @submit.prevent="run('transplant', $el)" class="grid gap-3 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end">
-    <label class="block"><span class="label req">File cần sửa (dump của máy)</span><input type="file" name="target" accept=".bin,.rom,.BIN,.ROM,application/octet-stream" required class="input p-1.5 text-sm"></label>
-    <label class="block"><span class="label req">File donor</span><input type="file" name="donor" accept=".bin,.rom,.BIN,.ROM,application/octet-stream" required class="input p-1.5 text-sm"></label>
+    <%- cur('target', 'File cần sửa') %>
+    <%- pick('donor', 'File donor') %>
     <label class="block"><span class="label req">Vùng</span>
       <select name="region" class="input w-auto"><% regions.forEach(r => { %><option value="<%= r %>"><%= r %></option><% }) %></select></label>
     <button class="btn-primary" :disabled="busy"><span x-text="busy ? 'Đang chép…' : 'Chép vùng & tải về'"></span></button>
@@ -314,8 +338,8 @@
     <h3 class="font-semibold">Thay ME sạch <span class="font-normal text-slate-500">(dọn ME: lỗi tắt sau 30 phút, ME hỏng)</span></h3>
     <p class="text-sm text-slate-600 dark:text-slate-400">File ME sạch: file chỉ có vùng ME (ME region) hoặc dump đầy đủ chứa ME sạch, <b>cùng đời ME</b> (xem số ME ở tab Kiểm tra) và đã cấu hình đúng chipset. Web không tự tạo ME sạch được — cần file ME sạch có sẵn.</p>
     <form @submit.prevent="run('me-replace', $el)" class="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-      <label class="block"><span class="label req">File cần sửa (dump của máy)</span><input type="file" name="target" accept=".bin,.rom,.BIN,.ROM,application/octet-stream" required class="input p-1.5 text-sm"></label>
-      <label class="block"><span class="label req">File ME sạch</span><input type="file" name="me" accept=".bin,.rom,.BIN,.ROM,application/octet-stream" required class="input p-1.5 text-sm"></label>
+      <%- cur('target', 'File cần sửa') %>
+      <%- pick('me', 'File ME sạch') %>
       <button class="btn-primary" :disabled="busy"><span x-text="busy ? 'Đang thay…' : 'Thay ME & tải về'"></span></button>
     </form>
     <template x-if="res['me-replace']">
@@ -331,10 +355,10 @@
 <%# ---- 4. Chuyển thông tin máy: SN, MAC, key OEM từ dump lỗi sang file chạy ok ---- %>
 <section x-show="tab === 'info'" x-cloak class="card space-y-4">
   <p class="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900">Đưa thông tin của máy khách (SN, MAC, key Windows OEM…) từ <b>file dump lỗi</b> sang <b>file chạy ok</b> (dump của máy cùng main hoặc file BIOS sạch). Hai file phải cùng mainboard, cùng dung lượng chip. Bấm <b>Xem trước</b> để xem từng chỗ sẽ sửa rồi mới ghi. File gốc giữ nguyên, kết quả là file mới.</p>
-  <form x-ref="infoForm" @submit.prevent="infoPreview($el)" @input="info.plan = null; info.read = null" @change="info.plan = null; info.read = null" class="space-y-4">
+  <form x-ref="infoForm" @submit.prevent="infoPreview($el)" @input="info.plan = null; info.read = null" @change="info.plan = null; info.read = null; info.hasNew = !!($el.querySelector('input[name=new]').files.length || $el.querySelector('select[name=new_id]').value)" class="space-y-4">
     <div class="grid gap-3 sm:grid-cols-2">
-      <label class="block"><span class="label req">File dump lỗi (của máy khách)</span><input type="file" name="old" accept=".bin,.rom,.BIN,.ROM,application/octet-stream" required class="input p-1.5 text-sm"></label>
-      <label class="block"><span class="label">File chạy ok <span class="font-normal text-slate-400">(không bắt buộc — bỏ trống để chỉ đọc thông tin dump)</span></span><input type="file" name="new" x-ref="infoNew" @change="info.hasNew = !!$el.files.length" accept=".bin,.rom,.BIN,.ROM,application/octet-stream" class="input p-1.5 text-sm"></label>
+      <%- cur('old', 'File dump lỗi (của máy khách)') %>
+      <%- pick('new', 'File chạy ok <span class="font-normal text-slate-400">(không bắt buộc — bỏ trống để chỉ đọc thông tin dump)</span>', true) %>
     </div>
     <div class="flex flex-wrap items-center gap-2">
       <span class="label mb-0">Hãng máy:</span>
@@ -418,7 +442,7 @@
 <section x-show="tab === 'vga'" x-cloak class="card space-y-4">
   <p class="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900">Đọc file ROM của card rời (dump bằng GPU-Z / amdvbflash / nvflash / máy nạp) hoặc file BIOS laptop có VGA rời bên trong. <b>Sửa công suất / xung / điện áp: chỉ AMD Polaris (RX 470/480/570/580/590, RX 460/550/560)</b>. NVIDIA GTX 10xx trở lên có chữ ký số nên chỉ đọc thông tin. Luôn giữ ROM gốc.</p>
   <form @submit.prevent="vgaRead($el)" class="flex flex-wrap items-end gap-3">
-    <label class="block min-w-64 flex-1"><span class="label req">File ROM VGA / BIOS laptop</span><input type="file" name="file" accept=".rom,.bin,.ROM,.BIN,application/octet-stream" required class="input p-1.5 text-sm"></label>
+    <div class="min-w-64 flex-1"><%- cur('file', 'File (ROM VGA / BIOS laptop)') %></div>
     <button class="btn-primary" :disabled="busy"><%- icon('search', 'h-4 w-4') %><span x-text="busy && !vga.data ? 'Đang đọc…' : 'Đọc BIOS VGA'"></span></button>
   </form>
   <template x-if="vga.data">
@@ -498,7 +522,7 @@
 <%# ---- 6. Tìm chuỗi ---- %>
 <section x-show="tab === 'find'" x-cloak class="card space-y-4">
   <form @submit.prevent="run('find', $el)" class="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-    <label class="block"><span class="label req">File .bin</span><input type="file" name="file" accept=".bin,.rom,.BIN,.ROM,application/octet-stream" required class="input p-1.5 text-sm"></label>
+    <%- cur('file', 'File') %>
     <label class="block"><span class="label req">Chuỗi cần tìm</span><input name="text" required maxlength="200" class="input" placeholder="Serial, model, chuỗi bất kỳ…"></label>
     <button class="btn-primary" :disabled="busy"><%- icon('search', 'h-4 w-4') %><span x-text="busy ? 'Đang tìm…' : 'Tìm'"></span></button>
   </form>

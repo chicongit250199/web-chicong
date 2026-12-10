@@ -1,4 +1,4 @@
-// Fix BIOS: 4 tab (kiểm tra / so sánh / chép vùng / tìm chuỗi), gắn phiếu nhận máy, gửi file lên web (web chuyển sang dịch vụ BIOS)
+// Fix BIOS: chọn 1 "file đang làm" (tải lên 1 lần) rồi chạy các chức năng trên file đó; web chuyển sang dịch vụ BIOS
 window.biosPage = function (o) {
   return {
     tab: o.tab, maxMb: o.maxMb, busy: false, err: '', res: {}, lastJob: null,
@@ -21,20 +21,20 @@ window.biosPage = function (o) {
     },
     infoPreview: function (form) {
       var self = this; this.err = '';
-      var big = Array.prototype.some.call(form.querySelectorAll('input[type=file]'), function (i) { return i.files[0] && i.files[0].size > self.maxMb * 1048576; });
-      if (big) { this.err = 'File quá lớn (tối đa ' + this.maxMb + ' MB).'; return; }
-      var fd = new FormData(), nf = form.querySelector('input[name=new]').files[0];
-      fd.append('old', form.querySelector('input[name=old]').files[0]);
+      if (!this.needCur()) return;
+      var nf = form.querySelector('input[name=new]').files[0], nid = form.querySelector('select[name=new_id]').value;
+      if (nf && nf.size > this.maxMb * 1048576) { this.err = 'File quá lớn (tối đa ' + this.maxMb + ' MB).'; return; }
+      var fd = new FormData();
+      fd.append('old_id', this.cur.id);
+      fd.append('spec', JSON.stringify(this.infoSpec()));
       this.busy = true; this.info.plan = null; this.info.read = null; this.info.done = null;
-      if (!nf) { // chỉ có dump: đọc thông tin
-        fd.append('spec', JSON.stringify(this.infoSpec()));
+      if (!nf && !nid) { // chỉ có dump: đọc thông tin
         return api('/staff/bios/info/read', { method: 'POST', body: fd })
           .then(function (d) { self.info.read = d; self.lastJob = d; self.pushFiles(d); })
           .catch(function (e) { self.err = e.message; })
           .finally(function () { self.busy = false; });
       }
-      fd.append('new', nf);
-      fd.append('spec', JSON.stringify(this.infoSpec()));
+      if (nf) fd.append('new', nf); else fd.append('new_id', nid);
       api('/staff/bios/info/preview', { method: 'POST', body: fd })
         .then(function (d) { self.info.files = { old: d.old_file, new: d.new_file }; self.info.plan = d; self.pushFiles(d); })
         .catch(function (e) { self.err = e.message; })
@@ -49,8 +49,63 @@ window.biosPage = function (o) {
         .catch(function (e) { self.err = e.message; })
         .finally(function () { self.busy = false; });
     },
-    init: function () { this.setVendor('dell'); },
+    init: function () {
+      this.setVendor('dell');
+      try {
+        this.sessionFiles = JSON.parse(localStorage.getItem('bios_files') || '[]').slice(0, 20);
+        this.cur = JSON.parse(localStorage.getItem('bios_cur') || 'null');
+      } catch (e) { /* bỏ qua */ }
+      if (this.cur) { var c = this.cur; this.$nextTick(function () { window.dispatchEvent(new CustomEvent('bios-files', { detail: { files: [c] } })); }); }
+    },
     sessionFiles: [],
+    // ---- File đang làm ----
+    cur: null, drag: false, uploading: 0,
+    needCur: function () { if (this.cur) return true; this.err = 'Chọn file BIOS ở ô "File BIOS đang làm" phía trên trước.'; return false; },
+    setCur: function (f) {
+      this.cur = f ? { id: f.id, name: f.name, size: f.size } : null;
+      try { localStorage.setItem('bios_cur', JSON.stringify(this.cur)); } catch (e) { /* bỏ qua */ }
+      // kết quả cũ thuộc file khác -> xóa
+      this.res = {}; this.lastJob = null; this.fitForm = null;
+      this.vga = { data: null, file: null, forms: [], result: null };
+      this.info.plan = null; this.info.read = null; this.info.done = null; this.info.files = null;
+      this.uefi = { filter: '', collapsed: {}, sel: null, keys: [], vp: [], kids: {} };
+    },
+    dropFile: function (e) { var f = e.dataTransfer && e.dataTransfer.files[0]; if (f) this.uploadCur(f); },
+    uploadCur: function (file) {
+      var self = this;
+      if (!file) return;
+      this.err = '';
+      if (file.size > this.maxMb * 1048576) { this.err = 'File quá lớn (tối đa ' + this.maxMb + ' MB).'; return; }
+      var fd = new FormData(); fd.append('file', file);
+      var x = new XMLHttpRequest();
+      x.open('POST', '/staff/bios/upload');
+      x.setRequestHeader('X-CSRF-Token', document.querySelector('meta[name="csrf-token"]').content);
+      x.setRequestHeader('Accept', 'application/json');
+      x.upload.onprogress = function (e) { if (e.lengthComputable) self.uploading = Math.max(1, Math.round(e.loaded / e.total * 100)); };
+      x.onload = function () {
+        self.uploading = 0;
+        var d = {}; try { d = JSON.parse(x.responseText); } catch (e) { /* */ }
+        if (x.status >= 400 || !d.file) { self.err = d.error || ('Tải lên lỗi ' + x.status); return; }
+        self.startWith(d.file);
+      };
+      x.onerror = function () { self.uploading = 0; self.err = 'Mất kết nối khi tải file lên'; };
+      this.uploading = 1;
+      x.send(fd);
+    },
+    useFile: function (id) {
+      var f = this.sessionFiles.find(function (x) { return String(x.id) === String(id); });
+      if (f) this.startWith(f);
+    },
+    // Đặt file đang làm + đưa sang khung hex + tự chạy Kiểm tra
+    startWith: function (f) {
+      this.setCur(f);
+      this.pushFiles({ files: [{ id: f.id, name: f.name, size: f.size }] });
+      if (['analyze', 'uefi', 'fit', 'nvram'].indexOf(this.tab) === -1) this.setTab('analyze');
+      var fd = new FormData(); fd.append('file_id', f.id);
+      if (this.tab === 'analyze') return this.runFd('analyze', fd);
+      var form = document.querySelector('section[x-show="tab === \'' + this.tab + '\'"] form');
+      if (form) form.requestSubmit();
+    },
     // Gửi 1 thao tác (FormData hoặc JSON) -> res[key]; tự tải file kết quả nếu có
     post: function (url, body, key, after) {
       var self = this; this.err = '';
@@ -155,8 +210,7 @@ window.biosPage = function (o) {
     vgaReset: function (i) { this.vga.forms.splice(i, 1, this.vgaForm(this.vga.data.roms[i])); },
     vgaRead: function (form) {
       var self = this; this.err = '';
-      var f = form.querySelector('input[type=file]').files[0];
-      if (f && f.size > this.maxMb * 1048576) { this.err = 'File quá lớn (tối đa ' + this.maxMb + ' MB).'; return; }
+      if (!this.needCur()) return;
       var fd = new FormData(form);
       this.busy = true; this.vga = { data: null, file: null, forms: [], result: null };
       api('/staff/bios/vga/read', { method: 'POST', body: fd })
@@ -190,10 +244,14 @@ window.biosPage = function (o) {
     run: function (action, form) {
       var self = this;
       this.err = '';
-      var fd = new FormData(form);
+      if (form.querySelector('[data-cur]') && !this.needCur()) return;
       var big = Array.prototype.some.call(form.querySelectorAll('input[type=file]'), function (i) { return i.files[0] && i.files[0].size > self.maxMb * 1048576; });
       if (big) { this.err = 'File quá lớn (tối đa ' + this.maxMb + ' MB).'; return; }
-      this.busy = true;
+      return this.runFd(action, new FormData(form));
+    },
+    runFd: function (action, fd) {
+      var self = this;
+      this.err = ''; this.busy = true;
       var r = Object.assign({}, this.res); delete r[action]; this.res = r;
       api('/staff/bios/' + action, { method: 'POST', body: fd })
         .then(function (d) {
@@ -209,7 +267,8 @@ window.biosPage = function (o) {
       if (d.output && d.output.id) list.push({ id: d.output.id, name: d.output.name, size: d.output.size, role: 'kết quả' });
       if (!list.length) return;
       var self = this;
-      list.forEach(function (f) { self.sessionFiles = [f].concat(self.sessionFiles.filter(function (x) { return x.id !== f.id; })).slice(0, 20); });
+      list.forEach(function (f) { self.sessionFiles = [{ id: f.id, name: f.name, size: f.size }].concat(self.sessionFiles.filter(function (x) { return x.id !== f.id; })).slice(0, 20); });
+      try { localStorage.setItem('bios_files', JSON.stringify(this.sessionFiles)); } catch (e) { /* bỏ qua */ }
       window.dispatchEvent(new CustomEvent('bios-files', { detail: { files: list, regions: d.regions && d.regions.length ? d.regions : null } }));
     },
     hexGo: function (r, offset, length) {
