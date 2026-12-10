@@ -637,5 +637,164 @@
     <p x-show="msg" x-cloak class="mt-2 text-sm text-emerald-700 dark:text-emerald-400" x-text="msg"></p>
   </section>
   <% } %>
+
+  <% if (tab === 'kho') { %>
+  <%# ---- Ổ kho: HDD chia sẻ BIOS / boardview / schematic + bản sao lưu thứ 2 ---- %>
+  <div x-data="khoAdmin(<%= JSON.stringify(khoStaff) %>)" class="space-y-4">
+    <p x-show="err" x-cloak class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200 dark:bg-red-950 dark:text-red-300 dark:ring-red-900" x-text="err"></p>
+
+    <section class="card">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 class="flex items-center gap-2 font-semibold"><%- icon('harddrive', 'h-5 w-5 text-brand-600') %>Ổ kho <code class="text-sm font-normal" x-text="d.mount || '/srv/kho'"></code>
+            <span x-show="d.mount" :class="!d.mounted ? 'badge-red' : smartLevel === 'bad' ? 'badge-red' : smartLevel === 'warn' ? 'badge-amber' : 'badge-green'"
+              x-text="!d.mounted ? 'Chưa gắn ổ' : smartLevel === 'bad' ? 'Ổ có dấu hiệu hỏng' : smartLevel === 'warn' ? 'Cần chú ý' : 'Ổ khỏe'"></span></h2>
+          <p class="mt-0.5 text-sm text-slate-500">HDD USB: chia sẻ BIOS / boardview / schematic cho các máy trong tiệm, bản sao lưu thứ 2 của web và file BIOS tải lên trang Fix BIOS.</p>
+        </div>
+        <div class="flex gap-2">
+          <button type="button" x-show="d.mount && !d.mounted" x-cloak @click="act('/manager/system/kho/mount', {}, 'Đã gắn ổ')" :disabled="busy" class="btn-primary px-3 py-1.5 text-sm">Gắn lại ổ</button>
+          <button type="button" @click="load(true)" :disabled="busy" class="btn-secondary px-3 py-1.5 text-sm"><%- icon('refresh', 'h-4 w-4') %><span x-text="busy ? 'Đang đọc…' : 'Làm mới'"></span></button>
+        </div>
+      </div>
+      <p x-show="d.mount && !d.mounted" x-cloak class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">Không thấy ổ — kiểm tra cáp USB / nguồn rồi bấm “Gắn lại ổ”. Trong lúc này: máy khách không vào được ổ chia sẻ, trang Fix BIOS không tải file lên được; sao lưu hằng ngày vẫn lưu trên SSD.</p>
+
+      <template x-if="d.mounted">
+        <div class="mt-3 space-y-4">
+          <div x-show="d.space">
+            <div class="flex justify-between text-sm"><span x-text="'Đã dùng ' + size(d.space.total - d.space.free) + ' / ' + size(d.space.total)"></span><span class="text-slate-500" x-text="'còn trống ' + size(d.space.free)"></span></div>
+            <div class="mt-1 h-2.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"><div class="h-full rounded-full" :class="usedPct() > 90 ? 'bg-red-500' : usedPct() > 75 ? 'bg-amber-500' : 'bg-brand-600'" :style="'width:' + Math.max(1, usedPct()) + '%'"></div></div>
+          </div>
+
+          <div class="grid gap-4 lg:grid-cols-2">
+            <div>
+              <h3 class="mb-1 text-sm font-semibold">Sức khỏe ổ (SMART)</h3>
+              <p x-show="d.smart && d.smart.error" class="text-sm text-red-600" x-text="d.smart && d.smart.error"></p>
+              <template x-if="d.smart && !d.smart.error">
+                <dl class="grid grid-cols-[10rem_1fr] gap-x-3 gap-y-1 text-sm">
+                  <dt class="text-slate-500">Ổ</dt><dd x-text="d.smart.model + ' · ' + size(d.smart.capacity) + (d.smart.rpm ? ' · ' + d.smart.rpm + ' vòng/phút' : '')"></dd>
+                  <dt class="text-slate-500">Serial</dt><dd class="font-mono" x-text="d.smart.serial"></dd>
+                  <dt class="text-slate-500">Đánh giá SMART</dt><dd><span :class="d.smart.passed === false ? 'badge-red' : 'badge-green'" x-text="d.smart.passed === false ? 'HỎNG (FAILED)' : 'Đạt (PASSED)'"></span></dd>
+                  <dt class="text-slate-500">Sector hỏng</dt><dd :class="bad() ? 'font-semibold text-red-600' : ''" x-text="'đã thay ' + (d.smart.attrs.reallocated || 0) + ' · chờ thay ' + (d.smart.attrs.pending || 0) + ' · không sửa được ' + (d.smart.attrs.uncorrectable || 0)"></dd>
+                  <dt class="text-slate-500">Nhiệt độ</dt><dd :class="d.smart.temp >= 55 ? 'font-semibold text-red-600' : ''" x-text="d.smart.temp != null ? d.smart.temp + '°C' : '—'"></dd>
+                  <dt class="text-slate-500">Giờ chạy</dt><dd x-text="(d.smart.hours || 0).toLocaleString('vi-VN') + ' giờ (~' + Math.round((d.smart.hours || 0) / 24) + ' ngày) · bật/tắt ' + (d.smart.power_cycles || 0) + ' lần'"></dd>
+                  <dt class="text-slate-500">Lỗi cáp / va đập</dt><dd x-text="'lỗi truyền ' + (d.smart.attrs.crc || 0) + ' · va đập ' + (d.smart.attrs.gsense || 0)"></dd>
+                  <dt class="text-slate-500">Tự kiểm tra</dt>
+                  <dd>
+                    <span x-show="d.smart.testing" x-text="'Đang chạy… còn ' + d.smart.testing + '%'"></span>
+                    <span x-show="!d.smart.testing && d.smart.log.length" x-text="d.smart.log.length ? d.smart.log[0].type + ': ' + (d.smart.log[0].passed ? 'không lỗi' : d.smart.log[0].status) + ' (lúc ổ chạy ' + d.smart.log[0].hours + ' giờ)' : ''" :class="d.smart.log.length && !d.smart.log[0].passed ? 'text-red-600' : ''"></span>
+                    <span x-show="!d.smart.testing && !d.smart.log.length">Chưa chạy</span>
+                    <button type="button" x-show="!d.smart.testing" @click="act('/manager/system/kho/selftest', {}, 'Đã bắt đầu tự kiểm tra — khoảng 2 phút, bấm Làm mới để xem')" :disabled="busy" class="ml-2 text-brand-600 hover:underline">Kiểm tra nhanh (~2 phút)</button>
+                  </dd>
+                </dl>
+              </template>
+            </div>
+            <div>
+              <h3 class="mb-1 text-sm font-semibold">Dung lượng thư mục <span class="font-normal text-slate-500" x-text="d.folders_at ? '(đo lúc ' + new Date(d.folders_at).toLocaleTimeString('vi-VN') + ')' : ''"></span></h3>
+              <table class="w-full text-sm"><tbody>
+                <template x-for="f in folderRows()" :key="f.path"><tr class="border-b border-slate-100 dark:border-slate-800">
+                  <td class="py-1" :class="f.sub ? 'pl-4' : 'font-medium'" x-text="f.label"></td><td class="py-1 text-right tabular-nums" x-text="size(f.size)"></td></tr></template>
+              </tbody></table>
+              <p x-show="d.backup" class="mt-2 text-sm text-slate-600 dark:text-slate-400" x-text="d.backup ? (d.backup.error ? 'Bản sao lưu thứ 2: lỗi ' + d.backup.error : 'Bản sao lưu thứ 2: ' + d.backup.count + ' bản' + (d.backup.last ? ', mới nhất ' + new Date(d.backup.last).toLocaleString('vi-VN') : '')) : ''"></p>
+            </div>
+          </div>
+        </div>
+      </template>
+    </section>
+
+    <section class="card">
+      <h2 class="flex items-center gap-2 font-semibold"><%- icon('network', 'h-5 w-5 text-brand-600') %>Kết nối từ máy Windows</h2>
+      <ol class="mt-2 list-decimal space-y-1 pl-5 text-sm">
+        <li>Mở File Explorer → chuột phải <b>This PC</b> → <b>Map network drive…</b></li>
+        <li>Folder: <code class="select-all rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800" x-text="d.share_path || '\\\\192.168.1.199\\Kho'"></code> · tick <b>Reconnect at sign-in</b> và <b>Connect using different credentials</b>.</li>
+        <li>Nhập tên đăng nhập + mật khẩu của nhân viên (bên dưới), tick <b>Remember my credentials</b>. Báo sai mật khẩu dù gõ đúng → nhập tên dạng <code>CHICONGCOMPUTER\ten</code>.</li>
+      </ol>
+      <p class="mt-2 text-xs text-slate-500">Chỉ máy trong mạng 192.168.1.x · bắt buộc SMB3 có ký (đúng yêu cầu Windows 11 24H2) · không cho vào kiểu khách. Mỗi máy Windows chỉ nhớ <b>một</b> tài khoản cho 1 máy chủ — muốn đổi tài khoản: <code>net use * /delete</code> rồi kết nối lại.</p>
+    </section>
+
+    <section class="card">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="flex items-center gap-2 font-semibold"><%- icon('users', 'h-5 w-5 text-brand-600') %>Tài khoản truy cập ổ chia sẻ</h2>
+        <button type="button" @click="openAdd()" class="btn-primary px-3 py-1.5 text-sm"><%- icon('plusSquare', 'h-4 w-4') %>Thêm tài khoản</button>
+      </div>
+      <p x-show="d.accounts_error" x-cloak class="mt-2 text-sm text-red-600" x-text="d.accounts_error"></p>
+
+      <div x-show="pwShow" x-cloak class="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm ring-1 ring-amber-200 dark:bg-amber-950 dark:ring-amber-900">
+        <p>Mật khẩu của <b x-text="pwShow && pwShow.name"></b>: <code class="select-all rounded bg-white px-2 py-0.5 font-mono text-base dark:bg-slate-900" x-text="pwShow && pwShow.password"></code>
+          <button type="button" @click="copy(pwShow.password)" class="ml-1 text-brand-600 hover:underline" x-text="copied ? 'Đã chép' : 'Chép'"></button>
+          <button type="button" @click="pwShow = null" class="ml-2 text-slate-500 hover:underline">Ẩn</button></p>
+        <p class="mt-1 text-xs text-amber-800 dark:text-amber-300">Chỉ hiện 1 lần — đưa cho nhân viên rồi bấm Ẩn. Quên thì đặt lại mật khẩu mới.</p>
+      </div>
+
+      <form x-show="add" x-cloak @submit.prevent="submitAdd()" class="mt-3 grid gap-3 rounded-lg p-3 ring-1 ring-slate-200 sm:grid-cols-2 lg:grid-cols-3 dark:ring-slate-700">
+        <label class="block"><span class="label">Nhân viên</span>
+          <select x-model="f.user_id" @change="pickStaff()" class="input"><option value="">— không gắn —</option>
+            <template x-for="u in staff" :key="u.id"><option :value="u.id" x-text="u.full_name"></option></template></select></label>
+        <label class="block"><span class="label req">Tên đăng nhập</span><input x-model="f.name" required pattern="[a-z][a-z0-9]{1,19}" class="input font-mono" placeholder="vd: tuan"><span class="text-xs text-slate-500">chữ thường không dấu, số</span></label>
+        <label class="block"><span class="label">Họ tên</span><input x-model="f.full_name" class="input"></label>
+        <label class="block"><span class="label">Mật khẩu</span><input x-model="f.password" type="text" minlength="8" autocomplete="new-password" class="input font-mono" placeholder="để trống = tự tạo"></label>
+        <label class="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" x-model="f.readonly" class="h-4 w-4"> Chỉ đọc (không sửa / xóa file)</label>
+        <label class="block"><span class="label">Ghi chú</span><input x-model="f.note" class="input"></label>
+        <div class="flex gap-2 sm:col-span-2 lg:col-span-3"><button class="btn-primary" :disabled="busy">Tạo tài khoản</button><button type="button" @click="add = false" class="btn-secondary">Hủy</button></div>
+      </form>
+
+      <div class="tbl-wrap mt-3"><table class="tbl text-sm">
+        <thead><tr><th>Tên đăng nhập</th><th>Người dùng</th><th>Quyền</th><th>Trạng thái</th><th>Đổi mật khẩu</th><th class="text-right">Thao tác</th></tr></thead>
+        <tbody>
+          <template x-for="a in d.accounts || []" :key="a.name">
+            <tr>
+              <td class="font-mono font-semibold" x-text="a.name"></td>
+              <td>
+                <template x-if="edit !== a.name"><span><span x-text="a.full_name || a.staff_name || (a.name === 'kho' ? 'Tài khoản chung' : '—')"></span>
+                  <span x-show="a.staff_name" class="block text-xs text-slate-500" x-text="'NV: ' + a.staff_name"></span>
+                  <span x-show="a.note" class="block text-xs text-slate-500" x-text="a.note"></span></span></template>
+                <template x-if="edit === a.name"><div class="space-y-1">
+                  <select x-model="e.user_id" class="input py-1 text-sm"><option value="">— không gắn nhân viên —</option><template x-for="u in staff" :key="u.id"><option :value="String(u.id)" x-text="u.full_name"></option></template></select>
+                  <input x-model="e.full_name" class="input py-1 text-sm" placeholder="Họ tên"><input x-model="e.note" class="input py-1 text-sm" placeholder="Ghi chú">
+                  <div class="flex gap-2"><button type="button" @click="saveInfo(a)" class="btn-primary px-2 py-1 text-xs">Lưu</button><button type="button" @click="edit = null" class="btn-secondary px-2 py-1 text-xs">Hủy</button></div></div></template>
+              </td>
+              <td><span :class="a.readonly ? 'badge-gray' : 'badge-blue'" x-text="a.readonly ? 'Chỉ đọc' : 'Đọc & ghi'"></span></td>
+              <td><span :class="a.enabled ? 'badge-green' : 'badge-red'" x-text="a.enabled ? 'Hoạt động' : 'Đã khóa'"></span>
+                <span x-show="online(a.name)" class="badge-amber ml-1" x-text="'đang kết nối ' + online(a.name)"></span></td>
+              <td class="text-xs text-slate-500" x-text="(a.pw_changed_at || a.pw_set) ? new Date(a.pw_changed_at || a.pw_set).toLocaleDateString('vi-VN') : '—'"></td>
+              <td class="whitespace-nowrap text-right text-xs">
+                <template x-if="pwFor !== a.name"><span class="space-x-2">
+                  <button type="button" @click="pwFor = a.name; pwNew = ''" class="text-brand-600 hover:underline">Đặt mật khẩu</button>
+                  <button type="button" @click="accAct(a, a.readonly ? 'readwrite' : 'readonly')" class="text-brand-600 hover:underline" x-text="a.readonly ? 'Cho ghi' : 'Chỉ đọc'"></button>
+                  <button type="button" @click="accAct(a, a.enabled ? 'disable' : 'enable')" class="hover:underline" :class="a.enabled ? 'text-amber-700' : 'text-emerald-700'" x-text="a.enabled ? 'Khóa' : 'Mở khóa'"></button>
+                  <button type="button" @click="startEdit(a)" class="text-brand-600 hover:underline">Sửa</button>
+                  <button type="button" @click="accAct(a, 'delete')" class="text-red-600 hover:underline">Xóa</button></span></template>
+                <template x-if="pwFor === a.name"><span class="inline-flex items-center gap-1">
+                  <input x-model="pwNew" type="text" autocomplete="new-password" class="input w-36 py-1 font-mono text-xs" placeholder="trống = tự tạo">
+                  <button type="button" @click="setPw(a)" :disabled="busy" class="btn-primary px-2 py-1 text-xs">Lưu</button>
+                  <button type="button" @click="pwFor = null" class="btn-secondary px-2 py-1 text-xs">Hủy</button></span></template>
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </table></div>
+      <p class="mt-2 text-xs text-slate-500">Khóa / xóa / đổi quyền: máy đang kết nối bị ngắt ngay, phải đăng nhập lại. Mọi tài khoản dùng chung thư mục <code>chia-se</code> (file tạo ra của ai cũng sửa được nếu có quyền ghi).</p>
+    </section>
+
+    <section class="card">
+      <h2 class="flex items-center gap-2 font-semibold"><%- icon('monitor', 'h-5 w-5 text-brand-600') %>Đang truy cập <span class="text-sm font-normal text-slate-500" x-text="'(' + (d.sessions || []).length + ')'"></span></h2>
+      <p x-show="!(d.sessions || []).length" class="mt-2 text-sm text-slate-500">Không có máy nào đang kết nối.</p>
+      <div x-show="(d.sessions || []).length" class="tbl-wrap mt-2"><table class="tbl text-sm">
+        <thead><tr><th>Tài khoản</th><th>Máy</th><th>Giao thức</th><th>Bảo mật</th><th>Từ lúc</th><th class="text-right">File đang mở</th></tr></thead>
+        <tbody><template x-for="(s, i) in d.sessions" :key="i"><tr>
+          <td class="font-mono" x-text="s.user"></td><td x-text="s.ip"></td><td x-text="s.protocol"></td>
+          <td x-text="[s.signing ? 'ký ' + s.signing : '', s.encryption ? 'mã hóa ' + s.encryption : ''].filter(Boolean).join(' · ') || '—'"></td>
+          <td x-text="s.since ? new Date(s.since).toLocaleString('vi-VN') : '—'"></td><td class="text-right" x-text="s.open_files"></td></tr></template></tbody>
+      </table></div>
+    </section>
+
+    <section class="card">
+      <h2 class="flex items-center gap-2 font-semibold"><%- icon('list', 'h-5 w-5 text-brand-600') %>Nhật ký thao tác</h2>
+      <p x-show="!(d.log || []).length" class="mt-2 text-sm text-slate-500">Chưa có.</p>
+      <ul class="mt-2 space-y-0.5 text-sm"><template x-for="l in d.log || []" :key="l.id"><li>
+        <span class="text-slate-500" x-text="new Date(l.at).toLocaleString('vi-VN')"></span> · <span x-text="l.by_name || '—'"></span>: <b x-text="l.action"></b>
+        <span class="font-mono" x-text="l.target || ''"></span> <span class="text-slate-500" x-text="l.detail ? '(' + l.detail + ')' : ''"></span></li></template></ul>
+    </section>
+  </div>
+  <% } %>
 </div>
 <%- include('../app/_bottom') %>

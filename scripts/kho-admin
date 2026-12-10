@@ -1,0 +1,224 @@
+#!/usr/bin/python3 -I
+# Quản lý ổ kho / chia sẻ Samba cho web Chí Công — chạy bằng root qua: sudo -n /usr/local/sbin/kho-admin <lệnh> [tên]
+# Cài: sudo install -o root -g root -m 755 scripts/kho-admin /usr/local/sbin/kho-admin
+# Bí mật (mật khẩu) nhận qua stdin dạng JSON, không qua tham số dòng lệnh. Chỉ đụng tới tài khoản do script này tạo
+# (trường GECOS = "kho-share"); không bao giờ sửa user khác của máy.
+import grp, json, os, pwd, re, subprocess, sys
+
+MARK = "kho-share"
+GROUP = "kho"
+SHARE = "Kho"
+MOUNT = "/srv/kho"
+STATE = "/etc/samba/kho-quyen.json"       # {"readonly": [...]}
+CONF = "/etc/samba/kho-quyen.conf"        # được include trong [Kho] của smb.conf
+NAME_RE = re.compile(r"^[a-z][a-z0-9]{1,19}$")
+RESERVED = {"root", "admin", "administrator", "guest", "nobody", "daemon", "bin", "sys", "sync", "games", "man", "lp", "mail",
+            "news", "uucp", "proxy", "backup", "list", "irc", "www", "sshd", "syslog", "systemd", "ubuntu", "user", "test"}
+ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8"}
+
+
+class Err(Exception):
+    pass
+
+
+def run(args, inp=None, check=True):
+    p = subprocess.run(args, input=inp, capture_output=True, text=True, env=ENV, timeout=60)
+    if check and p.returncode != 0:
+        raise Err(f"{args[0]}: {(p.stderr or p.stdout).strip()[:300]}")
+    return p.stdout
+
+
+def ours():
+    return sorted(u.pw_name for u in pwd.getpwall() if u.pw_gecos.split(",")[0] == MARK)
+
+
+def need_ours(name):
+    if not NAME_RE.match(name or ""):
+        raise Err("Tên đăng nhập chỉ gồm chữ thường không dấu và số, 2–20 ký tự, bắt đầu bằng chữ")
+    if name not in ours():
+        raise Err("Không có tài khoản này")
+
+
+def password(data):
+    pw = data.get("password") or ""
+    if not isinstance(pw, str) or len(pw) < 8 or len(pw) > 64 or any(c in pw for c in "\r\n\0"):
+        raise Err("Mật khẩu 8–64 ký tự")
+    return pw
+
+
+def load_state():
+    try:
+        with open(STATE) as f:
+            s = json.load(f)
+    except (OSError, ValueError):
+        s = {}
+    s.setdefault("readonly", [])
+    return s
+
+
+def save_state(s):
+    names = set(ours())
+    s["readonly"] = sorted(set(s["readonly"]) & names)
+    tmp = STATE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(s, f)
+    os.replace(tmp, STATE)
+    enabled = [n for n in sorted(names) if not flags(n).get("disabled")]
+    conf = "# Tạo bởi kho-admin — đừng sửa tay\n"
+    conf += "valid users = " + (" ".join(enabled) if enabled else "nobody_kho_none") + "\n"
+    if s["readonly"]:
+        conf += "read list = " + " ".join(s["readonly"]) + "\n"
+    tmp = CONF + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(conf)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, CONF)
+    run(["smbcontrol", "smbd", "reload-config"], check=False)
+
+
+def flags(name):
+    out = run(["pdbedit", "-L", "-v", "-u", name], check=False)
+    m = re.search(r"Account Flags:\s*\[([^\]]*)\]", out)
+    last = re.search(r"Password last set:\s*(.+)", out)
+    return {"exists": bool(m), "disabled": bool(m and "D" in m.group(1)), "pw_set": last.group(1).strip() if last else None}
+
+
+def kick(name):
+    """Ngắt các phiên đang mở của tài khoản (khi khóa / xóa / đổi quyền)."""
+    try:
+        st = json.loads(run(["smbstatus", "-j", "-b"], check=False) or "{}")
+    except ValueError:
+        return
+    for s in (st.get("sessions") or {}).values():
+        if s.get("username") == name and str(s.get("server_id", {}).get("pid", "")).isdigit():
+            run(["smbcontrol", s["server_id"]["pid"], "close-share", SHARE], check=False)
+            run(["smbcontrol", s["server_id"]["pid"], "shutdown"], check=False)
+
+
+def cmd_list(_name, _data):
+    st = load_state()
+    accounts = []
+    for n in ours():
+        f = flags(n)
+        accounts.append({"name": n, "enabled": f["exists"] and not f["disabled"], "samba": f["exists"], "readonly": n in st["readonly"], "pw_set": f["pw_set"]})
+    sessions = []
+    try:
+        j = json.loads(run(["smbstatus", "-j"], check=False) or "{}")
+        tcons = list((j.get("tcons") or {}).values())
+        opens = j.get("open_files") or {}
+        for sid, s in (j.get("sessions") or {}).items():
+            pid = s.get("server_id", {}).get("pid")
+            sessions.append({
+                "user": s.get("username"), "ip": s.get("remote_machine"), "host": s.get("hostname"),
+                "protocol": s.get("session_dialect"), "signing": (s.get("signing") or {}).get("cipher") or (s.get("signing") or {}).get("degree"),
+                "encryption": (s.get("encryption") or {}).get("cipher") or "",
+                "since": next((t.get("connected_at") for t in tcons if t.get("server_id", {}).get("pid") == pid), None),
+                "open_files": sum(1 for o in opens.values() for x in (o.get("opens") or {}).values() if x.get("server_id", {}).get("pid") == pid and x.get("username") == s.get("username")),
+            })
+    except ValueError:
+        pass
+    return {"accounts": accounts, "sessions": sessions}
+
+
+def cmd_add(name, data):
+    if not NAME_RE.match(name or "") or name in RESERVED:
+        raise Err("Tên đăng nhập chỉ gồm chữ thường không dấu và số, 2–20 ký tự, bắt đầu bằng chữ (không dùng tên hệ thống)")
+    pw = password(data)
+    try:
+        u = pwd.getpwnam(name)
+        if u.pw_gecos.split(",")[0] != MARK:
+            raise Err("Tên này trùng một tài khoản hệ thống của máy — chọn tên khác")
+    except KeyError:
+        run(["useradd", "-M", "-N", "-g", GROUP, "-d", MOUNT + "/chia-se", "-s", "/usr/sbin/nologin", "-c", MARK, name])
+    run(["smbpasswd", "-s", "-a", name], inp=f"{pw}\n{pw}\n")
+    run(["smbpasswd", "-e", name])
+    st = load_state()
+    if data.get("readonly"):
+        st["readonly"].append(name)
+    save_state(st)
+    return {"ok": True}
+
+
+def cmd_passwd(name, data):
+    need_ours(name)
+    pw = password(data)
+    run(["smbpasswd", "-s", "-a", name], inp=f"{pw}\n{pw}\n")
+    return {"ok": True}
+
+
+def cmd_set(name, data):
+    need_ours(name)
+    st = load_state()
+    if "enabled" in data:
+        run(["smbpasswd", "-e" if data["enabled"] else "-d", name])
+    if "readonly" in data:
+        st["readonly"] = [n for n in st["readonly"] if n != name] + ([name] if data["readonly"] else [])
+    save_state(st)
+    if data.get("enabled") is False or "readonly" in data:
+        kick(name)   # quyền mới có hiệu lực khi kết nối lại
+    return {"ok": True}
+
+
+def cmd_delete(name, _data):
+    need_ours(name)
+    kick(name)
+    run(["smbpasswd", "-x", name], check=False)
+    run(["userdel", name])
+    save_state(load_state())
+    return {"ok": True}
+
+
+def disk_dev():
+    src = run(["findmnt", "-no", "SOURCE", MOUNT], check=False).strip()
+    if not src.startswith("/dev/"):
+        return None
+    pk = run(["lsblk", "-no", "PKNAME", src], check=False).strip()
+    return "/dev/" + pk if pk else src
+
+
+def cmd_smart(_name, _data):
+    dev = disk_dev()
+    if not dev:
+        raise Err("Ổ kho chưa được gắn")
+    out = run(["smartctl", "-j", "-a", "-d", "sat", dev], check=False)
+    try:
+        return json.loads(out)
+    except ValueError:
+        raise Err("Không đọc được SMART")
+
+
+def cmd_selftest(_name, _data):
+    dev = disk_dev()
+    if not dev:
+        raise Err("Ổ kho chưa được gắn")
+    run(["smartctl", "-t", "short", "-d", "sat", dev], check=False)
+    return {"ok": True}
+
+
+def cmd_mount(_name, _data):
+    run(["mount", MOUNT])
+    return {"ok": True}
+
+
+CMDS = {"list": cmd_list, "add": cmd_add, "passwd": cmd_passwd, "set": cmd_set, "delete": cmd_delete,
+        "smart": cmd_smart, "selftest": cmd_selftest, "mount": cmd_mount}
+
+if __name__ == "__main__":
+    try:
+        if os.geteuid() != 0:
+            raise Err("Cần chạy bằng root (sudo)")
+        if len(sys.argv) < 2 or sys.argv[1] not in CMDS:
+            raise Err("Lệnh: " + ", ".join(CMDS))
+        name = sys.argv[2] if len(sys.argv) > 2 else None
+        raw = sys.stdin.read(4096) if sys.argv[1] in ("add", "passwd", "set") else ""
+        data = json.loads(raw) if raw.strip() else {}
+        if not isinstance(data, dict):
+            raise Err("Dữ liệu sai")
+        grp.getgrnam(GROUP)
+        print(json.dumps(CMDS[sys.argv[1]](name, data), ensure_ascii=False))
+    except Err as e:
+        print(json.dumps({"error": str(e)}, ensure_ascii=False))
+        sys.exit(2)
+    except Exception as e:  # noqa
+        print(json.dumps({"error": f"Lỗi: {type(e).__name__}: {e}"[:300]}, ensure_ascii=False))
+        sys.exit(1)

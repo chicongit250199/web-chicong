@@ -367,3 +367,63 @@ window.serverConsole = function () {
     },
   };
 };
+
+// Ổ kho: tình trạng HDD + tài khoản chia sẻ Samba
+window.khoAdmin = function (staff) {
+  var noMark = function (s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D'); };
+  return {
+    staff: staff || [], d: {}, busy: false, err: '', add: false, f: {}, edit: null, e: {}, pwFor: null, pwNew: '', pwShow: null, copied: false,
+    init: function () { this.load(false); var self = this; this.timer = setInterval(function () { if (!document.hidden && !self.busy) self.load(false, true); }, 30000); },
+    destroy: function () { clearInterval(this.timer); },
+    load: function (force, quiet) {
+      var self = this; if (!quiet) this.busy = true;
+      return api('/manager/system/kho' + (force ? '?force=1' : '')).then(function (d) { self.d = d; if (!quiet) self.err = ''; })
+        .catch(function (e) { if (!quiet) self.err = e.message; }).finally(function () { if (!quiet) self.busy = false; });
+    },
+    get smartLevel() { return this.d.smart && !this.d.smart.error ? this.d.smart.level : 'ok'; },
+    size: function (n) { if (n == null) return '—'; var u = ['B', 'KB', 'MB', 'GB', 'TB'], i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return (i ? n.toFixed(n < 10 ? 1 : 0) : n) + ' ' + u[i]; },
+    usedPct: function () { var s = this.d.space; return s ? Math.round((s.total - s.free) / s.total * 100) : 0; },
+    bad: function () { var a = (this.d.smart && this.d.smart.attrs) || {}; return (a.reallocated || 0) + (a.pending || 0) + (a.uncorrectable || 0) > 0; },
+    folderRows: function () {
+      var f = this.d.folders || {}, rows = [], LBL = { 'chia-se': 'Ổ chia sẻ (chia-se)', 'he-thong': 'Hệ thống (không chia sẻ)', 'he-thong/backup': 'Bản sao lưu', 'he-thong/bios-web': 'File BIOS của web' };
+      ['chia-se', 'he-thong'].forEach(function (top) {
+        if (f[top] == null) return;
+        rows.push({ path: top, label: LBL[top], size: f[top] });
+        Object.keys(f).filter(function (k) { return k.indexOf(top + '/') === 0; }).sort().forEach(function (k) { rows.push({ path: k, label: LBL[k] || k.slice(top.length + 1), size: f[k], sub: true }); });
+      });
+      return rows;
+    },
+    online: function (name) { return (this.d.sessions || []).filter(function (s) { return s.user === name; }).length; },
+    act: function (url, body, okMsg) {
+      var self = this; this.busy = true; this.err = '';
+      return api(url, { method: 'POST', body: body || {} }).then(function (r) { self.d = r.status || r; return r; })
+        .catch(function (e) { self.err = e.message; throw e; }).finally(function () { self.busy = false; });
+    },
+    showPw: function (r) { if (r.password) { this.pwShow = { name: r.name, password: r.password }; this.copied = false; } },
+    openAdd: function () { this.add = true; this.f = { user_id: '', name: '', full_name: '', password: '', readonly: false, note: '' }; },
+    pickStaff: function () {
+      var u = this.staff.find(function (x) { return String(x.id) === String(this.f.user_id); }, this);
+      if (!u) return;
+      this.f.full_name = u.full_name;
+      var n = noMark(u.username).toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (!/^[a-z]/.test(n)) n = noMark(u.full_name.split(' ').pop()).toLowerCase().replace(/[^a-z0-9]/g, '');
+      this.f.name = n.slice(0, 20);
+    },
+    submitAdd: function () {
+      var self = this;
+      this.act('/manager/system/kho/accounts', this.f).then(function (r) { self.add = false; self.showPw(r.password ? r : { name: r.name, password: self.f.password }); }).catch(function () {});
+    },
+    setPw: function (a) {
+      var self = this;
+      this.act('/manager/system/kho/accounts/' + a.name + '/password', { password: this.pwNew }).then(function (r) { self.pwFor = null; self.showPw(r.password ? r : { name: a.name, password: self.pwNew }); }).catch(function () {});
+    },
+    accAct: function (a, action) {
+      var self = this, msg = { delete: 'Xóa tài khoản “' + a.name + '”? Máy đang dùng tài khoản này bị ngắt ngay. File trên ổ vẫn giữ nguyên.', disable: 'Khóa tài khoản “' + a.name + '”? Máy đang kết nối bị ngắt ngay.' }[action];
+      var go = function () { self.act('/manager/system/kho/accounts/' + a.name + '/' + action, {}).catch(function () {}); };
+      if (msg) uiConfirm(msg, { tone: action === 'delete' ? 'danger' : 'warning' }).then(function (ok) { if (ok) go(); }); else go();
+    },
+    startEdit: function (a) { this.edit = a.name; this.e = { full_name: a.full_name || '', user_id: a.user_id ? String(a.user_id) : '', note: a.note || '' }; },
+    saveInfo: function (a) { var self = this; this.act('/manager/system/kho/accounts/' + a.name + '/info', this.e).then(function () { self.edit = null; }).catch(function () {}); },
+    copy: function (t) { var self = this; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { self.copied = true; }).catch(function () { self.copied = false; }); },
+  };
+};
