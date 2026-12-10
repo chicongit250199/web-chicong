@@ -57,6 +57,11 @@ function recordOrder({ key, orderCode, upfront, upfrontMethod, staff, now }) {
   if (upfront > 0) q.insPay.run(key, upfront, upfrontMethod || 'cash', orderCode, 'Trả trước khi mua', staff, now);
 }
 
+// Khoản đã trả trước của 1 đơn nợ (VD tiền cọc Build PC — giữ ngày / hình thức / người nhận lúc cọc)
+function addOrderPayment({ key, orderCode, amount, method, note, staff, at }) {
+  if (amount > 0) q.insPay.run(key, amount, method || 'cash', orderCode, note || null, staff, at || new Date().toISOString());
+}
+
 // Xóa doanh thu xong: bỏ tiền trả trước của các đơn không còn dòng doanh thu nào
 function cleanupOrphans() { return q.orphans.run().changes; }
 
@@ -156,4 +161,4 @@ function partnerBalances() {
   return m;
 }
 
-module.exports = { label, keyFor, NEED_CUSTOMER, split, recordOrder, cleanupOrphans, list, totals, detail, pay, deletePayment, relinkPartners, partnerBalances, balanceOf };
+module.exports = { label, keyFor, NEED_CUSTOMER, split, recordOrder, addOrderPayment, cleanupOrphans, list, totals, detail, pay, deletePayment, relinkPartners, partnerBalances, balanceOf };

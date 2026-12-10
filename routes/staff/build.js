@@ -83,10 +83,14 @@ function renderBuilder(res, build) {
     .map(t => ({ id: t.id, name: t.name || t.code, total: t.total, items: parseJson(t.items, []) }));
   res.render('staff/build', {
     title: build.id ? `Cấu hình ${build.code}` : 'Build PC mới', build,
-    payload: { parts, cats: categoriesOrdered(parts), templates, build, sources, orders: orders.statusOfBuild(build.id) },
+    payload: { parts, cats: categoriesOrdered(parts), templates, build, sources, orders: orders.statusOfBuild(build.id), deposits: depositsOf(build.id) },
     scripts: ['/js/pc-parts.js', '/js/build.js'],
   });
 }
+
+// ---------- Tiền cọc (nhận trước khi chốt bán; chưa tính doanh thu đến lúc chốt bán) ----------
+const depositsOf = id => (id ? db.prepare('SELECT * FROM pc_build_deposits WHERE build_id = ? ORDER BY id').all(id) : []);
+const syncDeposit = id => db.prepare('UPDATE pc_builds SET deposit = (SELECT COALESCE(SUM(amount),0) FROM pc_build_deposits WHERE build_id = ?) WHERE id = ?').run(id, id);
 
 router.get('/build/new', nav, (req, res) => {
   const from = req.query.from ? db.prepare('SELECT * FROM pc_builds WHERE id = ?').get(req.query.from) : null;
@@ -122,7 +126,6 @@ const buildSchema = v.z.object({
   note: v.text(1000),
   items: v.z.array(lineSchema).min(1, 'Cấu hình chưa có linh kiện nào').max(60),
   discount: v.money.transform(x => x ?? 0),
-  deposit: v.money.transform(x => x ?? 0),
   is_template: v.z.preprocess(x => (x === true || x === 1 || x === '1' ? 1 : 0), v.z.number()),
 });
 
@@ -142,18 +145,56 @@ router.post('/api/build', (req, res) => {
   if (data.is_template && !row.name) return res.status(422).json({ error: 'Đặt tên cho cấu hình mẫu (VD: Gaming 15 triệu)' });
   let id = data.id;
   if (id) {
-    const cur = db.prepare('SELECT id, sold_at FROM pc_builds WHERE id = ?').get(id);
+    const cur = db.prepare('SELECT id, sold_at, deposit FROM pc_builds WHERE id = ?').get(id);
     if (!cur) return res.status(404).json({ error: 'Cấu hình không còn' });
+    if (cur.deposit && data.is_template) return res.status(422).json({ error: 'Cấu hình đã nhận cọc của khách, không chuyển thành cấu hình mẫu được' });
+    if (cur.deposit > row.total) return res.status(422).json({ error: `Tổng cộng (${fmt.money(row.total)}) thấp hơn tiền khách đã cọc (${fmt.money(cur.deposit)}) — hủy bớt cọc trước` });
     db.prepare(`UPDATE pc_builds SET name=@name, customer_name=@customer_name, customer_phone=@customer_phone, customer_addr=@customer_addr, note=@note,
-        items=@items, discount=@discount, deposit=@deposit, total=@total, is_template=@is_template, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=@id`).run(row);
+        items=@items, discount=@discount, total=@total, is_template=@is_template, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=@id`).run(row);
   } else {
     row.code = nextCode();
-    id = db.prepare(`INSERT INTO pc_builds (code, name, customer_name, customer_phone, customer_addr, note, items, discount, deposit, total, is_template, staff_name)
-        VALUES (@code, @name, @customer_name, @customer_phone, @customer_addr, @note, @items, @discount, @deposit, @total, @is_template, @staff_name)`).run(row).lastInsertRowid;
+    id = db.prepare(`INSERT INTO pc_builds (code, name, customer_name, customer_phone, customer_addr, note, items, discount, total, is_template, staff_name)
+        VALUES (@code, @name, @customer_name, @customer_phone, @customer_addr, @note, @items, @discount, @total, @is_template, @staff_name)`).run(row).lastInsertRowid;
   }
   const b = db.prepare('SELECT id, code FROM pc_builds WHERE id = ?').get(id);
   publisher.refresh(b.id); // mẫu đang trên trang chủ -> cập nhật tên / giá / cấu hình (bỏ mẫu -> gỡ)
   res.json({ ok: true, id: b.id, code: b.code, message: `Đã lưu ${data.is_template ? 'cấu hình mẫu' : 'cấu hình'} ${b.code}` });
+});
+
+// Nhận cọc: cấu hình đã lưu, chưa bán, có tên / SĐT khách; tổng cọc không vượt tổng cộng
+const depositSchema = v.z.object({
+  amount: v.money.refine(x => x > 0, 'Nhập số tiền cọc'),
+  payment_method: v.oneOf(['cash', 'transfer'], 'Chọn hình thức nhận cọc'),
+  note: v.text(300),
+});
+router.post('/api/build/:id/deposit', (req, res) => {
+  const b = db.prepare('SELECT * FROM pc_builds WHERE id = ?').get(req.params.id);
+  if (!b) return res.status(404).json({ error: 'Cấu hình không còn' });
+  if (b.is_template) return res.status(422).json({ error: 'Cấu hình mẫu không nhận cọc' });
+  if (b.sold_at) return res.status(422).json({ error: 'Cấu hình đã chốt bán' });
+  if (!String(b.customer_name || '').trim() && !String(b.customer_phone || '').trim()) return res.status(422).json({ error: 'Nhập tên hoặc SĐT khách (rồi Lưu) trước khi nhận cọc' });
+  const { data, error } = v.parse(depositSchema, req.body);
+  if (error) return res.status(422).json({ error });
+  if (b.deposit + data.amount > b.total) return res.status(422).json({ error: `Tổng tiền cọc vượt tổng cộng cấu hình — còn nhận được tối đa ${fmt.money(b.total - b.deposit)}` });
+  db.transaction(() => {
+    db.prepare('INSERT INTO pc_build_deposits (build_id, amount, payment_method, note, staff_name) VALUES (?, ?, ?, ?, ?)')
+      .run(b.id, data.amount, data.payment_method, data.note, req.user.full_name);
+    syncDeposit(b.id);
+  })();
+  notify('sale', `${req.user.full_name} nhận cọc ${fmt.money(data.amount)} (${fmt.payment(data.payment_method)}) cấu hình ${b.code} — ${b.customer_name || b.customer_phone}`,
+    `/staff/build/${b.id}`, req.user.full_name);
+  res.json({ ok: true, deposits: depositsOf(b.id), message: `Đã nhận cọc ${fmt.money(data.amount)}` });
+});
+// Hủy 1 lần cọc (ghi nhầm / trả lại khách): quản lý, hoặc người nhận trong ngày
+router.post('/api/build/:id/deposit/:did/delete', (req, res) => {
+  const d = db.prepare('SELECT d.*, b.code, b.sold_at FROM pc_build_deposits d JOIN pc_builds b ON b.id = d.build_id WHERE d.id = ? AND d.build_id = ?').get(req.params.did, req.params.id);
+  if (!d) return res.status(404).json({ error: 'Không tìm thấy lần cọc' });
+  if (d.sold_at) return res.status(422).json({ error: 'Cấu hình đã chốt bán, tiền cọc đã trừ vào đơn' });
+  const sameDay = fmt.todayYmd(new Date(d.created_at)) === fmt.todayYmd();
+  if (req.user.role !== 'manager' && !(d.staff_name === req.user.full_name && sameDay)) return res.status(403).json({ error: 'Chỉ quản lý (hoặc người nhận, trong ngày) được hủy cọc' });
+  db.transaction(() => { db.prepare('DELETE FROM pc_build_deposits WHERE id = ?').run(d.id); syncDeposit(d.build_id); })();
+  notify('sale', `${req.user.full_name} hủy cọc ${fmt.money(d.amount)} của cấu hình ${d.code}`, `/staff/build/${d.build_id}`, req.user.full_name, 'manager');
+  res.json({ ok: true, deposits: depositsOf(d.build_id), message: `Đã hủy cọc ${fmt.money(d.amount)}` });
 });
 
 // Nút "Nhập hàng": món chưa đủ trong kho -> dòng chờ nhập (Quản lý kho → Chờ nhập), báo quản lý
@@ -187,6 +228,7 @@ router.post('/build/:id/unpublish', (req, res) => {
 
 router.post('/build/:id/delete', (req, res) => {
   const b = db.prepare('SELECT * FROM pc_builds WHERE id = ?').get(req.params.id);
+  if (b && b.deposit && !b.sold_at) { req.flash('error', `Cấu hình ${b.code} đang giữ tiền cọc ${fmt.money(b.deposit)} — hủy cọc trước khi xóa.`); return res.redirect('/staff/build/' + b.id); }
   if (b) { publisher.unpublish(b.id); db.prepare('DELETE FROM pc_builds WHERE id = ?').run(b.id); }
   req.flash('success', b ? `Đã xóa cấu hình ${b.code}${b.name ? ' — ' + b.name : ''}.` : 'Cấu hình không còn.');
   res.redirect('/staff/build');
@@ -198,7 +240,8 @@ router.get('/build/:id/print', (req, res, next) => {
   const b = db.prepare('SELECT * FROM pc_builds WHERE id = ?').get(req.params.id);
   if (!b) return next();
   const en = req.query.lang === 'en';
-  const doc = req.query.doc === 'receipt' ? 'receipt' : 'quote';
+  const doc = ['receipt', 'deposit'].includes(req.query.doc) ? req.query.doc : 'quote';
+  const deposits = depositsOf(b.id);
   const items = parseJson(b.items, []).map(l => ({
     ...l,
     label: `${l.name}${l.condition ? ` (${en ? COND_EN[String(l.condition).toLowerCase()] || l.condition : l.condition})` : ''}`,
@@ -211,8 +254,9 @@ router.get('/build/:id/print', (req, res, next) => {
     : `Đà Nẵng, Ngày ${now.getUTCDate()} Tháng ${now.getUTCMonth() + 1} Năm ${now.getUTCFullYear()}`;
   const DEF = require('../manager/pcParts');
   res.render('staff/build_print', {
-    b, items, subtotal, en, doc, dateText,
+    b, items, subtotal, en, doc, dateText, deposits,
     words: en ? pc.enWords(b.total) : pc.vnWords(b.total),
+    depositWords: en ? pc.enWords(b.deposit) : pc.vnWords(b.deposit),
     remainingWords: en ? pc.enWords(Math.max(0, b.total - b.deposit)) : pc.vnWords(Math.max(0, b.total - b.deposit)),
     printNote: en ? settings.get('pc_print_note_en') || DEF.DEFAULT_NOTE_EN : settings.get('pc_print_note_vi') || DEF.DEFAULT_NOTE_VI,
     staffName: b.staff_name || req.user.full_name,

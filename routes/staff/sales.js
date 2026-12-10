@@ -48,7 +48,7 @@ function buildPreset(buildId) {
   }
   // giữ nguyên giá từng món; giảm giá của cấu hình -> ô "Giảm giá / chiết khấu" của đơn (1 dòng riêng)
   lines.forEach(l => { l.price = String(l.price); });
-  return { id: b.id, code: b.code, discount: b.discount, total: b.total, customer_name: b.customer_name || '', customer_phone: b.customer_phone || '', delivery_address: b.customer_addr || '', lines };
+  return { id: b.id, code: b.code, discount: b.discount, total: b.total, deposit: b.deposit, sold: Boolean(b.sold_at), customer_name: b.customer_name || '', customer_phone: b.customer_phone || '', delivery_address: b.customer_addr || '', lines };
 }
 
 router.get('/sell', (req, res) => {
@@ -135,7 +135,15 @@ router.post('/sell', (req, res) => {
       data.items.push({ item_id: null, name: `Đã gồm thuế GTGT (VAT) ${data.vat_rate}%: ${fmt.money(vat)} — cửa hàng chịu`, kind: 'sale', price: 0, warranty_months: 0 });
     }
   }
-  const pay = debts.split(data.items.reduce((s, l) => s + l.price, 0), data.payment_method, data.paid_amount, data.paid_method);
+  // Chốt bán Build PC đã nhận cọc: doanh thu ghi đủ tiền đơn; cọc coi như khách đã trả trước (phiếu in trừ cọc)
+  const build = data.build_id ? db.prepare('SELECT id, code, deposit, sold_at, order_code FROM pc_builds WHERE id = ?').get(data.build_id) : null;
+  if (build && build.sold_at) return res.status(409).json({ error: `Cấu hình ${build.code} đã chốt bán rồi (phiếu ${build.order_code || ''})` });
+  const deposit = build ? build.deposit : 0;
+  const deposits = deposit ? db.prepare('SELECT * FROM pc_build_deposits WHERE build_id = ? ORDER BY id').all(build.id) : [];
+  const grand = data.items.reduce((s, l) => s + l.price, 0);
+  if (deposit > grand) return res.status(422).json({ error: `Tổng đơn (${fmt.money(grand)}) thấp hơn tiền khách đã cọc (${fmt.money(deposit)})` });
+  // công nợ: tiền đã cọc tính vào phần trả trước
+  const pay = debts.split(grand, data.payment_method, data.payment_method === 'debt' ? (data.paid_amount || 0) + deposit : data.paid_amount, data.paid_method);
   const debtKey = pay.method === 'debt' ? debts.keyFor({ name: data.customer_name, phone: data.customer_phone }) : null;
   if (pay.method === 'debt' && !debtKey) return res.status(422).json({ error: debts.NEED_CUSTOMER });
   let lines;
@@ -145,7 +153,11 @@ router.post('/sell', (req, res) => {
         customer_name: data.customer_name, customer_phone: data.customer_phone, delivery_address: data.delivery_address,
         payment_method: pay.method, staff_name: req.user.full_name, now, saleDay, orderCode,
       });
-      if (debtKey) debts.recordOrder({ key: debtKey, orderCode, upfront: pay.upfront, upfrontMethod: data.paid_method, staff: req.user.full_name, now });
+      if (debtKey) {
+        debts.recordOrder({ key: debtKey, orderCode, upfront: pay.upfront - deposit, upfrontMethod: data.paid_method, staff: req.user.full_name, now });
+        deposits.forEach(d => debts.addOrderPayment({ key: debtKey, orderCode, amount: d.amount, method: d.payment_method, note: `Tiền cọc ${build.code}`, staff: d.staff_name, at: d.created_at }));
+      }
+      if (build) db.prepare(`UPDATE pc_builds SET sold_at = ?, order_code = ? WHERE id = ?`).run(now, orderCode, build.id);
       return out;
     })();
   } catch (e) {
@@ -154,15 +166,14 @@ router.post('/sell', (req, res) => {
   }
 
   const total = lines.reduce((s, l) => s + l.price, 0);
-  if (data.build_id) db.prepare(`UPDATE pc_builds SET sold_at = ?, order_code = ? WHERE id = ?`).run(now, orderCode, data.build_id);
   const what = lines.length === 1 ? lines[0].content : `${lines.length} món (${lines.map(l => l.content).join('; ')})`;
   const verb = lines.every(l => l.kind === 'repair') ? 'thu dịch vụ' : 'bán';
   const serial = lines.find(l => l.serial)?.serial;
-  const payText = pay.method !== 'debt' ? fmt.payment(pay.method)
-    : `Công nợ${pay.upfront ? ` — trả trước ${fmt.money(pay.upfront)} ${fmt.payment(data.paid_method).toLowerCase()}, nợ ${fmt.money(total - pay.upfront)}` : ''}`;
+  const payText = (pay.method !== 'debt' ? fmt.payment(pay.method)
+    : `Công nợ${pay.upfront ? ` — trả trước ${fmt.money(pay.upfront)}, nợ ${fmt.money(total - pay.upfront)}` : ''}`) + (deposit ? `, đã cọc ${fmt.money(deposit)}` : '');
   notify('sale', `${req.user.full_name} ${verb} ${what} — ${fmt.money(total)} (${payText})`,
     `/staff/search?q=${encodeURIComponent(data.customer_phone || serial || '')}`, req.user.full_name);
-  res.json({ ok: true, receipt: `/staff/sell/receipt/${orderCode}`, message: `${saleDay !== today ? '[Ngày ' + saleDay.split('-').reverse().join('/') + '] ' : ''}Đã ghi ${goodsN > 1 ? 'đơn ' + goodsN + ' món' : '"' + lines[0].content + '"'}${data.discount ? `, giảm ${fmt.money(data.discount)}` : ''}${data.vat_mode === 'out' ? ` + VAT ${data.vat_rate}% (khách chịu)` : data.vat_mode === 'in' ? ` (đã gồm VAT ${data.vat_rate}%, cửa hàng chịu)` : ''} — tổng ${fmt.money(total)}` });
+  res.json({ ok: true, receipt: `/staff/sell/receipt/${orderCode}`, message: `${saleDay !== today ? '[Ngày ' + saleDay.split('-').reverse().join('/') + '] ' : ''}Đã ghi ${goodsN > 1 ? 'đơn ' + goodsN + ' món' : '"' + lines[0].content + '"'}${data.discount ? `, giảm ${fmt.money(data.discount)}` : ''}${data.vat_mode === 'out' ? ` + VAT ${data.vat_rate}% (khách chịu)` : data.vat_mode === 'in' ? ` (đã gồm VAT ${data.vat_rate}%, cửa hàng chịu)` : ''} — tổng ${fmt.money(total)}${deposit && pay.method !== 'debt' ? ` (đã cọc ${fmt.money(deposit)}, thu thêm ${fmt.money(total - deposit)})` : ''}` });
 });
 
 // ---------- In phiếu thanh toán - bảo hành cho đơn bán (mẫu giống báo giá Build PC, khổ A4) ----------
@@ -196,7 +207,7 @@ router.get('/sell/receipt/:key', async (req, res, next) => {
   });
   const subtotal = items.reduce((s, l) => s + l.amount, 0);
   const total = subtotal - discount + (vatRow ? vatRow.amount : 0);
-  const build = first.order_code ? db.prepare('SELECT code, name FROM pc_builds WHERE order_code = ?').get(first.order_code) : null;
+  const build = first.order_code ? db.prepare('SELECT code, name, deposit FROM pc_builds WHERE order_code = ?').get(first.order_code) : null;
   const d = new Date(new Date(first.created_at).getTime() + 7 * 3600e3);
   const dateText = en
     ? `Da Nang, ${d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}`
@@ -209,6 +220,8 @@ router.get('/sell/receipt/:key', async (req, res, next) => {
       payment: en ? { cash: 'Cash', transfer: 'Bank transfer', debt: 'On credit' }[first.payment_method] : fmt.payment(first.payment_method),
       // Đơn công nợ: hiện số đã trả lúc mua + còn nợ của đơn
       ...(() => {
+        // Build PC đã cọc trước (đơn trả đủ): Đã cọc / Thanh toán thêm
+        if (first.payment_method !== 'debt' && build && build.deposit) return { deposit: build.deposit, depLabel: en ? 'Deposit paid' : 'Đã cọc', remLabel: en ? 'Balance paid' : 'Thanh toán thêm' };
         if (first.payment_method !== 'debt' || !first.order_code) return { deposit: 0 };
         const paid = db.prepare('SELECT COALESCE(SUM(amount),0) s FROM debt_payments WHERE order_code = ?').get(first.order_code).s;
         return paid ? { deposit: paid, depLabel: en ? 'Paid' : 'Đã trả', remLabel: en ? 'Owing' : 'Còn nợ' } : { deposit: 0 };

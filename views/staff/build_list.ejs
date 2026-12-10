@@ -56,7 +56,7 @@
     <% builds.forEach(b => { const its = parseJson(b.items, []); %>
       <tr>
         <td class="whitespace-nowrap"><a href="/staff/build/<%= b.id %>" class="font-mono font-semibold text-brand-600 hover:underline"><%= b.code %></a>
-          <% if (b.sold_at) { %><br><span class="badge-green">Đã bán</span><% } %></td>
+          <% if (b.sold_at) { %><br><span class="badge-green">Đã bán</span><% } else if (b.deposit) { %><br><span class="badge-amber" title="Khách đã cọc, chưa chốt bán">Cọc <%= fmt.money(b.deposit) %></span><% } %></td>
         <td><p class="font-medium"><%= b.customer_name || b.name || '—' %></p><p class="text-xs text-slate-500"><%= [b.customer_phone, b.customer_name && b.name ? b.name : null].filter(Boolean).join(' · ') %></p></td>
         <td class="max-w-md text-xs text-slate-500"><%= its.slice(0, 6).map(l => (l.qty > 1 ? l.qty + '× ' : '') + l.name).join(' · ') %><%= its.length > 6 ? ` … (+${its.length - 6})` : '' %></td>
         <td class="whitespace-nowrap text-right font-semibold tabular-nums"><%= fmt.money(b.total) %></td>

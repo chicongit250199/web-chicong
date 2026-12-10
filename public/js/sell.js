@@ -6,7 +6,7 @@ window.sellForm = function (staffName, preset, build) {
     // Mở từ trang kho (?item=ID): chọn sẵn đúng món đó
     init: function () {
       if (build) {
-        this.buildId = build.id; this.buildCode = build.code;
+        this.buildId = build.id; this.buildCode = build.code; this.deposit = build.deposit || 0;
         this.cart = build.lines; this.discount = build.discount ? String(build.discount) : ''; this.customer_name = build.customer_name; this.customer_phone = build.customer_phone; this.delivery_address = build.delivery_address;
       }
       if (!preset) return;
@@ -17,12 +17,13 @@ window.sellForm = function (staffName, preset, build) {
     group: null, unitId: '', price: '', payment: 'cash', paid: '', paid_method: 'cash',
     customer_name: '', customer_phone: '', delivery_address: '', warranty: '', kind: 'repair',
     confirm: false, sending: false, error: '', success: '', receipt: '', confirmTime: '',
-    buildId: null, buildCode: '',
+    buildId: null, buildCode: '', deposit: 0, // tiền khách đã cọc cho cấu hình Build PC (trừ vào số phải thu)
     cart: [], sale_date: '', today: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10), // các món đã thêm vào đơn: { item_id, name, serial, kind, price, warranty, label }
 
     get paidNum() { return Number(this.paid || 0); },
     get paidDisplay() { return this.paid === '' ? '' : formatVnd(this.paid); },
-    get debtAmount() { return Math.max(0, this.grand - this.paidNum); },
+    get debtAmount() { return Math.max(0, this.grand - this.deposit - this.paidNum); },
+    get toCollect() { return Math.max(0, this.grand - this.deposit); },
     onPaid: function (e) { this.paid = e.target.value.replace(/\D/g, ''); e.target.value = this.paidDisplay; },
     get total() { return this.cart.reduce(function (s, l) { return s + Number(l.price || 0); }, 0); },
     // Thuế VAT — vat: '' không tính (giữ nguyên giá linh kiện) · 'in' VAT trong (cửa hàng chịu, tổng không đổi) · 'out' VAT ngoài (khách chịu, cộng thêm)
@@ -150,7 +151,7 @@ window.sellForm = function (staffName, preset, build) {
     reset: function () {
       this.q = ''; this.results = []; this.group = null; this.unitId = ''; this.price = ''; this.payment = 'cash'; this.paid = ''; this.paid_method = 'cash';
       this.customer_name = ''; this.customer_phone = ''; this.delivery_address = ''; this.warranty = ''; this.kind = 'repair';
-      this.cart = []; this.sale_date = ''; this.buildId = null; this.buildCode = ''; this.vat = ''; this.vatRate = 8; this.discount = '';
+      this.cart = []; this.sale_date = ''; this.buildId = null; this.buildCode = ''; this.deposit = 0; this.vat = ''; this.vatRate = 8; this.discount = '';
     },
   };
 };

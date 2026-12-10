@@ -103,6 +103,22 @@ ${table([['Người nợ'], ['Nợ phát sinh', 1], ['Đã trả', 1], ['Còn n�
 ${owing.length > 30 ? `<p style="font-size:12px;color:#64748b">… và ${esc(owing.length - 30)} người khác — xem đủ ở trang Doanh thu → Công nợ.</p>` : ''}` : '<p style="font-size:13px;color:#64748b">Không ai đang nợ.</p>'}`;
 }
 
+// ---------- Tiền cọc Build PC: nhận trong kỳ (tiền đã vào, chưa tính doanh thu) ----------
+function depositSection(from, to) {
+  const rows = db.prepare(`SELECT d.*, b.code, b.customer_name, b.customer_phone, b.sold_at FROM pc_build_deposits d JOIN pc_builds b ON b.id = d.build_id
+    WHERE date(d.created_at, '+7 hours') BETWEEN ? AND ? ORDER BY d.created_at`).all(from, to);
+  const held = db.prepare(`SELECT COALESCE(SUM(deposit),0) s, COUNT(*) n FROM pc_builds WHERE deposit > 0 AND sold_at IS NULL`).get();
+  if (!rows.length && !held.n) return '';
+  const sum = m => rows.filter(r => r.payment_method === m).reduce((s, r) => s + r.amount, 0);
+  return `<h3 style="margin:24px 0 0;font-size:15px">Tiền cọc Build PC</h3>
+<p style="margin:6px 0 0;font-size:13px;color:#475569">Tiền cọc chưa tính vào doanh thu — chốt bán mới ghi doanh thu đủ tiền đơn (phiếu trừ cọc).
+Đang giữ cọc: <b>${money(held.s)}</b> · ${esc(held.n)} cấu hình chưa chốt bán.</p>
+${rows.length ? `<p style="margin:6px 0 0;font-size:14px">Nhận cọc trong kỳ: <b style="color:#047857">${money(sum('cash') + sum('transfer'))}</b> (tiền mặt ${money(sum('cash'))} · chuyển khoản ${money(sum('transfer'))})</p>
+<table style="border-collapse:collapse;width:100%;font-size:13px;margin-top:8px"><tr><th style="${TH}">Cấu hình</th><th style="${TH}">Khách</th><th style="${TH}">Hình thức</th><th style="${TH}text-align:right">Số tiền</th></tr>
+${rows.map(r => `<tr><td style="${TD}">${esc(r.code)}${r.sold_at ? ' <span style="color:#047857;font-size:11px">(đã bán)</span>' : ''}${r.staff_name ? `<br><span style="color:#94a3b8;font-size:12px">NV: ${esc(r.staff_name)}</span>` : ''}</td>
+<td style="${TD}">${esc(r.customer_name || '')}${r.customer_phone ? ' · ' + esc(r.customer_phone) : ''}</td><td style="${TD}">${esc(fmt.payment(r.payment_method))}</td><td style="${TDR}">${money(r.amount)}</td></tr>`).join('')}</table>` : ''}`;
+}
+
 function layout(title, body) {
   return `<!doctype html><html><body style="margin:0;padding:16px;background:#f8fafc;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
 <div style="max-width:720px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:20px">
@@ -200,6 +216,7 @@ ${summaryTable(s, expense, debtPaid(from, day))}
 <p style="margin:12px 0 0;font-size:13px;color:#475569">Lũy kế tháng ${esc(day.slice(5, 7))}/${esc(day.slice(0, 4))} đến hôm nay: <b>${money(month.t)}</b> · ${esc(month.c)} giao dịch</p>
 <h3 style="margin:20px 0 0;font-size:15px">Chi tiết giao dịch</h3>${items}
 ${debtSection(from, day)}
+${depositSection(from, day)}
 ${taskSection(from, day)}
 <p style="font-size:12px;color:#94a3b8">Số liệu tính đến lúc gửi; giao dịch sau giờ này sẽ nằm trong báo cáo tháng / trang Thống kê.</p>`;
   return { subject: `[Chí Công] ${title}: ${fmt.money(s.total)}`, html: layout(title, body), total: s.total };

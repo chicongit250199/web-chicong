@@ -133,9 +133,40 @@
           <div class="flex items-center justify-between gap-3 px-3 py-1.5"><dt class="text-slate-500">Giảm giá</dt>
             <dd><input class="input w-32 py-1 text-right tabular-nums" inputmode="numeric" :value="formatVnd(discount)" @change="setMoney($data, 'discount', $event)"></dd></div>
           <div class="flex justify-between px-3 py-2"><dt class="font-semibold">Tổng cộng</dt><dd class="text-lg font-bold text-red-600 tabular-nums" x-text="formatVnd(total) + ' ₫'"></dd></div>
-          <div class="flex items-center justify-between gap-3 px-3 py-1.5"><dt class="text-slate-500">Đặt cọc</dt>
-            <dd><input class="input w-32 py-1 text-right tabular-nums" inputmode="numeric" :value="formatVnd(deposit)" @change="setMoney($data, 'deposit', $event)"></dd></div>
-          <div class="flex justify-between px-3 py-2"><dt class="text-slate-500">Còn lại</dt><dd class="font-semibold tabular-nums" x-text="formatVnd(remaining) + ' ₫'"></dd></div>
+          <%# Tiền cọc: từng lần nhận (tiền mặt / CK), chưa tính doanh thu — chốt bán ghi đủ doanh thu và trừ cọc trên phiếu %>
+          <div class="px-3 py-2" x-show="!is_template">
+            <div class="flex items-center justify-between gap-3">
+              <dt class="text-slate-500">Đã cọc</dt>
+              <dd class="flex items-center gap-2">
+                <span class="font-semibold tabular-nums" :class="deposit ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-400'" x-text="formatVnd(deposit) + ' ₫'"></span>
+                <button type="button" x-show="!soldAt" @click="depOpen = !depOpen; depErr = ''" class="rounded-md border border-brand-300 px-2 py-0.5 text-xs font-semibold text-brand-700 hover:bg-brand-50 dark:border-brand-700 dark:text-brand-300 dark:hover:bg-slate-800">+ Nhận cọc</button>
+              </dd>
+            </div>
+            <ul x-show="deposits.length" x-cloak class="mt-1 space-y-0.5 text-xs text-slate-500">
+              <template x-for="d in deposits" :key="d.id">
+                <li class="flex items-center justify-between gap-2">
+                  <span x-text="dt(d.created_at) + ' · ' + (d.payment_method === 'transfer' ? 'CK' : 'Tiền mặt') + (d.staff_name ? ' · ' + d.staff_name : '') + (d.note ? ' · ' + d.note : '')"></span>
+                  <span class="flex shrink-0 items-center gap-1"><span class="tabular-nums" x-text="formatVnd(d.amount)"></span>
+                    <button type="button" x-show="!soldAt" @click="delDeposit(d)" class="rounded p-0.5 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950" title="Hủy lần cọc này"><%- icon('x', 'h-3.5 w-3.5') %></button></span>
+                </li>
+              </template>
+            </ul>
+            <div x-show="depOpen" x-cloak class="mt-2 space-y-2 rounded-lg bg-slate-50 p-2 dark:bg-slate-800/60">
+              <div class="flex flex-wrap items-center gap-2">
+                <input class="input w-36 py-1 text-right tabular-nums" inputmode="numeric" placeholder="Số tiền cọc" :value="depAmount === '' ? '' : formatVnd(depAmount)" @input="depAmount = $event.target.value.replace(/\D/g, ''); $event.target.value = depAmount === '' ? '' : formatVnd(depAmount)">
+                <select x-model="depMethod" class="input w-auto py-1 text-sm"><option value="cash">Tiền mặt</option><option value="transfer">Chuyển khoản</option></select>
+                <template x-for="p in [10, 30, 50]" :key="p"><button type="button" @click="depAmount = String(Math.round(remainingBase * p / 100 / 100000) * 100000)" class="rounded-md border border-slate-300 px-2 py-1 text-xs hover:bg-white dark:border-slate-700 dark:hover:bg-slate-900" x-text="p + '%'"></button></template>
+              </div>
+              <input x-model="depNote" class="input py-1 text-sm" maxlength="300" placeholder="Ghi chú (VD: hẹn lấy máy thứ 7)">
+              <p x-show="depErr" class="text-xs text-red-600" x-text="depErr"></p>
+              <div class="flex justify-end gap-2">
+                <button type="button" @click="depOpen = false" class="btn-secondary px-3 py-1 text-xs">Đóng</button>
+                <button type="button" @click="addDeposit()" :disabled="depSaving || !Number(depAmount)" class="btn-primary px-3 py-1 text-xs" x-text="depSaving ? 'Đang ghi…' : 'Ghi nhận cọc'"></button>
+              </div>
+              <p class="text-xs text-slate-500">Tiền cọc chưa tính doanh thu; lúc <b>Chốt bán</b> sẽ tự trừ cọc, phiếu in ghi rõ đã cọc / còn lại.</p>
+            </div>
+          </div>
+          <div class="flex justify-between px-3 py-2" x-show="deposit" x-cloak><dt class="text-slate-500">Còn lại</dt><dd class="font-semibold tabular-nums" x-text="formatVnd(remaining) + ' ₫'"></dd></div>
         </dl>
 
         <template x-if="warnings.length">
@@ -165,9 +196,10 @@
           <button type="button" @click="print('vi', 'receipt')" :disabled="saving || !lines.length" class="btn-secondary text-sm"><%- icon('printer', 'h-4 w-4') %>Phiếu TT - BH</button>
           <button type="button" @click="print('en', 'quote')" :disabled="saving || !lines.length" class="btn-secondary text-sm">Quotation (EN)</button>
           <button type="button" @click="print('en', 'receipt')" :disabled="saving || !lines.length" class="btn-secondary text-sm">Receipt (EN)</button>
+          <button type="button" x-show="deposit" x-cloak @click="print('vi', 'deposit')" :disabled="saving" class="btn-secondary col-span-2 text-sm"><%- icon('printer', 'h-4 w-4') %>In phiếu đặt cọc</button>
         </div>
         <template x-if="id">
-          <form method="post" :action="'/staff/build/' + id + '/delete'" class="text-right" data-confirm="Xóa cấu hình này?" @submit="dirty = false">
+          <form x-show="!deposit || soldAt" method="post" :action="'/staff/build/' + id + '/delete'" class="text-right" data-confirm="Xóa cấu hình này?" @submit="dirty = false">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="text-xs text-red-600 hover:underline">Xóa cấu hình</button></form>
         </template>
       </div>

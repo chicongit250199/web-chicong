@@ -25,7 +25,8 @@
       parts: P.parts, cats: P.cats, templates: P.templates, sources: P.sources || [], src: '',
       id: b.id, code: b.code, name: b.name || '', customer_name: b.customer_name || '', customer_phone: b.customer_phone || '',
       customer_addr: b.customer_addr || '', note: b.note || '', is_template: !!b.is_template, soldAt: b.sold_at || null,
-      discount: String(b.discount || 0), deposit: String(b.deposit || 0),
+      discount: String(b.discount || 0), deposits: P.deposits || [],
+      depOpen: false, depAmount: '', depMethod: 'cash', depNote: '', depErr: '', depSaving: false,
       lines: (b.items || []).map(function (it) { return toLine(it, b.refreshPrices); }),
       onlyStock: false, tab: (P.cats[0] && P.cats[0].category) || 'Khác', q: '', hi: 0,
       saving: false, msg: '', err: '', dirty: false, orders: P.orders || {}, ordering: false,
@@ -33,7 +34,7 @@
       init: function () {
         var self = this;
         this.$watch('lines', function () { self.dirty = true; }, { deep: true });
-        ['name', 'customer_name', 'customer_phone', 'customer_addr', 'note', 'discount', 'deposit', 'is_template'].forEach(function (k) { self.$watch(k, function () { self.dirty = true; }); });
+        ['name', 'customer_name', 'customer_phone', 'customer_addr', 'note', 'discount', 'is_template'].forEach(function (k) { self.$watch(k, function () { self.dirty = true; }); });
         window.addEventListener('beforeunload', function (e) { if (self.dirty && self.lines.length) { e.preventDefault(); e.returnValue = ''; } });
       },
 
@@ -146,7 +147,36 @@
       // ---- tiền ----
       get subtotal() { return this.lines.reduce(function (s, l) { return s + Number(l.price || 0) * Number(l.qty || 1); }, 0); },
       get total() { return Math.max(0, this.subtotal - Number(this.discount || 0)); },
-      get remaining() { return Math.max(0, this.total - Number(this.deposit || 0)); },
+      get deposit() { return this.deposits.reduce(function (s, d) { return s + d.amount; }, 0); },
+      get remaining() { return Math.max(0, this.total - this.deposit); },
+      get remainingBase() { return this.total; },
+      dt: function (iso) { return new Date(iso).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); },
+
+      // ---- tiền cọc: lưu cấu hình trước (cần tên / SĐT khách), rồi ghi từng lần cọc ----
+      addDeposit: function () {
+        var self = this;
+        this.depErr = '';
+        if (!String(this.customer_name).trim() && !String(this.customer_phone).trim()) { this.depErr = 'Nhập tên hoặc SĐT khách trước khi nhận cọc.'; return; }
+        var amount = Number(this.depAmount || 0);
+        if (amount + this.deposit > this.total) { this.depErr = 'Tiền cọc vượt tổng cộng — còn nhận tối đa ' + formatVnd(this.total - this.deposit) + ' ₫.'; return; }
+        var go = function () {
+          return api('/staff/api/build/' + self.id + '/deposit', { method: 'POST', body: { amount: amount, payment_method: self.depMethod, note: self.depNote } })
+            .then(function (d) { self.deposits = d.deposits; self.msg = d.message; self.depOpen = false; self.depAmount = ''; self.depNote = ''; self.depMethod = 'cash'; });
+        };
+        this.depSaving = true;
+        (this.id && !this.dirty ? go() : this.save().then(go))
+          .catch(function (e) { self.depErr = e.message; })
+          .finally(function () { self.depSaving = false; });
+      },
+      delDeposit: function (d) {
+        var self = this;
+        uiConfirm('Hủy lần cọc ' + formatVnd(d.amount) + ' ₫ (' + this.dt(d.created_at) + ')?\nChỉ hủy khi ghi nhầm hoặc đã trả lại tiền cho khách.', { tone: 'danger', ok: 'Hủy cọc' }).then(function (ok) {
+          if (!ok) return;
+          api('/staff/api/build/' + self.id + '/deposit/' + d.id + '/delete', { method: 'POST', body: {} })
+            .then(function (r) { self.deposits = r.deposits; self.msg = r.message; })
+            .catch(function (e) { self.err = e.message; });
+        });
+      },
 
       // ---- tương thích (dựa trên thông số AI / tên linh kiện) ----
       first: function (type) { var self = this; var l = this.lines.find(function (x) { var p = self.part(x); return p && p.type === type; }); return l ? this.part(l) : null; },
@@ -197,7 +227,7 @@
       payload: function () {
         return {
           id: this.id, name: this.name, customer_name: this.customer_name, customer_phone: this.customer_phone, customer_addr: this.customer_addr,
-          note: this.note, discount: this.discount, deposit: this.deposit, is_template: this.is_template ? 1 : 0,
+          note: this.note, discount: this.discount, is_template: this.is_template ? 1 : 0,
           items: this.lines.map(function (l) { return { part_id: l.part_id, category: l.category, name: l.name, condition: l.condition, price: l.price, qty: l.qty, warranty_months: l.warranty_months, note: l.note }; }),
         };
       },

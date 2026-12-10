@@ -7,7 +7,7 @@
     <div x-show="error" x-cloak class="flex items-center gap-2 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800 ring-1 ring-red-200 dark:bg-red-950 dark:text-red-200 dark:ring-red-900"><%- icon('alert', 'h-5 w-5') %><span x-text="error"></span></div>
 
     <div x-show="buildId" x-cloak class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-blue-50 px-4 py-3 text-sm text-blue-800 ring-1 ring-blue-200 dark:bg-blue-950 dark:text-blue-200 dark:ring-blue-900">
-      <span><%- icon('desktop', 'mr-1 inline h-4 w-4') %>Chốt bán cấu hình <strong x-text="buildCode"></strong>: món có trong kho đã chọn sẵn serial (đổi được), món chưa có ghi là hàng ngoài kho<% if (build && build.discount) { %>, giảm giá <%= fmt.money(build.discount) %> đã chia vào đơn giá từng món<% } %>.</span>
+      <span><%- icon('desktop', 'mr-1 inline h-4 w-4') %>Chốt bán cấu hình <strong x-text="buildCode"></strong>: món có trong kho đã chọn sẵn serial (đổi được), món chưa có ghi là hàng ngoài kho<% if (build && build.discount) { %>, giảm giá <%= fmt.money(build.discount) %> ở mục Giảm giá<% } %>.<% if (build && build.deposit) { %> Khách <strong>đã cọc <%= fmt.money(build.deposit) %></strong> — tự trừ vào số phải thu (hình thức thanh toán bên dưới là cho phần thu thêm).<% } %><% if (build && build.sold) { %> <strong class="text-red-700">Cấu hình này đã chốt bán rồi.</strong><% } %></span>
       <a :href="'/staff/build/' + buildId" class="font-semibold underline">Quay lại cấu hình</a>
     </div>
     <form class="card space-y-4" @submit.prevent="openConfirm()">
@@ -89,11 +89,14 @@
         </div>
       </fieldset>
       <%# Tổng đơn: Tiền hàng → Giảm giá → VAT → Khách thanh toán %>
-      <div x-show="cart.length && (disc || vat)" x-cloak class="grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 rounded-lg bg-slate-50 px-3 py-2 text-sm tabular-nums dark:bg-slate-800/60">
+      <div x-show="cart.length && (disc || vat || deposit)" x-cloak class="grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 rounded-lg bg-slate-50 px-3 py-2 text-sm tabular-nums dark:bg-slate-800/60">
         <span class="text-slate-500">Tiền hàng</span><span class="text-right" x-text="formatVnd(total) + ' ₫'"></span>
         <template x-if="disc"><span class="text-slate-500">Giảm giá / chiết khấu</span></template><template x-if="disc"><span class="text-right text-emerald-700 dark:text-emerald-400" x-text="'- ' + formatVnd(disc) + ' ₫'"></span></template>
         <template x-if="vat"><span class="text-slate-500" x-text="vat === 'in' ? 'Trong đó VAT ' + vatRate + '% (cửa hàng chịu)' : 'VAT ' + vatRate + '% (khách chịu)'"></span></template><template x-if="vat"><span class="text-right" x-text="(vat === 'out' ? '+ ' : '') + formatVnd(vatAmount) + ' ₫'"></span></template>
         <span class="font-semibold">Khách thanh toán</span><span class="text-right font-bold text-red-600" x-text="formatVnd(grand) + ' ₫'"></span>
+        <template x-if="deposit"><span class="text-slate-500">Đã cọc trước</span></template><template x-if="deposit"><span class="text-right text-emerald-700 dark:text-emerald-400" x-text="'- ' + formatVnd(deposit) + ' ₫'"></span></template>
+        <template x-if="deposit"><span class="font-semibold">Thu thêm lúc này</span></template><template x-if="deposit"><span class="text-right text-lg font-bold text-red-600" x-text="formatVnd(toCollect) + ' ₫'"></span></template>
+        <p x-show="deposit > grand" class="col-span-2 text-xs text-red-600">Tổng đơn thấp hơn tiền khách đã cọc.</p>
       </div>
       <fieldset><legend class="label">Hình thức thanh toán</legend>
         <div class="grid grid-cols-3 gap-2">
@@ -103,7 +106,7 @@
         </div>
         <%# Công nợ: khách trả trước 1 phần (để trống = nợ toàn bộ), phần còn lại ghi nợ — cần tên hoặc SĐT khách %>
         <div x-show="payment === 'debt'" x-cloak class="mt-2 grid gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 sm:grid-cols-2 dark:border-amber-800 dark:bg-amber-950/30">
-          <label class="block"><span class="label">Khách trả trước <span class="font-normal text-slate-400">(để trống = nợ hết)</span></span>
+          <label class="block"><span class="label">Khách trả trước <span class="font-normal text-slate-400" x-text="deposit ? '(ngoài ' + formatVnd(deposit) + ' ₫ đã cọc)' : '(để trống = nợ hết)'"></span></span>
             <input class="input text-right tabular-nums" inputmode="numeric" :value="paidDisplay" @input="onPaid($event)" placeholder="0"></label>
           <label class="block"><span class="label">Trả trước bằng</span>
             <select x-model="paid_method" class="input"><option value="cash">Tiền mặt</option><option value="transfer">Chuyển khoản</option></select></label>
@@ -153,6 +156,9 @@
             <div class="flex justify-between gap-3 px-3 py-2"><dt class="text-slate-500" x-text="vat === 'in' ? 'VAT trong ' + vatRate + '% — cửa hàng chịu' : 'VAT ngoài ' + vatRate + '% — khách chịu'"></dt><dd class="shrink-0 tabular-nums" x-text="(vat === 'in' ? 'đã gồm ' : '+ ') + formatVnd(vatAmount) + ' ₫'"></dd></div>
           </template>
           <div class="flex justify-between gap-3 px-3 py-2"><dt class="text-slate-500" x-text="vat === 'out' ? 'Tổng thanh toán (gồm VAT)' : vat === 'in' ? 'Tổng thanh toán (đã gồm VAT)' : (cart.length > 1 ? 'Tổng cộng (không VAT)' : 'Giá tiền (không VAT)')"></dt><dd class="text-lg font-bold text-red-600" x-text="formatVnd(grand) + ' ₫'"></dd></div>
+          <template x-if="deposit">
+            <div class="flex justify-between gap-3 bg-emerald-50 px-3 py-2 dark:bg-emerald-950/30"><dt class="text-slate-500" x-text="'Đã cọc ' + formatVnd(deposit) + ' ₫ — thu thêm'"></dt><dd class="text-lg font-bold text-red-600 tabular-nums" x-text="formatVnd(toCollect) + ' ₫'"></dd></div>
+          </template>
           <div class="flex justify-between gap-3 px-3 py-2"><dt class="text-slate-500">Thanh toán</dt><dd x-text="payment === 'cash' ? 'Tiền mặt' : payment === 'transfer' ? 'Chuyển khoản' : 'Công nợ'"></dd></div>
           <template x-if="payment === 'debt'">
             <div class="flex justify-between gap-3 bg-amber-50 px-3 py-2 dark:bg-amber-950/30"><dt class="text-slate-500">Trả trước / Ghi nợ</dt>
