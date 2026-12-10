@@ -60,9 +60,9 @@
           <p x-show="linesOf(c.category).length && ['cpu','main','vga','psu','case','cooler'].includes(c.type)" class="mb-2 text-xs text-slate-500">Chọn món khác bên dưới để thay.</p>
 
           <input x-model="q" @input="hi = 0" @keydown="pickKey($event, c.category)" class="input py-1.5 text-sm" :placeholder="'Tìm trong ' + c.category + '...'" autocomplete="off">
-          <div class="mt-2 max-h-[60vh] overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-700">
+          <div class="relative mt-2 max-h-[60vh] overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-700" :data-cat-list="c.category">
             <template x-for="(p, i) in options(c.category)" :key="p.id">
-              <button type="button" @click="choose(p)" @mouseenter="hi = i" class="flex w-full items-center justify-between gap-3 border-b border-slate-100 px-3 py-2 text-left text-sm last:border-0 dark:border-slate-800"
+              <button type="button" :data-pid="p.id" @click="choose(p)" @mouseenter="hi = i" class="flex w-full items-center justify-between gap-3 border-b border-slate-100 px-3 py-2 text-left text-sm last:border-0 dark:border-slate-800"
                       :class="[hi === i && 'bg-brand-50 dark:bg-slate-800', p.price == null && 'opacity-50', lines.some(function (l) { return l.part_id === p.id; }) && 'font-semibold']">
                 <span class="min-w-0">
                   <span class="block"><span x-show="lines.some(function (l) { return l.part_id === p.id; })" class="text-emerald-600">✓ </span><span x-text="p.name + (p.condition ? ' (' + p.condition + ')' : '')"></span></span>

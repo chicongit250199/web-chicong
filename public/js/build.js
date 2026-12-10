@@ -35,6 +35,7 @@
         var self = this;
         this.$watch('lines', function () { self.dirty = true; }, { deep: true });
         ['name', 'customer_name', 'customer_phone', 'customer_addr', 'note', 'discount', 'is_template'].forEach(function (k) { self.$watch(k, function () { self.dirty = true; }); });
+        this.setTab(this.tab); // mở cấu hình đã lưu: trỏ tới món đã chọn của nhóm đầu
         window.addEventListener('beforeunload', function (e) { if (self.dirty && self.lines.length) { e.preventDefault(); e.returnValue = ''; } });
       },
 
@@ -57,11 +58,19 @@
         if (p.src) return { cls: 'badge bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300', text: 'Đặt ' + p.src };
         return { cls: 'badge-amber', text: 'Hàng đặt' };
       },
-      setTab: function (cat) { this.tab = cat; this.q = ''; this.hi = 0; },
-      // sang tab kế tiếp (sau khi chọn xong nhóm chỉ-1-món)
-      nextTab: function () {
-        var i = this.cats.findIndex(function (c) { return c.category === this.tab; }, this);
-        this.setTab(i >= 0 && i < this.cats.length - 1 ? this.cats[i + 1].category : 'Khác');
+      // mở 1 nhóm: trỏ (tô sáng + cuộn tới) món đã chọn trong nhóm, chưa chọn thì về đầu danh sách
+      setTab: function (cat) {
+        var self = this;
+        this.tab = cat; this.q = ''; this.hi = 0;
+        var list = this.options(cat);
+        var i = list.findIndex(function (p) { return self.lines.some(function (l) { return l.part_id === p.id; }); });
+        if (i >= 0) this.hi = i;
+        this.$nextTick(function () {
+          var box = self.$root.querySelector('[data-cat-list="' + CSS.escape(cat) + '"]');
+          if (!box) return;
+          var el = i >= 0 && box.querySelector('[data-pid="' + list[i].id + '"]');
+          box.scrollTop = el ? Math.max(0, el.offsetTop - box.clientHeight / 2 + el.offsetHeight / 2) : 0;
+        });
       },
       countOf: function (cat) { return this.lines.filter(function (l) { return (l.part_id ? l.category : 'Khác') === cat; }).reduce(function (s, l) { return s + Number(l.qty || 1); }, 0); },
       get tabTypeSingle() { var t = this.cats.find(function (c) { return c.category === this.tab; }, this); return t && SINGLE[t.type]; },
@@ -72,8 +81,7 @@
         if (SINGLE[p.type]) {
           var i = this.lines.findIndex(function (l) { return l.part_id && l.category === p.category; });
           if (i >= 0) this.lines.splice(i, 1, line); else this.lines.push(line);
-          this.nextTab();
-          return;
+          return; // ở lại nhóm này (không tự nhảy sang nhóm kế)
         }
         var same = this.lines.find(function (l) { return l.part_id === p.id; });
         if (same) same.qty++; else this.lines.push(line);
