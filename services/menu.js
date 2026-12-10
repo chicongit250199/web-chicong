@@ -22,6 +22,7 @@ const GROUPS = [
       // 1 mục gồm các tab Chưa làm / Được giao / Đang làm / Quá hạn / Chờ trả / Đã trả / Tất cả (+ Phân task cho quản lý)
       { key: 'm-tasks', href: '/staff/tasks?view=pending', icon: 'list', label: 'Quản lý task', badge: 'taskMenu', roles: ['staff', 'manager'] },
       { key: 'partners', href: '/staff/partners', icon: 'users', label: 'Khách đối tác', roles: ['staff', 'manager'] },
+      { key: 'tech-stats', href: '/staff/tech-stats', icon: 'chart', label: 'Thống kê kỹ thuật', kw: 'ky thuat vien hieu suat hoa hong thoi gian sua bao hanh xep hang', roles: ['manager'] },
     ],
   },
   {
@@ -47,6 +48,7 @@ const GROUPS = [
   {
     title: 'Công cụ',
     items: [
+      { key: 'bios', href: '/staff/bios', icon: 'cpu', label: 'Fix BIOS', kw: 'bios dump me gbe mac chep vung donor so sanh flash descriptor rom bin', roles: ['staff', 'manager'] },
       { key: 'translate', href: '/staff/translate', icon: 'chat', label: 'Dịch', kw: 'dich thuat phien dich tieng anh nga trung translate giong noi', roles: ['staff', 'manager'] },
       { key: 'print', href: '/staff/print/contract', icon: 'printer', label: 'Hợp đồng - In', kw: 'in tai lieu phieu gui hang in file may in hop dong bang ke', roles: ['staff', 'manager'] },
       { key: 'm-system', also: ['m-users', 'm-zalo', 'm-import'], href: '/manager/system', icon: 'cpu', label: 'Hệ thống', kw: 'cai dat quan tri', roles: ['manager'] },

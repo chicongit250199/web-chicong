@@ -1,0 +1,155 @@
+<%- include('../app/_top') %>
+<% const ACT = { analyze: 'Kiểm tra file', compare: 'So sánh 2 file', transplant: 'Chép vùng', find: 'Tìm chuỗi' }; %>
+<div x-data="biosPage(<%= JSON.stringify({ tab, task: task || null, maxMb }) %>)">
+<div class="page-title">
+  <h1><%- icon('cpu', 'h-6 w-6 text-brand-600') %>Fix BIOS</h1>
+  <span class="<%= online ? 'badge-green' : 'badge-red' %>" title="Dịch vụ xử lý BIOS trên máy chủ (bios_service)"><%= online ? 'Dịch vụ BIOS đang chạy' : 'Dịch vụ BIOS chưa chạy' %></span>
+</div>
+<% if (!online) { %><p class="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800 ring-1 ring-red-200 dark:bg-red-950 dark:text-red-200 dark:ring-red-900">Dịch vụ xử lý BIOS trên máy chủ đang tắt — báo quản lý (chạy <code>pm2 start ecosystem.config.js --only chicong-bios</code>).</p><% } %>
+
+<%# ---- Gắn với phiếu nhận máy (không bắt buộc) ---- %>
+<section class="card mb-4">
+  <div class="flex flex-wrap items-center gap-3">
+    <span class="label mb-0">Gắn với phiếu nhận máy <span class="font-normal text-slate-400">(không bắt buộc)</span></span>
+    <template x-if="task">
+      <span class="flex items-center gap-2 rounded-lg bg-brand-50 px-3 py-1.5 text-sm ring-1 ring-brand-200 dark:bg-brand-900/30 dark:ring-brand-800">
+        <a :href="'/staff/tasks/' + task.id" target="_blank" class="font-mono font-semibold text-brand-700 hover:underline dark:text-brand-300" x-text="task.ticket_code"></a>
+        <span x-text="task.device_model + (task.customer_name ? ' · ' + task.customer_name : '')"></span>
+        <button type="button" @click="task = null" class="text-slate-400 hover:text-red-600" title="Bỏ gắn"><%- icon('x', 'h-4 w-4') %></button>
+      </span>
+    </template>
+    <div x-show="!task" class="relative min-w-64 flex-1" @click.outside="tOpen = false">
+      <input x-model="tq" @input="searchTask()" class="input py-1.5 text-sm" placeholder="Gõ mã phiếu, SĐT, model máy hoặc tên khách..." autocomplete="off">
+      <div x-show="tOpen && tItems.length" x-cloak class="absolute z-20 mt-1 max-h-72 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900">
+        <template x-for="t in tItems" :key="t.id">
+          <button type="button" @click="task = t; tOpen = false; tq = ''" class="block w-full px-3 py-2 text-left text-sm hover:bg-brand-50 dark:hover:bg-slate-800">
+            <span class="font-mono font-semibold" x-text="t.ticket_code"></span> · <span x-text="t.device_model"></span>
+            <span class="block text-xs text-slate-500" x-text="[t.customer_name, t.customer_phone].filter(Boolean).join(' · ')"></span>
+          </button>
+        </template>
+      </div>
+    </div>
+  </div>
+</section>
+
+<nav class="tabs mb-3" aria-label="Chức năng">
+  <% Object.entries(ACT).forEach(([k, l]) => { %><button type="button" class="tab" :class="tab === '<%= k %>' && 'tab-active'" @click="setTab('<%= k %>')"><%= l %></button><% }) %>
+</nav>
+
+<p x-show="err" x-cloak class="mb-3 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800 ring-1 ring-red-200 dark:bg-red-950 dark:text-red-200 dark:ring-red-900" x-text="err"></p>
+
+<%# ---- 1. Kiểm tra file ---- %>
+<section x-show="tab === 'analyze'" x-cloak class="card space-y-4">
+  <form @submit.prevent="run('analyze', $el)" class="flex flex-wrap items-end gap-3">
+    <label class="block min-w-64 flex-1"><span class="label req">File dump .bin</span><input type="file" name="file" accept=".bin,.rom,.BIN,.ROM,application/octet-stream" required class="input p-1.5 text-sm"></label>
+    <button class="btn-primary" :disabled="busy"><%- icon('search', 'h-4 w-4') %><span x-text="busy ? 'Đang kiểm tra…' : 'Kiểm tra'"></span></button>
+  </form>
+  <template x-if="res.analyze">
+    <div class="space-y-3 text-sm">
+      <template x-for="w in res.analyze.warnings" :key="w">
+        <p class="rounded-lg px-3 py-2 ring-1" :class="isBad(w) ? 'bg-red-50 text-red-800 ring-red-200 dark:bg-red-950 dark:text-red-200 dark:ring-red-900' : 'bg-amber-50 text-amber-800 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900'" x-text="(isBad(w) ? '⛔ ' : '⚠ ') + w"></p>
+      </template>
+      <p x-show="!res.analyze.warnings.length" class="rounded-lg bg-emerald-50 px-3 py-2 text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-900">✓ Không thấy dấu hiệu bất thường.</p>
+      <dl class="grid gap-x-6 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
+        <div><dt class="inline text-slate-500">Dung lượng: </dt><dd class="inline font-semibold" x-text="res.analyze.size_mb + ' MB (' + fmtNum(res.analyze.size_bytes) + ' byte)'"></dd></div>
+        <div><dt class="inline text-slate-500">Byte FF: </dt><dd class="inline" x-text="res.analyze.ff_percent + '%'"></dd></div>
+        <div><dt class="inline text-slate-500">Flash Descriptor: </dt><dd class="inline" x-text="res.analyze.descriptor_offset == null ? 'không có' : hex(res.analyze.descriptor_offset)"></dd></div>
+        <div><dt class="inline text-slate-500">MAC (GbE): </dt><dd class="inline font-mono font-semibold" x-text="res.analyze.gbe ? (res.analyze.gbe.mac || '—') : 'không có vùng GbE'"></dd>
+          <span x-show="res.analyze.gbe && res.analyze.gbe.note" class="block text-xs text-amber-700 dark:text-amber-400" x-text="res.analyze.gbe && res.analyze.gbe.note"></span></div>
+        <div><dt class="inline text-slate-500">Phiên bản ME: </dt><dd class="inline font-mono font-semibold" x-text="res.analyze.me_version || '—'"></dd></div>
+        <div class="sm:col-span-2 lg:col-span-3"><dt class="inline text-slate-500">SHA1: </dt><dd class="inline break-all font-mono text-xs" x-text="res.analyze.sha1"></dd></div>
+      </dl>
+      <div x-show="res.analyze.regions && res.analyze.regions.length" class="tbl-wrap"><table class="tbl">
+        <thead><tr><th>Vùng</th><th>Bắt đầu</th><th>Kết thúc</th><th class="text-right">Dung lượng</th><th>Tình trạng</th><th>SHA1 (12)</th></tr></thead>
+        <tbody>
+          <template x-for="r in res.analyze.regions" :key="r.index">
+            <tr :class="r.empty && ['BIOS', 'ME'].includes(r.name) && 'bg-red-50 dark:bg-red-950/30'">
+              <td class="font-semibold" x-text="r.name"></td><td class="font-mono text-xs" x-text="hex(r.start)"></td><td class="font-mono text-xs" x-text="hex(r.end)"></td>
+              <td class="text-right tabular-nums" x-text="size(r.size)"></td>
+              <td><span :class="r.empty ? (['BIOS', 'ME'].includes(r.name) ? 'badge-red' : 'badge-amber') : 'badge-green'" x-text="r.empty ? 'Trống (toàn FF)' : 'Có dữ liệu'"></span></td>
+              <td class="font-mono text-xs" x-text="r.sha1"></td>
+            </tr>
+          </template>
+        </tbody>
+      </table></div>
+      <p class="text-xs text-slate-500" x-text="savedText()"></p>
+    </div>
+  </template>
+</section>
+
+<%# ---- 2. So sánh 2 file ---- %>
+<section x-show="tab === 'compare'" x-cloak class="card space-y-4">
+  <form @submit.prevent="run('compare', $el)" class="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+    <label class="block"><span class="label req">File A</span><input type="file" name="a" accept=".bin,.rom,.BIN,.ROM,application/octet-stream" required class="input p-1.5 text-sm"></label>
+    <label class="block"><span class="label req">File B</span><input type="file" name="b" accept=".bin,.rom,.BIN,.ROM,application/octet-stream" required class="input p-1.5 text-sm"></label>
+    <button class="btn-primary" :disabled="busy"><span x-text="busy ? 'Đang so…' : 'So sánh'"></span></button>
+  </form>
+  <template x-if="res.compare">
+    <div class="space-y-3 text-sm">
+      <template x-if="!res.compare.same_size">
+        <p class="rounded-lg bg-red-50 px-3 py-2 text-red-800 ring-1 ring-red-200 dark:bg-red-950 dark:text-red-200 dark:ring-red-900" x-text="'⛔ ' + res.compare.note + ' (A: ' + size(res.compare.size_a) + ', B: ' + size(res.compare.size_b) + ')'"></p>
+      </template>
+      <template x-if="res.compare.same_size">
+        <div class="space-y-3">
+          <p class="text-base" :class="res.compare.identical ? 'text-emerald-700 dark:text-emerald-400' : ''">
+            <strong x-text="res.compare.identical ? '✓ Hai file giống hệt nhau' : res.compare.diff_blocks + ' khối khác nhau'"></strong>
+            <span x-show="!res.compare.identical" class="text-slate-500" x-text="'(mỗi khối ' + size(res.compare.block_size) + ')'"></span></p>
+          <div x-show="!res.compare.identical" class="tbl-wrap"><table class="tbl">
+            <thead><tr><th>Vùng</th><th class="text-right">Số khối khác</th></tr></thead>
+            <tbody><template x-for="(n, name) in res.compare.by_region" :key="name"><tr><td class="font-semibold" x-text="name === '?' ? '(ngoài các vùng)' : name"></td><td class="text-right tabular-nums" x-text="n"></td></tr></template></tbody>
+          </table></div>
+          <details x-show="res.compare.diffs.length" class="text-xs"><summary class="cursor-pointer text-brand-700 dark:text-brand-300" x-text="'Vị trí các khối khác (' + res.compare.diffs.length + (res.compare.diff_blocks > res.compare.diffs.length ? ' / ' + res.compare.diff_blocks : '') + ')'"></summary>
+            <p class="mt-2 font-mono leading-6"><template x-for="d in res.compare.diffs" :key="d.offset"><span class="mr-3 inline-block" x-text="hex(d.offset) + ' ' + d.region"></span></template></p></details>
+        </div>
+      </template>
+      <p class="text-xs text-slate-500" x-text="savedText()"></p>
+    </div>
+  </template>
+</section>
+
+<%# ---- 3. Chép vùng từ donor ---- %>
+<section x-show="tab === 'transplant'" x-cloak class="card space-y-4">
+  <p class="rounded-lg bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 ring-1 ring-red-200 dark:bg-red-950 dark:text-red-200 dark:ring-red-900">⚠ Chỉ dùng donor cùng mainboard, cùng phiên bản BIOS. Luôn giữ bản dump gốc.</p>
+  <form @submit.prevent="run('transplant', $el)" class="grid gap-3 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end">
+    <label class="block"><span class="label req">File cần sửa (dump của máy)</span><input type="file" name="target" accept=".bin,.rom,.BIN,.ROM,application/octet-stream" required class="input p-1.5 text-sm"></label>
+    <label class="block"><span class="label req">File donor</span><input type="file" name="donor" accept=".bin,.rom,.BIN,.ROM,application/octet-stream" required class="input p-1.5 text-sm"></label>
+    <label class="block"><span class="label req">Vùng</span>
+      <select name="region" class="input w-auto"><% regions.forEach(r => { %><option value="<%= r %>"><%= r %></option><% }) %></select></label>
+    <button class="btn-primary" :disabled="busy"><span x-text="busy ? 'Đang chép…' : 'Chép vùng & tải về'"></span></button>
+  </form>
+  <template x-if="res.transplant">
+    <div class="space-y-2 text-sm">
+      <p class="rounded-lg bg-emerald-50 px-3 py-2 text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-900">✓ Đã chép vùng <strong x-text="res.transplant.region"></strong> từ donor — file kết quả đã tải về.</p>
+      <p x-show="res.transplant.same_as_target" class="rounded-lg bg-amber-50 px-3 py-2 text-amber-800 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900">⚠ Vùng này ở 2 file vốn đã giống nhau — file kết quả y hệt file cần sửa.</p>
+      <a :href="res.transplant.download" class="btn-secondary px-3 py-1.5 text-sm"><%- icon('download', 'h-4 w-4') %><span x-text="'Tải lại ' + res.transplant.output.name"></span></a>
+      <p class="text-xs text-slate-500" x-text="'SHA1 kết quả: ' + res.transplant.output.sha1 + ' · ' + savedText()"></p>
+    </div>
+  </template>
+</section>
+
+<%# ---- 4. Tìm chuỗi ---- %>
+<section x-show="tab === 'find'" x-cloak class="card space-y-4">
+  <form @submit.prevent="run('find', $el)" class="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+    <label class="block"><span class="label req">File .bin</span><input type="file" name="file" accept=".bin,.rom,.BIN,.ROM,application/octet-stream" required class="input p-1.5 text-sm"></label>
+    <label class="block"><span class="label req">Chuỗi cần tìm</span><input name="text" required maxlength="200" class="input" placeholder="Serial, model, chuỗi bất kỳ…"></label>
+    <button class="btn-primary" :disabled="busy"><%- icon('search', 'h-4 w-4') %><span x-text="busy ? 'Đang tìm…' : 'Tìm'"></span></button>
+  </form>
+  <template x-if="res.find">
+    <div class="space-y-2 text-sm">
+      <p><strong x-text="res.find.hits.length ? res.find.hits.length + (res.find.hits.length >= 50 ? '+' : '') + ' vị trí' : 'Không thấy'"></strong> <span class="text-slate-500" x-text="'chuỗi “' + res.find.text + '” (ASCII và UTF-16)'"></span></p>
+      <div x-show="res.find.hits.length" class="tbl-wrap"><table class="tbl">
+        <thead><tr><th>#</th><th>Vị trí</th><th>Kiểu mã</th><th>Vùng</th></tr></thead>
+        <tbody><template x-for="(h, i) in res.find.hits" :key="i"><tr><td class="text-slate-400" x-text="i + 1"></td><td class="font-mono" x-text="hex(h.offset)"></td><td x-text="h.encoding === 'ascii' ? 'ASCII' : 'UTF-16 LE'"></td><td class="font-semibold" x-text="h.region === '?' ? '(ngoài các vùng)' : h.region"></td></tr></template></tbody>
+      </table></div>
+      <p class="text-xs text-slate-500" x-text="savedText()"></p>
+    </div>
+  </template>
+</section>
+
+<%# ---- Lịch sử xử lý ---- %>
+<section class="card mt-4">
+  <h2 class="mb-2 font-semibold">Lịch sử xử lý gần đây</h2>
+  <%- include('_bios_jobs', { jobs, showTask: true }) %>
+</section>
+</div>
+<%- include('../app/_bottom') %>

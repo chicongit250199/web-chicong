@@ -190,7 +190,7 @@ router.get('/tasks/:id', (req, res, next) => {
   if (!task) return next();
   res.locals.nav = { done: 'return', unrepairable: 'return' }[task.status] || 'm-tasks'; // chờ trả -> Nhận - Trả, còn lại -> Quản lý task
   res.render('staff/task_detail', {
-    title: task.ticket_code, task, histories: q.histories.all(task.id),
+    title: task.ticket_code, task, histories: q.histories.all(task.id), biosJobs: require('../../services/biosService').jobsOfTask(task.id),
     warrantyOf: task.warranty_of ? warrantyInfo(q.warrantySrc.get(task.warranty_of)) : null, warrantyKids: q.warrantyKids.all(task.id), staffList: q.staff.all(),
     revenues: q.revenue.all(task.id), extras: extrasOf(task.id), canWork: canWork(task, req.user), canEdit: canEdit(task, req.user), canDelete: canDelete(task, req.user), warrantyOptions: v.WARRANTY_OPTIONS,
     scripts: ['/js/task-complete.js'],
@@ -234,8 +234,9 @@ router.post('/tasks/:id/start', (req, res, next) => {
   const task = q.get.get(req.params.id);
   if (!task) return next();
   if (!canWork(task, req.user)) return back(req, res, task.id, 'error', `Task đã được giao cho ${task.assigned_name}.`);
-  const r = db.prepare(`UPDATE tasks SET status = 'processing', assigned_to = COALESCE(assigned_to, ?), technician_name = ?, updated_at = ?
-                        WHERE id = ? AND status = 'pending'`).run(req.user.id, req.user.full_name, new Date().toISOString(), task.id);
+  const now = new Date().toISOString();
+  const r = db.prepare(`UPDATE tasks SET status = 'processing', assigned_to = COALESCE(assigned_to, ?), technician_name = ?, updated_at = ?, started_at = COALESCE(started_at, ?)
+                        WHERE id = ? AND status = 'pending'`).run(req.user.id, req.user.full_name, now, now, task.id);
   if (!r.changes) return back(req, res, task.id, 'error', 'Task không còn ở trạng thái chờ xử lý.');
   notify('task_processing', `${req.user.full_name} bắt đầu sửa ${task.device_model} (${task.ticket_code})`, `/staff/tasks/${task.id}`, req.user.full_name, null, { taskId: task.id });
   back(req, res, task.id, 'success', 'Đã nhận xử lý task.');
@@ -249,9 +250,10 @@ router.post('/tasks/:id/done', (req, res, next) => {
   if (!canWork(task, req.user)) return back(req, res, task.id, 'error', 'Bạn không phụ trách task này.');
   const { data, error } = v.parse(doneSchema, req.body);
   if (error) return back(req, res, task.id, 'error', error);
+  const now = new Date().toISOString();
   const r = db.prepare(`UPDATE tasks SET status = 'done', repair_detail = ?, replaced_parts = ?, final_price = ?, technician_name = ?,
-                        fail_reason = NULL, updated_at = ? WHERE id = ? AND status = 'processing'`)
-    .run(data.repair_detail, data.replaced_parts, data.final_price ?? task.estimated_price ?? 0, req.user.full_name, new Date().toISOString(), task.id);
+                        fail_reason = NULL, updated_at = ?, done_at = ? WHERE id = ? AND status = 'processing'`)
+    .run(data.repair_detail, data.replaced_parts, data.final_price ?? task.estimated_price ?? 0, req.user.full_name, now, now, task.id);
   if (!r.changes) return back(req, res, task.id, 'error', 'Task không ở trạng thái đang sửa.');
   notify('task_done', `${req.user.full_name} sửa xong ${task.device_model} (${task.ticket_code}) — ${fmt.money(data.final_price ?? task.estimated_price ?? 0)}`, `/staff/tasks/${task.id}`, req.user.full_name, null, { taskId: task.id });
   // Sang luôn thẻ trả máy của task này (có nút Hoàn thành), khỏi phải về trang Nhận - Trả tìm lại
@@ -267,9 +269,10 @@ router.post('/tasks/:id/fail', (req, res, next) => {
   if (!canWork(task, req.user)) return back(req, res, task.id, 'error', 'Bạn không phụ trách task này.');
   const { data, error } = v.parse(failSchema, req.body);
   if (error) return back(req, res, task.id, 'error', error);
+  const now = new Date().toISOString();
   const r = db.prepare(`UPDATE tasks SET status = 'unrepairable', fail_reason = ?, note = COALESCE(?, note), technician_name = ?, final_price = 0,
-                        updated_at = ? WHERE id = ? AND status = 'processing'`)
-    .run(data.fail_reason, data.note, req.user.full_name, new Date().toISOString(), task.id);
+                        updated_at = ?, done_at = ? WHERE id = ? AND status = 'processing'`)
+    .run(data.fail_reason, data.note, req.user.full_name, now, now, task.id);
   if (!r.changes) return back(req, res, task.id, 'error', 'Task không ở trạng thái đang sửa.');
   notify('task_unrepairable', `${req.user.full_name}: không sửa được ${task.device_model} (${task.ticket_code}) — ${data.fail_reason}`, `/staff/tasks/${task.id}`, req.user.full_name, null, { taskId: task.id });
   req.flash('success', 'Đã cập nhật: không sửa được. Task chuyển sang chờ trả máy.');
@@ -350,8 +353,8 @@ router.post('/tasks/:id/redo', (req, res, next) => {
     // Giao lại cho thợ đã sửa lần trước (người bấm "Sửa lại" thường là người ở quầy trả máy); chưa có thợ thì người bấm nhận
     const techId = cur.assigned_to || req.user.id;
     const techName = (db.prepare('SELECT full_name FROM users WHERE id = ?').get(techId) || {}).full_name || req.user.full_name;
-    db.prepare(`UPDATE tasks SET status = 'processing', repair_detail = NULL, replaced_parts = NULL, fail_reason = NULL,
-                technician_name = ?, assigned_to = ?, updated_at = ? WHERE id = ?`)
+    db.prepare(`UPDATE tasks SET status = 'processing', repair_detail = NULL, replaced_parts = NULL, fail_reason = NULL, done_at = NULL,
+                technician_name = ?, assigned_to = ?, updated_at = ?, started_at = COALESCE(started_at, updated_at) WHERE id = ?`)
       .run(techName, techId, new Date().toISOString(), cur.id);
     return true;
   })();

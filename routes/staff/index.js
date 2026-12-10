@@ -22,5 +22,7 @@ router.use(require('./debts'));
 router.use(require('./print'));
 router.use(require('./training'));
 router.use(require('./translate'));
+router.use(require('./techStats')); // chỉ quản lý (kiểm tra trong route)
+router.use(require('./bios'));
 
 module.exports = router;

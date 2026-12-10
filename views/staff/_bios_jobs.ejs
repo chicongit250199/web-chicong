@@ -1,0 +1,34 @@
+<%# Danh sách các lần xử lý BIOS (trang Fix BIOS + mục "File BIOS" ở phiếu nhận máy). jobs: bios.recentJobs / jobsOfTask; showTask: hiện cột phiếu %>
+<% const ACTN = { analyze: 'Kiểm tra', compare: 'So sánh', transplant: 'Chép vùng', find: 'Tìm chuỗi' };
+   const sz = n => n == null ? '' : n >= 1048576 ? (Math.round(n / 104857.6) / 10) + ' MB' : Math.round(n / 1024) + ' KB';
+   const brief = j => {
+     if (j.error) return { bad: true, text: 'Lỗi: ' + j.error };
+     let r = {}; try { r = JSON.parse(j.result || '{}'); } catch {}
+     if (j.action === 'analyze') return { bad: (r.warnings || []).some(w => /toàn|rỗng|trống/.test(w)), text: [r.size_mb != null ? r.size_mb + ' MB' : '', r.gbe && r.gbe.mac ? 'MAC ' + r.gbe.mac : '', r.me_version ? 'ME ' + r.me_version : '', (r.warnings || []).length ? (r.warnings.length + ' cảnh báo') : 'không cảnh báo'].filter(Boolean).join(' · ') };
+     if (j.action === 'compare') return { text: r.same_size === false ? 'Khác kích thước' : r.identical ? 'Giống hệt' : (r.diff_blocks + ' khối khác: ' + Object.entries(r.by_region || {}).map(([k, v]) => `${k} ${v}`).join(', ')) };
+     if (j.action === 'transplant') return { text: 'Chép vùng ' + (j.region || '') + ' từ donor' };
+     if (j.action === 'find') return { text: `“${j.query}”: ${(r.hits || []).length} vị trí` };
+     return { text: '' };
+   };
+   const link = (id, name, size) => id ? `<a href="/staff/bios/file/${id}" class="text-brand-700 hover:underline dark:text-brand-300">${String(name || 'file.bin').replace(/[<>&"]/g, '')}</a> <span class="text-slate-400">${sz(size)}</span>` : ''; %>
+<% if (!jobs.length) { %><p class="text-sm text-slate-500">Chưa có lần xử lý nào.</p><% } else { %>
+<div class="tbl-wrap"><table class="tbl">
+  <thead><tr><th>Lúc</th><th>Người làm</th><th>Thao tác</th><% if (showTask) { %><th>Phiếu</th><% } %><th>File</th><th>Kết quả</th></tr></thead>
+  <tbody>
+    <% jobs.forEach(j => { const b = brief(j); %>
+      <tr>
+        <td class="whitespace-nowrap text-xs"><%= fmt.datetime(j.created_at) %></td>
+        <td class="whitespace-nowrap text-xs"><%= j.staff_name || '' %></td>
+        <td class="whitespace-nowrap"><%= ACTN[j.action] || j.action %></td>
+        <% if (showTask) { %><td class="whitespace-nowrap text-xs"><% if (j.task_id) { %><a href="/staff/tasks/<%= j.task_id %>" class="font-mono font-semibold text-brand-700 hover:underline dark:text-brand-300"><%= j.ticket_code %></a><% } %></td><% } %>
+        <td class="min-w-48 text-xs">
+          <% if (j.file1_id) { %><p><%= j.action === 'transplant' ? 'Gốc: ' : j.action === 'compare' ? 'A: ' : '' %><%- link(j.file1_id, j.file1_name, j.f1_size) %></p><% } %>
+          <% if (j.file2_id) { %><p><%= j.action === 'transplant' ? 'Donor: ' : 'B: ' %><%- link(j.file2_id, j.file2_name) %></p><% } %>
+          <% if (j.output_id) { %><p class="font-semibold">Kết quả: <%- link(j.output_id, j.out_name, j.out_size) %></p><% } %>
+        </td>
+        <td class="text-xs <%= b.bad ? 'text-red-600' : '' %>"><%= b.text %></td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table></div>
+<% } %>
