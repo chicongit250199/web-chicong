@@ -1,5 +1,5 @@
 <%- include('../app/_top') %>
-<% const ACT = { analyze: 'Kiểm tra file', compare: 'So sánh 2 file', transplant: 'Chép vùng', info: 'Chuyển thông tin máy', find: 'Tìm chuỗi' }; %>
+<% const ACT = { analyze: 'Kiểm tra file', compare: 'So sánh 2 file', transplant: 'Chép vùng', info: 'Chuyển thông tin máy', vga: 'BIOS VGA', find: 'Tìm chuỗi' }; %>
 <div x-data="biosPage(<%= JSON.stringify({ tab, task: task || null, maxMb }) %>)">
 <div class="page-title">
   <h1><%- icon('cpu', 'h-6 w-6 text-brand-600') %>Fix BIOS</h1>
@@ -49,7 +49,7 @@
       <template x-for="w in res.analyze.warnings" :key="w">
         <p class="rounded-lg px-3 py-2 ring-1" :class="isBad(w) ? 'bg-red-50 text-red-800 ring-red-200 dark:bg-red-950 dark:text-red-200 dark:ring-red-900' : 'bg-amber-50 text-amber-800 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900'" x-text="(isBad(w) ? '⛔ ' : '⚠ ') + w"></p>
       </template>
-      <p x-show="!res.analyze.warnings.length" class="rounded-lg bg-emerald-50 px-3 py-2 text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-900">✓ Không thấy dấu hiệu bất thường.</p>
+      <p x-show="!res.analyze.warnings.length && !(res.analyze.intel && (res.analyze.intel.two_chip || (res.analyze.intel.me && res.analyze.intel.me.problems.length)))" class="rounded-lg bg-emerald-50 px-3 py-2 text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-900">✓ Không thấy dấu hiệu bất thường.</p>
       <dl class="grid gap-x-6 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
         <div><dt class="inline text-slate-500">Dung lượng: </dt><dd class="inline font-semibold" x-text="res.analyze.size_mb + ' MB (' + fmtNum(res.analyze.size_bytes) + ' byte)'"></dd></div>
         <div><dt class="inline text-slate-500">Byte FF: </dt><dd class="inline" x-text="res.analyze.ff_percent + '%'"></dd></div>
@@ -72,6 +72,33 @@
           </template>
         </tbody>
       </table></div>
+      <%# Phân tích sâu Intel (gen 7+ / CSME 11+) %>
+      <template x-if="res.analyze.intel && res.analyze.intel.intel">
+        <div class="space-y-2 rounded-lg p-3 ring-1 ring-slate-200 dark:ring-slate-700">
+          <h3 class="font-semibold">Phân tích Intel <span class="font-normal text-slate-500">(tối ưu cho gen 7 trở lên)</span></h3>
+          <p x-show="res.analyze.intel.two_chip" class="rounded-lg bg-red-50 px-3 py-2 text-red-800 ring-1 ring-red-200 dark:bg-red-950 dark:text-red-200 dark:ring-red-900" x-text="'⛔ ' + (res.analyze.intel.two_chip && res.analyze.intel.two_chip.note)"></p>
+          <template x-for="p in (res.analyze.intel.me && res.analyze.intel.me.problems) || []" :key="p"><p class="rounded-lg bg-red-50 px-3 py-2 text-red-800 ring-1 ring-red-200 dark:bg-red-950 dark:text-red-200 dark:ring-red-900" x-text="'⛔ ' + p"></p></template>
+          <dl class="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+            <div><dt class="inline text-slate-500">Thế hệ (đoán theo ME): </dt><dd class="inline font-semibold" x-text="(res.analyze.intel.me && res.analyze.intel.me.gen) || 'không xác định'"></dd></div>
+            <div><dt class="inline text-slate-500">ME: </dt><dd class="inline font-mono font-semibold" x-text="res.analyze.intel.me && res.analyze.intel.me.version ? res.analyze.intel.me.family + ' ' + res.analyze.intel.me.version : '—'"></dd>
+              <span x-show="res.analyze.intel.me && res.analyze.intel.me.fit_version" class="text-xs text-slate-500" x-text="'(tạo bằng FIT ' + (res.analyze.intel.me && res.analyze.intel.me.fit_version) + ')'"></span></div>
+            <div class="sm:col-span-2"><dt class="inline text-slate-500">Boot Guard: </dt><dd class="inline" :class="res.analyze.intel.boot_guard.likely && 'font-semibold text-amber-700 dark:text-amber-400'" x-text="res.analyze.intel.boot_guard.note"></dd></div>
+            <div class="sm:col-span-2" x-show="res.analyze.intel.descriptor"><dt class="inline text-slate-500">Descriptor: </dt><dd class="inline" :class="res.analyze.intel.descriptor && res.analyze.intel.descriptor.locked && 'font-semibold text-amber-700 dark:text-amber-400'" x-text="res.analyze.intel.descriptor && res.analyze.intel.descriptor.note"></dd>
+              <span class="font-mono text-xs text-slate-500" x-text="res.analyze.intel.descriptor && ('FLMSTR1 ' + res.analyze.intel.descriptor.flmstr1 + ' · IFD ' + res.analyze.intel.descriptor.ifd)"></span></div>
+          </dl>
+          <details x-show="res.analyze.intel.me && res.analyze.intel.me.partitions.length" class="text-xs">
+            <summary class="cursor-pointer text-brand-700 dark:text-brand-300" x-text="'Bảng phân vùng ME (' + ((res.analyze.intel.me && res.analyze.intel.me.partitions.length) || 0) + ')'"></summary>
+            <div class="tbl-wrap mt-2"><table class="tbl">
+              <thead><tr><th>Phân vùng</th><th>Vị trí (trong ME)</th><th class="text-right">Dung lượng</th><th>Tình trạng</th><th>Ghi chú</th></tr></thead>
+              <tbody><template x-for="p in (res.analyze.intel.me && res.analyze.intel.me.partitions) || []" :key="p.name + p.offset"><tr>
+                <td class="font-mono font-semibold" x-text="p.name"></td><td class="font-mono" x-text="p.valid && p.size ? hex(p.offset) : '—'"></td>
+                <td class="text-right tabular-nums" x-text="p.size ? size(p.size) : '—'"></td>
+                <td><span :class="/Trống|Vượt/.test(p.state) ? (['FTPR', 'MFS', 'EFFS'].includes(p.name) ? 'badge-red' : 'badge-amber') : p.state === 'Có dữ liệu' ? 'badge-green' : 'badge-gray'" x-text="p.state"></span></td>
+                <td x-text="p.note"></td></tr></template></tbody>
+            </table></div>
+          </details>
+        </div>
+      </template>
       <p class="text-xs text-slate-500" x-text="savedText()"></p>
     </div>
   </template>
@@ -125,6 +152,23 @@
       <p class="text-xs text-slate-500" x-text="'SHA1 kết quả: ' + res.transplant.output.sha1 + ' · ' + savedText()"></p>
     </div>
   </template>
+  <%# Thay ME bằng ME sạch (dọn ME) %>
+  <div class="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-700">
+    <h3 class="font-semibold">Thay ME sạch <span class="font-normal text-slate-500">(dọn ME: lỗi tắt sau 30 phút, ME hỏng)</span></h3>
+    <p class="text-sm text-slate-600 dark:text-slate-400">File ME sạch: file chỉ có vùng ME (ME region) hoặc dump đầy đủ chứa ME sạch, <b>cùng đời ME</b> (xem số ME ở tab Kiểm tra) và đã cấu hình đúng chipset. Web không tự tạo ME sạch được — cần file ME sạch có sẵn.</p>
+    <form @submit.prevent="run('me-replace', $el)" class="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+      <label class="block"><span class="label req">File cần sửa (dump của máy)</span><input type="file" name="target" accept=".bin,.rom,.BIN,.ROM,application/octet-stream" required class="input p-1.5 text-sm"></label>
+      <label class="block"><span class="label req">File ME sạch</span><input type="file" name="me" accept=".bin,.rom,.BIN,.ROM,application/octet-stream" required class="input p-1.5 text-sm"></label>
+      <button class="btn-primary" :disabled="busy"><span x-text="busy ? 'Đang thay…' : 'Thay ME & tải về'"></span></button>
+    </form>
+    <template x-if="res['me-replace']">
+      <div class="space-y-2 text-sm">
+        <p class="rounded-lg bg-emerald-50 px-3 py-2 text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-900">✓ Đã thay ME: <span class="font-mono" x-text="(res['me-replace'].old_version || '?') + ' → ' + (res['me-replace'].new_version || '?')"></span> — file đã tải về.</p>
+        <template x-for="w in res['me-replace'].warnings" :key="w"><p class="rounded-lg bg-amber-50 px-3 py-2 text-amber-800 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900" x-text="'⚠ ' + w"></p></template>
+        <a :href="res['me-replace'].download" class="btn-secondary px-3 py-1.5 text-sm"><%- icon('download', 'h-4 w-4') %><span x-text="'Tải lại ' + res['me-replace'].output.name"></span></a>
+      </div>
+    </template>
+  </div>
 </section>
 
 <%# ---- 4. Chuyển thông tin máy: SN, MAC, key OEM từ dump lỗi sang file chạy ok ---- %>
@@ -213,7 +257,88 @@
   </template>
 </section>
 
-<%# ---- 5. Tìm chuỗi ---- %>
+<%# ---- 5. BIOS VGA ---- %>
+<section x-show="tab === 'vga'" x-cloak class="card space-y-4">
+  <p class="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900">Đọc file ROM của card rời (dump bằng GPU-Z / amdvbflash / nvflash / máy nạp) hoặc file BIOS laptop có VGA rời bên trong. <b>Sửa công suất / xung / điện áp: chỉ AMD Polaris (RX 470/480/570/580/590, RX 460/550/560)</b>. NVIDIA GTX 10xx trở lên có chữ ký số nên chỉ đọc thông tin. Luôn giữ ROM gốc.</p>
+  <form @submit.prevent="vgaRead($el)" class="flex flex-wrap items-end gap-3">
+    <label class="block min-w-64 flex-1"><span class="label req">File ROM VGA / BIOS laptop</span><input type="file" name="file" accept=".rom,.bin,.ROM,.BIN,application/octet-stream" required class="input p-1.5 text-sm"></label>
+    <button class="btn-primary" :disabled="busy"><%- icon('search', 'h-4 w-4') %><span x-text="busy && !vga.data ? 'Đang đọc…' : 'Đọc BIOS VGA'"></span></button>
+  </form>
+  <template x-if="vga.data">
+    <div class="space-y-4 text-sm">
+      <template x-for="(r, ri) in vga.data.roms" :key="r.offset">
+        <div class="space-y-3 rounded-lg p-3 ring-1 ring-slate-200 dark:ring-slate-700">
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 class="text-base font-semibold"><span x-text="r.vendor_name"></span> <span class="font-mono text-sm text-slate-500" x-text="r.vendor + ':' + r.device"></span> — <span x-text="r.family"></span></h3>
+            <span class="text-xs text-slate-500" x-text="'Vị trí ' + hex(r.offset) + ' · ' + size(r.length)"></span>
+          </div>
+          <p class="text-xs text-slate-600 dark:text-slate-400"><template x-for="im in r.images" :key="im.offset"><span class="mr-4 inline-block"><span x-text="im.code_name + ' ' + size(im.length)"></span>
+            <span x-show="im.checksum_ok !== null" :class="im.checksum_ok ? 'text-emerald-700 dark:text-emerald-400' : 'font-semibold text-red-600'" x-text="im.checksum_ok ? '· checksum đúng' : '· checksum SAI'"></span></span></template></p>
+          <p x-show="r.bootup" class="font-mono text-xs text-slate-500" x-text="r.bootup"></p>
+          <template x-if="r.nvidia">
+            <dl class="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+              <div><dt class="inline text-slate-500">Phiên bản BIOS: </dt><dd class="inline font-mono font-semibold" x-text="r.nvidia.version || '—'"></dd></div>
+              <div><dt class="inline text-slate-500">Tên card: </dt><dd class="inline" x-text="r.nvidia.names.join(' · ') || '—'"></dd></div>
+            </dl>
+          </template>
+          <p x-show="r.edit_note" class="rounded-lg bg-slate-100 px-3 py-2 text-slate-700 dark:bg-slate-800 dark:text-slate-300" x-text="r.edit_note"></p>
+
+          <%# Sửa Polaris %>
+          <template x-if="r.editable && vga.forms[ri]">
+            <div class="space-y-3">
+              <p class="rounded-lg bg-red-50 px-3 py-2 text-red-800 ring-1 ring-red-200 dark:bg-red-950 dark:text-red-200 dark:ring-red-900">⚠ Tăng công suất / xung / điện áp quá mức làm nóng, cháy VRM. Card Polaris chạy BIOS đã sửa trên <b>Windows phải vá driver</b> (AMD/ATI Pixel Clock Patcher) nếu không sẽ lỗi Code 43. Giữ ROM gốc để nạp lại khi cần.</p>
+              <div class="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                <template x-for="f in VGA_FIELDS" :key="f[0]">
+                  <label class="block"><span class="label" x-text="f[1] + ' (' + f[2] + ')'"></span>
+                    <input type="number" x-model.number="vga.forms[ri][f[0]]" class="input py-1.5 text-sm tabular-nums" :class="vga.forms[ri][f[0]] !== r.polaris[f[0]] && 'ring-2 ring-brand-500'">
+                    <span class="text-xs text-slate-400" x-text="'gốc ' + r.polaris[f[0]]"></span></label>
+                </template>
+              </div>
+              <div class="grid gap-4 lg:grid-cols-3">
+                <div><h4 class="mb-1 font-semibold">Xung GPU (MHz)</h4>
+                  <template x-for="(s, i) in r.polaris.sclk" :key="i"><label class="mb-1 flex items-center gap-2"><span class="w-14 text-xs text-slate-500" x-text="'Mức ' + i"></span>
+                    <input type="number" x-model.number="vga.forms[ri].sclk[i]" class="input w-28 py-1 text-sm tabular-nums" :class="vga.forms[ri].sclk[i] !== s.mhz && 'ring-2 ring-brand-500'"><span class="text-xs text-slate-400" x-text="'gốc ' + s.mhz + ' · áp #' + s.vddc_index"></span></label></template></div>
+                <div><h4 class="mb-1 font-semibold">Xung RAM (MHz)</h4>
+                  <template x-for="(s, i) in r.polaris.mclk" :key="i"><label class="mb-1 flex items-center gap-2"><span class="w-14 text-xs text-slate-500" x-text="'Mức ' + i"></span>
+                    <input type="number" x-model.number="vga.forms[ri].mclk[i]" class="input w-28 py-1 text-sm tabular-nums" :class="vga.forms[ri].mclk[i] !== s.mhz && 'ring-2 ring-brand-500'"><span class="text-xs text-slate-400" x-text="'gốc ' + s.mhz"></span></label></template></div>
+                <div><h4 class="mb-1 font-semibold">Điện áp GPU (mV)</h4>
+                  <template x-for="(s, i) in r.polaris.vddc" :key="i"><label class="mb-1 flex items-center gap-2"><span class="w-14 text-xs text-slate-500" x-text="'#' + i"></span>
+                    <input type="number" x-model.number="vga.forms[ri].vddc[i]" class="input w-28 py-1 text-sm tabular-nums" :class="vga.forms[ri].vddc[i] !== s.mv && 'ring-2 ring-brand-500'"><span class="text-xs text-slate-400" x-text="s.auto ? 'tự động (EVV ' + s.mv + ')' : 'gốc ' + s.mv"></span></label></template></div>
+              </div>
+              <p x-show="r.polaris.fan" class="text-xs text-slate-500" x-text="r.polaris.fan && ('Quạt (chỉ xem): ' + r.polaris.fan.t_min + '°C → ' + r.polaris.fan.t_high + '°C, tối đa ' + r.polaris.fan.t_max + '°C · PWM ' + r.polaris.fan.pwm_min + '–' + r.polaris.fan.pwm_high + '% · ' + r.polaris.fan.rpm_max + ' RPM · nhiệt mục tiêu ' + r.polaris.fan.target_temp + '°C')"></p>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" @click="vgaEdit(ri)" class="btn-primary" :disabled="busy"><%- icon('download', 'h-4 w-4') %><span x-text="busy ? 'Đang ghi…' : 'Ghi & tải ROM đã sửa'"></span></button>
+                <button type="button" @click="vgaReset(ri)" class="btn-secondary">Về giá trị gốc</button>
+              </div>
+            </div>
+          </template>
+
+          <%# ROM VGA nằm trong BIOS laptop: tách / thay %>
+          <template x-if="vga.data.embedded">
+            <div class="flex flex-wrap items-end gap-3 border-t border-slate-200 pt-3 dark:border-slate-700">
+              <button type="button" @click="vgaExtract(ri)" class="btn-secondary" :disabled="busy"><%- icon('download', 'h-4 w-4') %>Tách ROM VGA ra</button>
+              <label class="block"><span class="label">Thay bằng ROM VGA khác (cùng chip)</span><input type="file" :id="'vgarom' + ri" accept=".rom,.bin,.ROM,.BIN" class="input p-1.5 text-sm"></label>
+              <button type="button" @click="vgaReplace(ri)" class="btn-secondary" :disabled="busy">Thay & tải BIOS</button>
+            </div>
+          </template>
+        </div>
+      </template>
+      <template x-if="vga.result">
+        <div class="space-y-2">
+          <p class="rounded-lg bg-emerald-50 px-3 py-2 text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-900">✓ Đã tạo <b x-text="vga.result.output.name"></b> — đã tải về.</p>
+          <template x-for="w in vga.result.warnings || []" :key="w"><p class="rounded-lg bg-amber-50 px-3 py-2 text-amber-800 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900" x-text="'⚠ ' + w"></p></template>
+          <div x-show="(vga.result.changes || []).length" class="tbl-wrap"><table class="tbl">
+            <thead><tr><th>Mục</th><th>Trước</th><th>Sau</th></tr></thead>
+            <tbody><template x-for="(c, i) in vga.result.changes || []" :key="i"><tr><td x-text="c.field"></td><td class="font-mono text-red-700 dark:text-red-400" x-text="c.before"></td><td class="font-mono font-semibold text-emerald-700 dark:text-emerald-400" x-text="c.after"></td></tr></template></tbody>
+          </table></div>
+          <a :href="vga.result.download" class="btn-secondary px-3 py-1.5 text-sm"><%- icon('download', 'h-4 w-4') %><span x-text="'Tải lại ' + vga.result.output.name"></span></a>
+        </div>
+      </template>
+    </div>
+  </template>
+</section>
+
+<%# ---- 6. Tìm chuỗi ---- %>
 <section x-show="tab === 'find'" x-cloak class="card space-y-4">
   <form @submit.prevent="run('find', $el)" class="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
     <label class="block"><span class="label req">File .bin</span><input type="file" name="file" accept=".bin,.rom,.BIN,.ROM,application/octet-stream" required class="input p-1.5 text-sm"></label>

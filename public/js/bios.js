@@ -54,6 +54,51 @@ window.biosPage = function (o) {
         .finally(function () { self.busy = false; });
     },
     init: function () { this.setVendor('dell'); },
+    // ---- BIOS VGA ----
+    VGA_FIELDS: [['tdp', 'TDP', 'W'], ['tdc', 'TDC', 'A'], ['max_power', 'Công suất tối đa', 'W'], ['power_limit_pct', 'Giới hạn OD', '%'], ['tjmax', 'Nhiệt tối đa', '°C'], ['shutdown_temp', 'Nhiệt tự tắt', '°C']],
+    vga: { data: null, file: null, forms: [], result: null },
+    vgaForm: function (r) {
+      if (!r.editable) return null;
+      var p = r.polaris, f = {};
+      this.VGA_FIELDS.forEach(function (x) { f[x[0]] = p[x[0]]; });
+      f.sclk = p.sclk.map(function (s) { return s.mhz; }); f.mclk = p.mclk.map(function (s) { return s.mhz; }); f.vddc = p.vddc.map(function (s) { return s.mv; });
+      return f;
+    },
+    vgaReset: function (i) { this.vga.forms.splice(i, 1, this.vgaForm(this.vga.data.roms[i])); },
+    vgaRead: function (form) {
+      var self = this; this.err = '';
+      var f = form.querySelector('input[type=file]').files[0];
+      if (f && f.size > this.maxMb * 1048576) { this.err = 'File quá lớn (tối đa ' + this.maxMb + ' MB).'; return; }
+      var fd = new FormData(form); if (this.task) fd.append('task_id', this.task.id);
+      this.busy = true; this.vga = { data: null, file: null, forms: [], result: null };
+      api('/staff/bios/vga/read', { method: 'POST', body: fd })
+        .then(function (d) { self.vga = { data: d, file: d.file, forms: d.roms.map(self.vgaForm.bind(self)), result: null }; self.lastJob = d; })
+        .catch(function (e) { self.err = e.message; })
+        .finally(function () { self.busy = false; });
+    },
+    vgaPost: function (url, body) {
+      var self = this; this.err = ''; this.busy = true; this.vga.result = null;
+      if (!(body instanceof FormData)) { body = Object.assign({ file_id: this.vga.file.id, name: this.vga.file.name }, body); if (this.task) body.task_id = this.task.id; }
+      api(url, { method: 'POST', body: body })
+        .then(function (d) { self.vga.result = d; window.location = d.download; })
+        .catch(function (e) { self.err = e.message; })
+        .finally(function () { self.busy = false; });
+    },
+    vgaEdit: function (i) {
+      var self = this, r = this.vga.data.roms[i];
+      uiConfirm('Ghi BIOS VGA đã sửa cho ' + r.family + '? Kiểm tra kỹ các ô có viền (đã đổi).', { tone: 'warn' }).then(function (ok) {
+        if (ok) self.vgaPost('/staff/bios/vga/edit', { offset: r.offset, changes: self.vga.forms[i] });
+      });
+    },
+    vgaExtract: function (i) { this.vgaPost('/staff/bios/vga/extract', { offset: this.vga.data.roms[i].offset }); },
+    vgaReplace: function (i) {
+      var f = document.getElementById('vgarom' + i).files[0];
+      if (!f) { this.err = 'Chọn file ROM VGA mới để thay.'; return; }
+      var fd = new FormData();
+      fd.append('rom', f); fd.append('file_id', this.vga.file.id); fd.append('name', this.vga.file.name); fd.append('offset', this.vga.data.roms[i].offset);
+      if (this.task) fd.append('task_id', this.task.id);
+      this.vgaPost('/staff/bios/vga/replace', fd);
+    },
     setTab: function (t) { this.tab = t; this.err = ''; history.replaceState(null, '', '?tab=' + t + (this.task ? '&task=' + this.task.id : '')); },
     searchTask: function () {
       var self = this; clearTimeout(this.timer);
@@ -74,7 +119,7 @@ window.biosPage = function (o) {
       api('/staff/bios/' + action, { method: 'POST', body: fd })
         .then(function (d) {
           self.lastJob = d; var x = Object.assign({}, self.res); x[action] = d; self.res = x;
-          if (action === 'transplant' && d.download) window.location = d.download; // tải file kết quả
+          if (d.download) window.location = d.download; // tải file kết quả (chép vùng, thay ME)
         })
         .catch(function (e) { self.err = e.message; })
         .finally(function () { self.busy = false; });

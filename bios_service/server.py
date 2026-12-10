@@ -1,8 +1,12 @@
 # POST /analyze (raw body .bin) | POST /find?text=ABC (raw body)
 # POST /compare (multipart: a, b) | POST /transplant?region=ME (multipart: target, donor) -> .bin
 # POST /info (raw body) | POST /transfer_info[?apply=1] (multipart: old, new, spec JSON) -> JSON xem trước / .bin
+# POST /intel (raw) | POST /me_replace (multipart: target, me) -> .bin
+# POST /vga_info (raw) | /vga_edit?offset= (multipart: file, spec) | /vga_extract?offset= (raw) | /vga_replace?offset= (multipart: bios, rom) -> .bin
+# Kết quả dạng .bin kèm header X-Result = base64(JSON)
 # GET /health
 import argparse
+import base64
 import json
 from email.parser import BytesParser
 from email.policy import default
@@ -11,6 +15,8 @@ from urllib.parse import urlparse, parse_qs
 
 import bios_core
 import bios_info
+import bios_intel
+import vga_bios
 
 MAX_SIZE = 70 * 1024 * 1024
 
@@ -32,6 +38,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(data)
+
+    def _bin(self, data, meta):
+        self._send(200, data, "application/octet-stream",
+                   {"X-Result": base64.b64encode(json.dumps(meta, ensure_ascii=False).encode()).decode()})
 
     def do_GET(self):
         if self.path == "/health":
@@ -58,6 +68,24 @@ class Handler(BaseHTTPRequestHandler):
                 out = bios_core.transplant(f["target"], f["donor"], q.get("region", "ME"))
                 return self._send(200, out, "application/octet-stream",
                                   {"Content-Disposition": 'attachment; filename="fixed.bin"'})
+            if url.path == "/intel":
+                return self._send(200, bios_intel.intel_report(body))
+            if url.path == "/me_replace":
+                f = parse_multipart(self.headers, body)
+                out, meta = bios_intel.replace_me(f["target"], f["me"])
+                return self._bin(out, meta)
+            if url.path == "/vga_info":
+                return self._send(200, vga_bios.describe(body))
+            if url.path == "/vga_extract":
+                return self._bin(vga_bios.extract(body, int(q.get("offset", "0"))), {})
+            if url.path == "/vga_edit":
+                f = parse_multipart(self.headers, body)
+                out, log = vga_bios.edit_polaris(f["file"], int(q.get("offset", "0")), json.loads(f["spec"].decode("utf-8")))
+                return self._bin(out, {"changes": log})
+            if url.path == "/vga_replace":
+                f = parse_multipart(self.headers, body)
+                out, warnings = vga_bios.replace(f["bios"], int(q.get("offset", "0")), f["rom"])
+                return self._bin(out, {"warnings": warnings})
             if url.path == "/info":
                 return self._send(200, bios_info.read_info(body))
             if url.path == "/transfer_info":

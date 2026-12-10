@@ -71,7 +71,9 @@ function call(endpoint, { rawPath, parts, toFile } = {}) {
       if (binary && res.statusCode === 200 && toFile) {
         const out = fs.createWriteStream(toFile, { mode: 0o600 });
         res.pipe(out);
-        out.on('finish', () => resolve({ status: 200, file: toFile }));
+        let meta = {};
+        try { meta = JSON.parse(Buffer.from(res.headers['x-result'] || '', 'base64').toString('utf8') || '{}'); } catch { /* không có */ }
+        out.on('finish', () => resolve({ status: 200, file: toFile, meta }));
         out.on('error', reject);
         return;
       }

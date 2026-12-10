@@ -69,7 +69,7 @@ function handler(action, fields, fn) {
 router.get('/bios', nav, async (req, res) => {
   const task = /^\d+$/.test(req.query.task || '') ? db.prepare('SELECT id, ticket_code, device_model, customer_name FROM tasks WHERE id = ?').get(req.query.task) : null;
   res.render('staff/bios', {
-    title: 'Fix BIOS', tab: ['analyze', 'compare', 'transplant', 'info', 'find'].includes(req.query.tab) ? req.query.tab : 'analyze',
+    title: 'Fix BIOS', tab: ['analyze', 'compare', 'transplant', 'info', 'vga', 'find'].includes(req.query.tab) ? req.query.tab : 'analyze',
     jobs: bios.recentJobs(30), online: await bios.health(), regions: bios.REGIONS, maxMb: bios.MAX_MB, task,
     scripts: ['/js/bios.js'],
   });
@@ -88,7 +88,88 @@ router.get('/api/bios/tasks', (req, res) => {
 // ---------- 4 thao tác ----------
 router.post('/bios/analyze', ...handler('analyze', [{ name: 'file', maxCount: 1 }], async (req, files) => {
   const r = await bios.call('/analyze', { rawPath: bios.pathOf(files.file) });
-  return { result: r.data };
+  // phân tích sâu Intel (ME 11+, thế hệ, Boot Guard, khóa descriptor, 2 chip) — lỗi phần này không làm hỏng kết quả chính
+  let intel = null;
+  try { intel = (await bios.call('/intel', { rawPath: bios.pathOf(files.file) })).data; } catch (e) { intel = { error: e.message }; }
+  return { result: { ...r.data, intel } };
+}));
+
+// ---------- Thay ME sạch (file ME region hoặc dump đầy đủ chứa ME sạch) ----------
+const tmpOut = () => path.join(bios.TMP, `${Date.now()}-${crypto.randomBytes(6).toString('hex')}.out`);
+async function callToFile(endpoint, opts) {
+  const tmp = tmpOut();
+  try { return await bios.call(endpoint, { ...opts, toFile: tmp }); } catch (e) { fs.unlink(tmp, () => {}); throw e; }
+}
+const baseName = n => String(n || 'bios').replace(/\.[^.\\/]+$/, '').replace(/[\\/:*?"<>|\r\n]+/g, '_').slice(0, 120) || 'bios';
+const dl = (f, name) => `/staff/bios/file/${f.id}?name=${encodeURIComponent(name)}`;
+
+router.post('/bios/me-replace', ...handler('me_replace', [{ name: 'target', maxCount: 1 }, { name: 'me', maxCount: 1 }], async (req, files, job) => {
+  job.region = 'ME';
+  const r = await callToFile('/me_replace', { parts: [{ name: 'target', path: bios.pathOf(files.target) }, { name: 'me', path: bios.pathOf(files.me) }] });
+  const name = `${baseName(files.target.name)}_ME_clean.bin`;
+  const out = await bios.store(r.file, name, 'result');
+  const result = { ...r.meta, output: { id: out.id, sha1: out.sha1, size: out.size, name } };
+  return { result, log: { region: 'ME', output_id: out.id }, extra: { download: dl(out, name) } };
+}));
+
+// ---------- BIOS VGA ----------
+router.post('/bios/vga/read', ...handler('vga', [{ name: 'file', maxCount: 1 }], async (req, files) => {
+  const r = await bios.call('/vga_info', { rawPath: bios.pathOf(files.file) });
+  if (!r.data.roms.length) throw bios.httpErr('Không thấy BIOS VGA (NVIDIA/AMD) trong file này. BIOS laptop nén ROM VGA bên trong thì không tách được');
+  return { result: r.data, extra: { file: { id: files.file.id, name: files.file.name } } };
+}));
+
+// Thao tác trên file đã tải lên (không tải lại): sửa / tách / thay. Ghi nhật ký.
+function vgaJob(action, fn) {
+  return async (req, res) => {
+    const b = req.body || {};
+    const src = bios.getFile(b.file_id);
+    const job = { action, task_id: taskIdOf(req), user_id: req.user.id, staff_name: req.user.full_name };
+    try {
+      if (!src) throw bios.httpErr('Không thấy file đã tải lên — đọc lại file', 404);
+      const offset = Number(b.offset);
+      if (!Number.isInteger(offset) || offset < 0) throw bios.httpErr('Vị trí ROM không hợp lệ');
+      Object.assign(job, { file1_id: src.id, file1_name: String(b.name || src.orig_name || 'vga.rom').slice(0, 200) });
+      const out = await fn(req, { ...src, name: job.file1_name }, offset, job);
+      const id = bios.logJob({ ...job, output_id: out.file.id, result: JSON.stringify(out.result).slice(0, 200000) });
+      res.json({ ok: true, job_id: id, ...out.result, output: { id: out.file.id, sha1: out.file.sha1, size: out.file.size, name: out.name }, download: dl(out.file, out.name) });
+    } catch (e) {
+      cleanup(req);
+      if (job.file1_id) bios.logJob({ ...job, error: String(e.message).slice(0, 500) });
+      if (!e.status) console.error('[bios]', e);
+      res.status(e.status || 500).json({ error: e.status ? e.message : 'Lỗi xử lý file: ' + e.message });
+    }
+  };
+}
+const isRom = n => /\.rom$/i.test(n || '');
+
+router.post('/bios/vga/edit', vgaJob('vga_edit', async (req, src, offset, job) => {
+  const ch = req.body.changes || {};
+  const num = x => (x === '' || x == null || !Number.isFinite(Number(x)) ? null : Math.round(Number(x)));
+  const changes = {};
+  for (const k of ['tdp', 'tdc', 'max_power', 'power_limit_pct', 'tjmax', 'shutdown_temp']) changes[k] = num(ch[k]);
+  for (const k of ['sclk', 'mclk', 'vddc']) changes[k] = (Array.isArray(ch[k]) ? ch[k] : []).slice(0, 32).map(num);
+  const r = await callToFile('/vga_edit?offset=' + offset, { parts: [{ name: 'file', path: bios.pathOf(src) }, { name: 'spec', data: JSON.stringify(changes) }] });
+  const name = `${baseName(src.name)}_mod.${isRom(src.name) ? 'rom' : 'bin'}`;
+  job.query = (r.meta.changes || []).filter(c => !/Checksum/.test(c.field)).map(c => `${c.field}: ${c.after}`).join(', ').slice(0, 300);
+  return { file: await bios.store(r.file, name, 'result'), name, result: { offset, changes: r.meta.changes || [] } };
+}));
+
+router.post('/bios/vga/extract', vgaJob('vga_extract', async (req, src, offset) => {
+  const r = await callToFile('/vga_extract?offset=' + offset, { rawPath: bios.pathOf(src) });
+  const name = `${baseName(src.name)}_vga_${offset.toString(16).toUpperCase()}.rom`;
+  return { file: await bios.store(r.file, name, 'result'), name, result: { offset } };
+}));
+
+// Thay ROM VGA trong BIOS laptop: cần tải lên file ROM mới (multipart: rom + file_id, offset, name)
+router.post('/bios/vga/replace', withUpload([{ name: 'rom', maxCount: 1 }]), vgaJob('vga_replace', async (req, src, offset, job) => {
+  const up = fileOf(req, 'rom');
+  if (!up) throw bios.httpErr('Chưa chọn file ROM VGA mới');
+  const rom = await bios.store(up.path, origName(up), 'upload');
+  Object.assign(job, { file2_id: rom.id, file2_name: origName(up).slice(0, 200) });
+  const r = await callToFile('/vga_replace?offset=' + offset, { parts: [{ name: 'bios', path: bios.pathOf(src) }, { name: 'rom', path: bios.pathOf(rom) }] });
+  const name = `${baseName(src.name)}_vga_fixed.bin`;
+  return { file: await bios.store(r.file, name, 'result'), name, result: { offset, warnings: r.meta.warnings || [] } };
 }));
 
 router.post('/bios/compare', ...handler('compare', [{ name: 'a', maxCount: 1 }, { name: 'b', maxCount: 1 }], async (req, files) => {
