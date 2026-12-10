@@ -1,10 +1,45 @@
 // Form bán hàng: gợi ý hàng tồn kho, chọn serial, giỏ nhiều món, popup xác nhận
 window.sellForm = function (staffName, preset, build) {
   var suggest = window.suggester(); // 1 lệnh gợi ý mỗi lúc, chỉ lấy kết quả mới nhất (app.js)
+  function vn(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().trim(); }
+  // Tên hàng là laptop (không tính phụ kiện laptop như RAM / sạc / balo laptop)
+  function isLaptop(name) {
+    var s = vn(name);
+    if (/^(ram|sac|adapter|pin|balo|tui|ban phim|man hinh|o cung|ssd|hdd|de tan nhiet|chuot)\b/.test(s)) return false;
+    return /^(laptop|macbook|thinkpad|thinkbook)\b/.test(s) || /\b(latitude|elitebook|probook|vostro|inspiron|insprion|ideapad|vivobook|zenbook|aspire|pavilion|zbook)\b/.test(s);
+  }
   return {
+    // Phụ kiện tặng kèm laptop (chuột LM106, balo): tick -> thêm dòng giá 0đ (sửa được), vẫn trừ đúng món trong kho
+    gifts: [],
+    loadGifts: function () {
+      var self = this;
+      api('/staff/api/sell/gifts').then(function (d) {
+        self.gifts = d.gifts.map(function (g) { return Object.assign(g, { on: false, n: 1, price: '0' }); });
+      }).catch(function () {});
+    },
+    get hasLaptop() {
+      return this.cart.some(function (l) { return !l.gift && isLaptop(l.name); }) || isLaptop(this.group ? this.group.name : this.q);
+    },
+    get laptopCount() { return Math.max(1, this.cart.filter(function (l) { return !l.gift && isLaptop(l.name); }).length); },
+    // dựng lại các dòng tặng kèm của 1 phụ kiện theo trạng thái tick / số lượng / giá
+    syncGift: function (g) {
+      var key = g.key;
+      this.cart = this.cart.filter(function (l) { return l.gift !== key; });
+      if (!g.on) return;
+      var used = this.inCart;
+      var free = g.units.filter(function (u) { return used.indexOf(u.id) < 0; });
+      var n = Math.min(Math.max(1, Number(g.n) || 1), free.length);
+      if (!n) { g.on = false; this.error = g.name + ' đã hết trong kho.'; return; }
+      g.n = n;
+      for (var i = 0; i < n; i++) {
+        this.cart.push({ item_id: free[i].id, name: g.name + ' (tặng kèm)', serial: free[i].serial, kind: 'sale', price: String(Number(String(g.price).replace(/\D/g, '')) || 0), warranty: '0', warrantyShow: 0, gift: key });
+      }
+    },
+    giftPrice: function (g, e) { g.price = e.target.value.replace(/\D/g, '') || '0'; e.target.value = formatVnd(g.price); this.syncGift(g); },
     staffName: staffName,
     // Mở từ trang kho (?item=ID): chọn sẵn đúng món đó
     init: function () {
+      this.loadGifts();
       if (build) {
         this.buildId = build.id; this.buildCode = build.code; this.deposit = build.deposit || 0;
         this.cart = build.lines; this.discount = build.discount ? String(build.discount) : ''; this.customer_name = build.customer_name; this.customer_phone = build.customer_phone; this.delivery_address = build.delivery_address;
@@ -116,7 +151,7 @@ window.sellForm = function (staffName, preset, build) {
       this.clearLine();
       if (this.$refs.q) this.$refs.q.focus();
     },
-    removeLine: function (i) { this.cart.splice(i, 1); },
+    removeLine: function (i) { var l = this.cart.splice(i, 1)[0]; this.afterRemove(l); },
     // Dòng từ Build PC: đổi sang serial khác cùng món (không trùng dòng khác)
     unitChoices: function (l) {
       var used = this.cart.filter(function (x) { return x !== l && x.item_id; }).map(function (x) { return x.item_id; });
@@ -125,6 +160,12 @@ window.sellForm = function (staffName, preset, build) {
     changeUnit: function (l, id) {
       var u = (l.choices || []).find(function (c) { return c.id === Number(id); });
       if (u) { l.item_id = u.id; l.serial = u.serial; }
+    },
+    // bỏ dòng tặng kèm trong giỏ -> bỏ tick tương ứng
+    afterRemove: function (l) {
+      if (!l || !l.gift) return;
+      var g = this.gifts.find(function (x) { return x.key === l.gift; });
+      if (g) { var left = this.cart.filter(function (x) { return x.gift === g.key; }).length; g.n = left || 1; g.on = left > 0; }
     },
 
     openConfirm: function () {
@@ -141,14 +182,15 @@ window.sellForm = function (staffName, preset, build) {
       var self = this;
       this.sending = true;
       api('/staff/sell', { method: 'POST', body: {
-        items: this.cart.map(function (l) { return { item_id: l.item_id, name: l.item_id ? '' : l.name, kind: l.kind, price: l.price, warranty_months: l.warranty }; }),
+        items: this.cart.map(function (l) { return { item_id: l.item_id, name: l.item_id ? '' : l.name, kind: l.kind, price: l.price, warranty_months: l.warranty, gift: l.gift ? 1 : 0 }; }),
         payment_method: this.payment, paid_amount: this.payment === 'debt' ? this.paid : '', paid_method: this.paid_method, sale_date: this.sale_date, build_id: this.buildId, discount: this.disc || '', vat_mode: this.vat || 'none', vat_rate: this.vat ? this.vatRate : 0, customer_name: this.customer_name, customer_phone: this.customer_phone, delivery_address: this.delivery_address,
       } }).then(function (d) {
-        self.success = d.message; self.receipt = d.receipt || ''; self.confirm = false; self.reset(); if (window.liveRefresh) liveRefresh.schedule();
+        self.success = d.message; self.receipt = d.receipt || ''; self.confirm = false; self.reset(); self.loadGifts(); if (window.liveRefresh) liveRefresh.schedule();
       }).catch(function (e) { self.error = e.message; self.confirm = false; })
         .finally(function () { self.sending = false; });
     },
     reset: function () {
+      this.gifts.forEach(function (g) { g.on = false; g.n = 1; g.price = '0'; });
       this.q = ''; this.results = []; this.group = null; this.unitId = ''; this.price = ''; this.payment = 'cash'; this.paid = ''; this.paid_method = 'cash';
       this.customer_name = ''; this.customer_phone = ''; this.delivery_address = ''; this.warranty = ''; this.kind = 'repair';
       this.cart = []; this.sale_date = ''; this.buildId = null; this.buildCode = ''; this.deposit = 0; this.vat = ''; this.vatRate = 8; this.discount = '';

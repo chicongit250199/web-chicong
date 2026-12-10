@@ -68,6 +68,30 @@
           </template>
         </ul>
       </div>
+      <%# Phụ kiện tặng kèm khi bán laptop: tick để thêm (giá mặc định 0đ, sửa được), trừ đúng món trong kho %>
+      <fieldset x-show="gifts.length && (hasLaptop || cart.some(function (l) { return l.gift; }))" x-cloak class="rounded-lg border border-brand-300 bg-brand-50/60 p-3 dark:border-brand-800 dark:bg-brand-950/20">
+        <legend class="label px-1"><%- icon('laptop', 'mr-1 inline h-4 w-4') %>Phụ kiện đi kèm laptop</legend>
+        <div class="space-y-2 text-sm">
+          <template x-for="g in gifts" :key="g.key">
+            <div class="flex flex-wrap items-center gap-2">
+              <label class="flex min-w-48 flex-1 cursor-pointer items-center gap-2" :class="!g.qty && 'opacity-50'">
+                <input type="checkbox" class="h-4 w-4 accent-brand-600" x-model="g.on" @change="syncGift(g)" :disabled="!g.qty && !g.on">
+                <span class="font-medium" x-text="g.name"></span>
+                <span class="text-xs" :class="g.qty ? 'text-slate-500' : 'text-red-600'" x-text="g.qty ? '(còn ' + g.qty + ')' : '(hết hàng)'"></span>
+              </label>
+              <template x-if="g.on">
+                <span class="flex items-center gap-2">
+                  <label class="flex items-center gap-1 text-xs text-slate-500">SL
+                    <input type="number" min="1" :max="Math.min(g.qty, 20)" x-model.number="g.n" @change="syncGift(g)" class="input w-14 py-1 text-center"></label>
+                  <label class="flex items-center gap-1 text-xs text-slate-500">Giá
+                    <input class="input w-28 py-1 text-right tabular-nums" inputmode="numeric" :value="formatVnd(g.price)" @change="giftPrice(g, $event)"> ₫</label>
+                </span>
+              </template>
+            </div>
+          </template>
+          <p class="text-xs text-slate-500">Tick để thêm vào đơn — mặc định 0đ (tặng), vẫn trừ kho đúng số lượng.</p>
+        </div>
+      </fieldset>
       <%# Giảm giá / chiết khấu cả đơn: giá từng món giữ nguyên, phiếu in hiện Tạm tính / Giảm giá / Tổng cộng %>
       <fieldset x-show="cart.length || price" class="rounded-lg border border-slate-200 p-3 dark:border-slate-700"><legend class="label px-1">Giảm giá / chiết khấu</legend>
         <div class="flex flex-wrap items-center gap-2 text-sm">

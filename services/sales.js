@@ -11,6 +11,7 @@ const lineSchema = v.z.object({
   kind: v.z.preprocess(x => (x === 'sale' ? 'sale' : 'repair'), v.z.enum(['repair', 'sale'])),
   price: v.money.refine(x => x != null, 'Nhập giá tiền cho từng món'),
   warranty_months: v.intOpt,
+  gift: v.z.preprocess(x => x === true || x === 1 || x === '1' || x === 'true', v.z.boolean()), // tặng kèm -> ghi "(tặng kèm)" sau tên
 }).refine(d => d.item_id || d.name, { message: 'Nhập tên hàng hóa / dịch vụ' });
 
 const noDupSerial = items => new Set(items.filter(i => i.item_id).map(i => i.item_id)).size === items.filter(i => i.item_id).length;
@@ -39,7 +40,7 @@ function writeLines(items, ctx) {
     if (!item) { const e = new Error('Có món trong đơn vừa được bán hoặc không còn trong kho. Hãy chọn lại.'); e.gone = true; throw e; }
     const warranty = line.warranty_months ?? item.warranty_out_months ?? 0;
     markSold.run(ctx.saleDay, ctx.customer_name, ctx.customer_phone, warranty, item.id);
-    const content = `${item.name}${item.serial ? ' — SN: ' + item.serial : ''}`;
+    const content = `${item.name}${line.gift ? ' (tặng kèm)' : ''}${item.serial ? ' — SN: ' + item.serial : ''}`;
     insRevenue.run('sale', item.id, ctx.customer_name, ctx.customer_phone, ctx.delivery_address || null, content, line.price, ctx.payment_method, warranty, ctx.staff_name, ctx.now, ctx.orderCode);
     return { content, price: line.price, kind: 'sale', serial: item.serial };
   });
