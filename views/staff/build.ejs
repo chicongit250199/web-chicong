@@ -62,18 +62,23 @@
           <input x-model="q" @input="hi = 0" @keydown="pickKey($event, c.category)" class="input py-1.5 text-sm" :placeholder="'Tìm trong ' + c.category + '...'" autocomplete="off">
           <div class="relative mt-2 max-h-[60vh] overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-700" :data-cat-list="c.category">
             <template x-for="(p, i) in options(c.category)" :key="p.id">
-              <button type="button" :data-pid="p.id" @click="choose(p)" @mouseenter="hi = i" class="flex w-full items-center justify-between gap-3 border-b border-slate-100 px-3 py-2 text-left text-sm last:border-0 dark:border-slate-800"
-                      :class="[hi === i && 'bg-brand-50 dark:bg-slate-800', p.price == null && 'opacity-50', lines.some(function (l) { return l.part_id === p.id; }) && 'font-semibold']">
-                <span class="min-w-0">
-                  <span class="block"><span x-show="lines.some(function (l) { return l.part_id === p.id; })" class="text-emerald-600">✓ </span><span x-text="p.name + (p.condition ? ' (' + p.condition + ')' : '')"></span></span>
+              <%# Món đã chọn: nền vàng đất + viền + vạch trái + ✓ + nhãn "Đã chọn" (nổi rõ trong danh sách) %>
+              <button type="button" :data-pid="p.id" @click="choose(p)" @mouseenter="hi = i" class="flex w-full items-center justify-between gap-3 border-b border-l-4 border-b-slate-100 px-3 py-2 text-left text-sm last:border-b-0 dark:border-b-slate-800"
+                      :class="[selQty(p) ? 'border-l-brand-600 bg-brand-100 font-semibold ring-2 ring-inset ring-brand-500 dark:bg-brand-900/50' : 'border-l-transparent' + (hi === i ? ' bg-brand-50 dark:bg-slate-800' : ''), p.price == null && 'opacity-50']">
+                <span class="flex min-w-0 items-start gap-2">
+                  <span x-show="selQty(p)" class="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-brand-600 text-xs font-bold text-white">✓</span>
+                  <span class="min-w-0">
+                  <span class="block"><span x-text="p.name + (p.condition ? ' (' + p.condition + ')' : '')"></span>
+                    <span x-show="selQty(p)" class="ml-1 whitespace-nowrap rounded bg-brand-600 px-1.5 py-0.5 align-middle text-[11px] font-bold uppercase tracking-wide text-white" x-text="'Đã chọn' + (selQty(p) > 1 ? ' ×' + selQty(p) : '')"></span></span>
                   <span class="block truncate text-xs font-normal text-slate-500" x-text="Object.values(p.specs || {}).slice(0, 4).join(' · ') || p.summary || ''"></span>
                   <template x-if="altsOf(p).length">
                     <span class="mt-0.5 block text-xs font-normal text-indigo-700 dark:text-indigo-300"
                           x-text="'Cùng model: ' + altsOf(p).map(function (a) { return (a.src ? a.src : 'Kho tiệm') + ' ' + (a.price != null ? formatVnd(a.price) : '?') + (a.stock ? ' (có sẵn ' + a.stock + ')' : ''); }).join(' · ')"></span>
                   </template>
+                  </span>
                 </span>
                 <span class="shrink-0 text-right">
-                  <span class="block font-semibold tabular-nums" x-text="p.price != null ? formatVnd(p.price) + ' ₫' : 'Chưa có giá'"></span>
+                  <span class="block font-semibold tabular-nums" :class="selQty(p) && 'text-brand-700 dark:text-brand-300'" x-text="p.price != null ? formatVnd(p.price) + ' ₫' : 'Chưa có giá'"></span>
                   <span x-show="p.cost_price != null" class="block text-[11px] font-normal text-slate-500 tabular-nums" x-text="'nhập ' + formatVnd(p.cost_price)"></span>
                   <span :class="srcBadge(p).cls" x-text="srcBadge(p).text"></span>
                 </span>

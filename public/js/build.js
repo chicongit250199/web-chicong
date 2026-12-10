@@ -72,6 +72,8 @@
           box.scrollTop = el ? Math.max(0, el.offsetTop - box.clientHeight / 2 + el.offsetHeight / 2) : 0;
         });
       },
+      // số lượng đã chọn của 1 món trong báo giá (0 = chưa chọn)
+      selQty: function (p) { return this.lines.reduce(function (s, l) { return s + (l.part_id === p.id ? Number(l.qty || 1) : 0); }, 0); },
       countOf: function (cat) { return this.lines.filter(function (l) { return (l.part_id ? l.category : 'Khác') === cat; }).reduce(function (s, l) { return s + Number(l.qty || 1); }, 0); },
       get tabTypeSingle() { var t = this.cats.find(function (c) { return c.category === this.tab; }, this); return t && SINGLE[t.type]; },
       choose: function (p) {
