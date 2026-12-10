@@ -1,15 +1,15 @@
 'use strict';
-// Data Server (HDD USB gắn ở /srv/kho): tình trạng ổ, SMART, dung lượng thư mục, tài khoản chia sẻ Samba.
-// Thao tác cần root đi qua /usr/local/sbin/kho-admin (sudo -n), mật khẩu gửi qua stdin — không qua tham số dòng lệnh.
+// Data Server (HDD USB gắn ở /srv/data): tình trạng ổ, SMART, dung lượng thư mục, tài khoản chia sẻ Samba.
+// Thao tác cần root đi qua /usr/local/sbin/data-admin (sudo -n), mật khẩu gửi qua stdin — không qua tham số dòng lệnh.
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
 const db = require('../db');
 
-const MOUNT = process.env.KHO_MOUNT || '/srv/kho';
+const MOUNT = process.env.DATA_MOUNT || '/srv/data';
 const SHARE_DIR = path.join(MOUNT, 'chia-se');
-const HELPER = process.env.KHO_ADMIN || '/usr/local/sbin/kho-admin';
+const HELPER = process.env.DATA_ADMIN || '/usr/local/sbin/data-admin';
 const SHARE_PATH = '\\\\192.168.1.199\\Data';
 const ENV = { PATH: '/usr/sbin:/usr/bin:/sbin:/bin', LANG: 'C.UTF-8' };
 
@@ -31,10 +31,10 @@ async function helper(cmd, name, data) {
     out = await exec('sudo', ['-n', HELPER, cmd, ...(name ? [name] : [])], { input: JSON.stringify(data || {}), timeout: 60000 });
   } catch (e) {
     if (/password is required|not allowed|no such file/i.test(e.stderr || e.message)) throw httpErr('Web chưa có quyền chạy ' + HELPER + ' (sudo)', 500);
-    throw httpErr('Lỗi gọi kho-admin: ' + (e.stderr || e.message).slice(0, 200), 500);
+    throw httpErr('Lỗi gọi data-admin: ' + (e.stderr || e.message).slice(0, 200), 500);
   }
   let r;
-  try { r = JSON.parse(out); } catch { throw httpErr('kho-admin trả kết quả lạ', 500); }
+  try { r = JSON.parse(out); } catch { throw httpErr('data-admin trả kết quả lạ', 500); }
   if (r.error) throw httpErr(r.error);
   return r;
 }
@@ -104,15 +104,15 @@ async function status({ force } = {}) {
   }
   try {
     const r = await helper('list');
-    const meta = Object.fromEntries(db.prepare(`SELECT k.*, u.full_name AS staff_name FROM kho_accounts k LEFT JOIN users u ON u.id = k.user_id`).all().map(x => [x.name, x]));
+    const meta = Object.fromEntries(db.prepare(`SELECT k.*, u.full_name AS staff_name FROM data_accounts k LEFT JOIN users u ON u.id = k.user_id`).all().map(x => [x.name, x]));
     out.accounts = r.accounts.map(a => ({ ...a, ...(meta[a.name] ? { full_name: meta[a.name].full_name, user_id: meta[a.name].user_id, staff_name: meta[a.name].staff_name, note: meta[a.name].note, created_at: meta[a.name].created_at, pw_changed_at: meta[a.name].pw_changed_at } : {}) }));
     out.sessions = r.sessions;
   } catch (e) { out.accounts_error = e.message; out.accounts = []; out.sessions = []; }
-  out.log = db.prepare('SELECT * FROM kho_log ORDER BY id DESC LIMIT 40').all();
+  out.log = db.prepare('SELECT * FROM data_log ORDER BY id DESC LIMIT 40').all();
   return out;
 }
 
-const log = (by, action, target, detail) => db.prepare('INSERT INTO kho_log (by_name, action, target, detail) VALUES (?,?,?,?)').run(by || null, action, target || null, detail || null);
+const log = (by, action, target, detail) => db.prepare('INSERT INTO data_log (by_name, action, target, detail) VALUES (?,?,?,?)').run(by || null, action, target || null, detail || null);
 
 // Mật khẩu ngẫu nhiên dễ đọc (bỏ ký tự dễ nhầm 0/O, 1/l/I)
 function genPassword() {
@@ -140,7 +140,7 @@ async function addAccount({ name, password, readonly, full_name, user_id, note }
   const pw = password ? String(password) : genPassword();
   const uid = userIdOf(user_id);
   await helper('add', name, { password: pw, readonly: !!readonly });
-  db.prepare(`INSERT INTO kho_accounts (name, full_name, user_id, note, created_by, pw_changed_at) VALUES (?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+  db.prepare(`INSERT INTO data_accounts (name, full_name, user_id, note, created_by, pw_changed_at) VALUES (?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'))
     ON CONFLICT(name) DO UPDATE SET full_name = excluded.full_name, user_id = excluded.user_id, note = excluded.note, pw_changed_at = excluded.pw_changed_at`)
     .run(name, String(full_name || '').slice(0, 100) || null, uid, String(note || '').slice(0, 200) || null, by);
   log(by, 'Tạo tài khoản', name, readonly ? 'chỉ đọc' : 'đọc & ghi');
@@ -150,7 +150,7 @@ async function setPassword(name, password, by) {
   name = cleanName(name);
   const pw = password ? String(password) : genPassword();
   await helper('passwd', name, { password: pw });
-  db.prepare(`INSERT INTO kho_accounts (name, pw_changed_at) VALUES (?, strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(name) DO UPDATE SET pw_changed_at = excluded.pw_changed_at`).run(name);
+  db.prepare(`INSERT INTO data_accounts (name, pw_changed_at) VALUES (?, strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(name) DO UPDATE SET pw_changed_at = excluded.pw_changed_at`).run(name);
   log(by, 'Đổi mật khẩu', name);
   return { name, password: password ? null : pw };
 }
@@ -165,7 +165,7 @@ async function setFlags(name, { enabled, readonly }, by) {
 }
 function setInfo(name, { full_name, user_id, note }, by) {
   name = cleanName(name);
-  db.prepare(`INSERT INTO kho_accounts (name, full_name, user_id, note) VALUES (?,?,?,?)
+  db.prepare(`INSERT INTO data_accounts (name, full_name, user_id, note) VALUES (?,?,?,?)
     ON CONFLICT(name) DO UPDATE SET full_name = excluded.full_name, user_id = excluded.user_id, note = excluded.note`)
     .run(name, String(full_name || '').slice(0, 100) || null, userIdOf(user_id), String(note || '').slice(0, 200) || null);
   log(by, 'Sửa thông tin', name);
@@ -173,7 +173,7 @@ function setInfo(name, { full_name, user_id, note }, by) {
 async function removeAccount(name, by) {
   name = cleanName(name);
   await helper('delete', name);
-  db.prepare('DELETE FROM kho_accounts WHERE name = ?').run(name);
+  db.prepare('DELETE FROM data_accounts WHERE name = ?').run(name);
   log(by, 'Xóa tài khoản', name);
 }
 async function selfTest(by) {

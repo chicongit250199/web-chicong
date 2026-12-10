@@ -369,7 +369,7 @@ window.serverConsole = function () {
 };
 
 // Data Server (HDD chia sẻ): tình trạng ổ + tài khoản chia sẻ Samba
-window.khoAdmin = function (staff) {
+window.dataServerAdmin = function (staff) {
   var noMark = function (s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D'); };
   return {
     staff: staff || [], d: {}, busy: false, err: '', add: false, f: {}, edit: null, e: {}, pwFor: null, pwNew: '', pwShow: null, copied: false,
@@ -377,7 +377,7 @@ window.khoAdmin = function (staff) {
     destroy: function () { clearInterval(this.timer); },
     load: function (force, quiet) {
       var self = this; if (!quiet) this.busy = true;
-      return api('/manager/system/kho' + (force ? '?force=1' : '')).then(function (d) { self.d = d; if (!quiet) self.err = ''; })
+      return api('/manager/system/data-server' + (force ? '?force=1' : '')).then(function (d) { self.d = d; if (!quiet) self.err = ''; })
         .catch(function (e) { if (!quiet) self.err = e.message; }).finally(function () { if (!quiet) self.busy = false; });
     },
     get smartLevel() { return this.d.smart && !this.d.smart.error ? this.d.smart.level : 'ok'; },
@@ -411,19 +411,19 @@ window.khoAdmin = function (staff) {
     },
     submitAdd: function () {
       var self = this;
-      this.act('/manager/system/kho/accounts', this.f).then(function (r) { self.add = false; self.showPw(r.password ? r : { name: r.name, password: self.f.password }); }).catch(function () {});
+      this.act('/manager/system/data-server/accounts', this.f).then(function (r) { self.add = false; self.showPw(r.password ? r : { name: r.name, password: self.f.password }); }).catch(function () {});
     },
     setPw: function (a) {
       var self = this;
-      this.act('/manager/system/kho/accounts/' + a.name + '/password', { password: this.pwNew }).then(function (r) { self.pwFor = null; self.showPw(r.password ? r : { name: a.name, password: self.pwNew }); }).catch(function () {});
+      this.act('/manager/system/data-server/accounts/' + a.name + '/password', { password: this.pwNew }).then(function (r) { self.pwFor = null; self.showPw(r.password ? r : { name: a.name, password: self.pwNew }); }).catch(function () {});
     },
     accAct: function (a, action) {
       var self = this, msg = { delete: 'Xóa tài khoản “' + a.name + '”? Máy đang dùng tài khoản này bị ngắt ngay. File trên ổ vẫn giữ nguyên.', disable: 'Khóa tài khoản “' + a.name + '”? Máy đang kết nối bị ngắt ngay.' }[action];
-      var go = function () { self.act('/manager/system/kho/accounts/' + a.name + '/' + action, {}).catch(function () {}); };
+      var go = function () { self.act('/manager/system/data-server/accounts/' + a.name + '/' + action, {}).catch(function () {}); };
       if (msg) uiConfirm(msg, { tone: action === 'delete' ? 'danger' : 'warning' }).then(function (ok) { if (ok) go(); }); else go();
     },
     startEdit: function (a) { this.edit = a.name; this.e = { full_name: a.full_name || '', user_id: a.user_id ? String(a.user_id) : '', note: a.note || '' }; },
-    saveInfo: function (a) { var self = this; this.act('/manager/system/kho/accounts/' + a.name + '/info', this.e).then(function () { self.edit = null; }).catch(function () {}); },
+    saveInfo: function (a) { var self = this; this.act('/manager/system/data-server/accounts/' + a.name + '/info', this.e).then(function () { self.edit = null; }).catch(function () {}); },
     copy: function (t) { var self = this; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { self.copied = true; }).catch(function () { self.copied = false; }); },
   };
 };

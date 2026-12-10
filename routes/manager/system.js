@@ -18,7 +18,7 @@ const router = express.Router();
 router.get('/system', async (req, res) => {
   res.locals.nav = 'm-system';
   const DEF = require('./pcParts');
-  const tab = ['printers', 'settings', 'backup', 'kho'].includes(req.query.tab) ? req.query.tab : 'overview';
+  const tab = ['printers', 'settings', 'backup', 'data'].includes(req.query.tab) ? req.query.tab : 'overview';
   const { DOC_KINDS, THERMAL_KINDS } = require('../staff/print');
   const prList = tab === 'printers' ? (await printers.status().catch(() => ({ printers: [] }))).printers || [] : [];
   res.render('manager/system', {
@@ -26,7 +26,7 @@ router.get('/system', async (req, res) => {
     printTo: Object.keys(DOC_KINDS).map(k => ({ key: k, label: DOC_KINDS[k], thermalOk: THERMAL_KINDS.has(k), value: settings.get('print_to_' + k) || '' })),
     printerOpts: prList.map(p => ({ name: p.name, label: (p.info || p.name) + (printers.isThermal(p) ? ' — máy in bill 80mm' : '') + (p.isDefault ? ' (mặc định)' : ''), thermal: printers.isThermal(p) })),
     printNote: { vi: settings.get('pc_print_note_vi') || DEF.DEFAULT_NOTE_VI, en: settings.get('pc_print_note_en') || DEF.DEFAULT_NOTE_EN },
-    khoStaff: tab === 'kho' ? db.prepare('SELECT id, full_name, username FROM users WHERE is_active = 1 ORDER BY full_name').all() : [],
+    dataStaff: tab === 'data' ? db.prepare('SELECT id, full_name, username FROM users WHERE is_active = 1 ORDER BY full_name').all() : [],
     laptopGifts: tab === 'settings' ? require('../../services/laptopGifts').withStock().map(g => ({ item_code: g.item_code, name: g.name, price: g.price, qty: g.qty })) : [],
   });
 });
@@ -210,36 +210,36 @@ router.post('/system/offsite/run', async (req, res, next) => {
 });
 
 // ---------- Data Server (HDD chia sẻ Samba) ----------
-const kho = require('../../services/kho');
-const kj = fn => async (req, res) => {
+const dataServer = require('../../services/dataServer');
+const dj = fn => async (req, res) => {
   try { res.set('Cache-Control', 'no-store').json(await fn(req)); } catch (e) {
-    if (!e.status || e.status >= 500) console.error('[kho]', e.message);
+    if (!e.status || e.status >= 500) console.error('[data-server]', e.message);
     res.status(e.status || 500).json({ error: e.message || 'Lỗi Data Server' });
   }
 };
 const by = req => req.user.full_name || req.user.username;
-router.get('/system/kho', kj(req => kho.status({ force: req.query.force === '1' })));
-router.post('/system/kho/accounts', kj(async req => {
+router.get('/system/data-server', dj(req => dataServer.status({ force: req.query.force === '1' })));
+router.post('/system/data-server/accounts', dj(async req => {
   const b = req.body || {};
-  const r = await kho.addAccount({ name: b.name, password: b.password, readonly: !!b.readonly, full_name: b.full_name, user_id: b.user_id, note: b.note }, by(req));
-  return { ...r, status: await kho.status() };
+  const r = await dataServer.addAccount({ name: b.name, password: b.password, readonly: !!b.readonly, full_name: b.full_name, user_id: b.user_id, note: b.note }, by(req));
+  return { ...r, status: await dataServer.status() };
 }));
-router.post('/system/kho/accounts/:name/:action', kj(async req => {
+router.post('/system/data-server/accounts/:name/:action', dj(async req => {
   const n = req.params.name, b = req.body || {};
   let r = {};
   switch (req.params.action) {
-    case 'password': r = await kho.setPassword(n, b.password, by(req)); break;
-    case 'enable': await kho.setFlags(n, { enabled: true }, by(req)); break;
-    case 'disable': await kho.setFlags(n, { enabled: false }, by(req)); break;
-    case 'readonly': await kho.setFlags(n, { readonly: true }, by(req)); break;
-    case 'readwrite': await kho.setFlags(n, { readonly: false }, by(req)); break;
-    case 'info': kho.setInfo(n, b, by(req)); break;
-    case 'delete': await kho.removeAccount(n, by(req)); break;
+    case 'password': r = await dataServer.setPassword(n, b.password, by(req)); break;
+    case 'enable': await dataServer.setFlags(n, { enabled: true }, by(req)); break;
+    case 'disable': await dataServer.setFlags(n, { enabled: false }, by(req)); break;
+    case 'readonly': await dataServer.setFlags(n, { readonly: true }, by(req)); break;
+    case 'readwrite': await dataServer.setFlags(n, { readonly: false }, by(req)); break;
+    case 'info': dataServer.setInfo(n, b, by(req)); break;
+    case 'delete': await dataServer.removeAccount(n, by(req)); break;
     default: throw Object.assign(new Error('Không rõ thao tác'), { status: 404 });
   }
-  return { ...r, status: await kho.status() };
+  return { ...r, status: await dataServer.status() };
 }));
-router.post('/system/kho/selftest', kj(async req => { await kho.selfTest(by(req)); return kho.status({ force: true }); }));
-router.post('/system/kho/mount', kj(async req => { await kho.mount(by(req)); return kho.status({ force: true }); }));
+router.post('/system/data-server/selftest', dj(async req => { await dataServer.selfTest(by(req)); return dataServer.status({ force: true }); }));
+router.post('/system/data-server/mount', dj(async req => { await dataServer.mount(by(req)); return dataServer.status({ force: true }); }));
 
 module.exports = router;

@@ -1,16 +1,16 @@
 #!/usr/bin/python3 -I
-# Quản lý ổ kho / chia sẻ Samba cho web Chí Công — chạy bằng root qua: sudo -n /usr/local/sbin/kho-admin <lệnh> [tên]
-# Cài: sudo install -o root -g root -m 755 scripts/kho-admin /usr/local/sbin/kho-admin
+# Quản lý Data Server (HDD) / chia sẻ Samba cho web Chí Công — chạy bằng root qua: sudo -n /usr/local/sbin/data-admin <lệnh> [tên]
+# Cài: sudo install -o root -g root -m 755 scripts/data-admin /usr/local/sbin/data-admin
 # Bí mật (mật khẩu) nhận qua stdin dạng JSON, không qua tham số dòng lệnh. Chỉ đụng tới tài khoản do script này tạo
-# (trường GECOS = "kho-share"); không bao giờ sửa user khác của máy.
+# (trường GECOS = "data-share"); không bao giờ sửa user khác của máy.
 import grp, json, os, pwd, re, subprocess, sys
 
-MARK = "kho-share"
+MARK = "data-share"
 GROUP = "data"
 SHARE = "Data"
-MOUNT = "/srv/kho"
-STATE = "/etc/samba/kho-quyen.json"       # {"readonly": [...]}
-CONF = "/etc/samba/kho-quyen.conf"        # được include trong [Kho] của smb.conf
+MOUNT = "/srv/data"
+STATE = "/etc/samba/data-quyen.json"       # {"readonly": [...]}
+CONF = "/etc/samba/data-quyen.conf"        # được include trong [Kho] của smb.conf
 NAME_RE = re.compile(r"^[a-z][a-z0-9]{1,19}$")
 RESERVED = {"root", "admin", "administrator", "guest", "nobody", "daemon", "bin", "sys", "sync", "games", "man", "lp", "mail",
             "news", "uucp", "proxy", "backup", "list", "irc", "www", "sshd", "syslog", "systemd", "ubuntu", "user", "test"}
@@ -64,8 +64,8 @@ def save_state(s):
         json.dump(s, f)
     os.replace(tmp, STATE)
     enabled = [n for n in sorted(names) if not flags(n).get("disabled")]
-    conf = "# Tạo bởi kho-admin — đừng sửa tay\n"
-    conf += "valid users = " + (" ".join(enabled) if enabled else "nobody_kho_none") + "\n"
+    conf = "# Tạo bởi data-admin — đừng sửa tay\n"
+    conf += "valid users = " + (" ".join(enabled) if enabled else "nobody_data_none") + "\n"
     if s["readonly"]:
         conf += "read list = " + " ".join(s["readonly"]) + "\n"
     tmp = CONF + ".tmp"
@@ -179,7 +179,7 @@ def disk_dev():
 def cmd_smart(_name, _data):
     dev = disk_dev()
     if not dev:
-        raise Err("Ổ kho chưa được gắn")
+        raise Err("Data Server (HDD) chưa được gắn")
     out = run(["smartctl", "-j", "-a", "-d", "sat", dev], check=False)
     try:
         return json.loads(out)
@@ -190,7 +190,7 @@ def cmd_smart(_name, _data):
 def cmd_selftest(_name, _data):
     dev = disk_dev()
     if not dev:
-        raise Err("Ổ kho chưa được gắn")
+        raise Err("Data Server (HDD) chưa được gắn")
     run(["smartctl", "-t", "short", "-d", "sat", dev], check=False)
     return {"ok": True}
 
