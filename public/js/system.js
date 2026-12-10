@@ -368,7 +368,7 @@ window.serverConsole = function () {
   };
 };
 
-// Ổ kho: tình trạng HDD + tài khoản chia sẻ Samba
+// Data Server (HDD chia sẻ): tình trạng ổ + tài khoản chia sẻ Samba
 window.khoAdmin = function (staff) {
   var noMark = function (s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D'); };
   return {
@@ -385,7 +385,7 @@ window.khoAdmin = function (staff) {
     usedPct: function () { var s = this.d.space; return s ? Math.round((s.total - s.free) / s.total * 100) : 0; },
     bad: function () { var a = (this.d.smart && this.d.smart.attrs) || {}; return (a.reallocated || 0) + (a.pending || 0) + (a.uncorrectable || 0) > 0; },
     folderRows: function () {
-      var f = this.d.folders || {}, rows = [], LBL = { 'chia-se': 'Ổ chia sẻ (chia-se)', 'he-thong': 'Hệ thống (không chia sẻ)', 'he-thong/backup': 'Bản sao lưu', 'he-thong/bios-web': 'File BIOS của web' };
+      var f = this.d.folders || {}, rows = [], LBL = { 'chia-se': 'Thư mục chia sẻ (chia-se)', 'he-thong': 'Hệ thống (không chia sẻ)', 'he-thong/backup': 'Bản sao lưu', 'he-thong/bios-web': 'File BIOS của web' };
       ['chia-se', 'he-thong'].forEach(function (top) {
         if (f[top] == null) return;
         rows.push({ path: top, label: LBL[top], size: f[top] });

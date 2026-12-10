@@ -209,12 +209,12 @@ router.post('/system/offsite/run', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-// ---------- Ổ kho (HDD chia sẻ Samba) ----------
+// ---------- Data Server (HDD chia sẻ Samba) ----------
 const kho = require('../../services/kho');
 const kj = fn => async (req, res) => {
   try { res.set('Cache-Control', 'no-store').json(await fn(req)); } catch (e) {
     if (!e.status || e.status >= 500) console.error('[kho]', e.message);
-    res.status(e.status || 500).json({ error: e.message || 'Lỗi ổ kho' });
+    res.status(e.status || 500).json({ error: e.message || 'Lỗi Data Server' });
   }
 };
 const by = req => req.user.full_name || req.user.username;

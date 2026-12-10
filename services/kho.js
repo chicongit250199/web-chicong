@@ -1,5 +1,5 @@
 'use strict';
-// Ổ kho (HDD USB gắn ở /srv/kho): tình trạng ổ, SMART, dung lượng thư mục, tài khoản chia sẻ Samba.
+// Data Server (HDD USB gắn ở /srv/kho): tình trạng ổ, SMART, dung lượng thư mục, tài khoản chia sẻ Samba.
 // Thao tác cần root đi qua /usr/local/sbin/kho-admin (sudo -n), mật khẩu gửi qua stdin — không qua tham số dòng lệnh.
 const fs = require('fs');
 const path = require('path');
