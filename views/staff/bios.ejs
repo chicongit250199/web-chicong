@@ -50,7 +50,8 @@
   <p x-show="busy" x-cloak class="mt-2 text-xs text-slate-500">Đang xử lý… bấm <b>Hủy &amp; xóa file</b> nếu muốn dừng để làm file khác.</p>
 
   <%# Chọn file trên Data Server: thư mục BIOS (BIOS DOWNLOAD, HNS, BIOS BACKUP…) %>
-  <div x-show="lib.open" x-cloak class="mt-3 rounded-lg border border-slate-200 dark:border-slate-700" @keydown.escape="lib.open = false">
+  <div x-show="lib.open" x-cloak x-ref="libPanel" class="mt-3 scroll-mt-4 rounded-lg border border-slate-200 dark:border-slate-700" @keydown.escape="lib.open = false; lib.target = ''">
+    <p x-show="lib.target === 'vga'" class="border-b border-slate-200 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900 dark:border-slate-700 dark:bg-amber-950 dark:text-amber-200">Chọn ROM VGA mới để so sánh / thay ở tab BIOS VGA — file đang làm giữ nguyên.</p>
     <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800/60">
       <form class="flex min-w-56 flex-1 gap-2" @submit.prevent="libSearch()">
         <input x-ref="libq" type="search" x-model="lib.q" class="input flex-1 py-1.5 text-sm" placeholder="Tìm mã main / mã máy, VD LA-K491P, X415MA, 15-3567…">
@@ -60,7 +61,7 @@
         <select class="input w-auto py-1.5 text-sm" :value="lib.sort" @change="libSetSort($event.target.value)">
           <template x-for="(l, k) in LIB_SORTS" :key="k"><option :value="k" :selected="lib.sort === k" x-text="l"></option></template>
         </select></label>
-      <button type="button" class="btn-secondary px-3 py-1.5 text-sm" @click="lib.open = false">Đóng</button>
+      <button type="button" class="btn-secondary px-3 py-1.5 text-sm" @click="lib.open = false; lib.target = ''">Đóng</button>
     </div>
     <div class="flex flex-wrap items-center gap-1 px-3 py-2 text-sm" x-show="!lib.q || !lib.items.length && !lib.loading">
       <template x-for="(c, i) in libCrumbs()" :key="c.rel"><span><span x-show="i" class="text-slate-400">/</span>
@@ -511,7 +512,7 @@
 </section>
 
 <%# ---- 5. BIOS VGA ---- %>
-<section x-show="tab === 'vga'" x-cloak class="card space-y-4">
+<section x-show="tab === 'vga'" x-cloak x-ref="vgaSec" class="card scroll-mt-4 space-y-4">
   <p class="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900">Đọc file ROM của card rời (dump bằng GPU-Z / amdvbflash / nvflash / máy nạp) hoặc file BIOS laptop có VGA rời bên trong. <b>Sửa công suất / xung / điện áp: chỉ AMD Polaris (RX 470/480/570/580/590, RX 460/550/560)</b>. NVIDIA GTX 10xx trở lên có chữ ký số nên chỉ đọc thông tin. Luôn giữ ROM gốc.</p>
   <form @submit.prevent="vgaRead($el)" class="flex flex-wrap items-end gap-3">
     <div class="min-w-64 flex-1"><%- cur('file', 'File (ROM VGA / BIOS laptop)') %></div>
@@ -573,7 +574,12 @@
               <p class="font-semibold">So sánh với ROM định nạp</p>
               <p class="text-xs text-slate-500">Chọn ROM mới (tải từ TechPowerUp / trang hãng) để kiểm tra có hợp card này không trước khi nạp: cùng chip, cùng hãng / mẫu card, đủ loại RAM, checksum, phần UEFI, dung lượng.</p>
               <div class="flex flex-wrap items-end gap-2">
-                <input type="file" :id="'vgacmp' + ri" accept=".rom,.bin,.ROM,.BIN" class="input p-1.5 text-sm sm:w-auto">
+                <input type="file" :id="'vgacmp' + ri" accept=".rom,.bin,.ROM,.BIN" class="vga-rom-input input p-1.5 text-sm sm:w-auto" @change="vga.pick = null">
+                <div class="flex flex-wrap items-center gap-2 text-sm">
+                  <button type="button" class="btn-secondary px-3 py-1.5 text-sm" @click="libShow('vga')" title="Chọn ROM trong thư mục BIOS trên Data Server (VD BIOS DOWNLOAD/VGA)"><%- icon('harddrive', 'h-4 w-4') %>Từ Data Server</button>
+                  <span x-show="vga.pick" class="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-800 ring-1 ring-brand-200 dark:bg-slate-800 dark:text-brand-300 dark:ring-slate-700"><span x-text="vga.pick && vga.pick.name"></span>
+                    <button type="button" class="ml-1 text-slate-400 hover:text-red-600" title="Bỏ chọn" @click="vga.pick = null">✕</button></span>
+                </div>
                 <button type="button" @click="vgaCompare(ri)" class="btn-secondary" :disabled="busy"><span x-text="busy && vga.cmpBusy ? 'Đang so sánh…' : 'So sánh'"></span></button>
               </div>
             </div>
@@ -583,7 +589,12 @@
           <template x-if="vga.data.embedded">
             <div class="flex flex-wrap items-end gap-3 border-t border-slate-200 pt-3 dark:border-slate-700">
               <button type="button" @click="vgaExtract(ri)" class="btn-secondary" :disabled="busy"><%- icon('download', 'h-4 w-4') %>Tách ROM VGA ra</button>
-              <label class="block"><span class="label">Thay bằng ROM VGA khác (cùng chip)</span><input type="file" :id="'vgarom' + ri" accept=".rom,.bin,.ROM,.BIN" class="input p-1.5 text-sm"></label>
+              <label class="block"><span class="label">Thay bằng ROM VGA khác (cùng chip)</span><input type="file" :id="'vgarom' + ri" accept=".rom,.bin,.ROM,.BIN" class="vga-rom-input input p-1.5 text-sm" @change="vga.pick = null"></label>
+              <div class="flex flex-wrap items-center gap-2 text-sm">
+                  <button type="button" class="btn-secondary px-3 py-1.5 text-sm" @click="libShow('vga')" title="Chọn ROM trong thư mục BIOS trên Data Server (VD BIOS DOWNLOAD/VGA)"><%- icon('harddrive', 'h-4 w-4') %>Từ Data Server</button>
+                  <span x-show="vga.pick" class="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-800 ring-1 ring-brand-200 dark:bg-slate-800 dark:text-brand-300 dark:ring-slate-700"><span x-text="vga.pick && vga.pick.name"></span>
+                    <button type="button" class="ml-1 text-slate-400 hover:text-red-600" title="Bỏ chọn" @click="vga.pick = null">✕</button></span>
+                </div>
               <button type="button" @click="vgaReplace(ri)" class="btn-secondary" :disabled="busy">Thay & tải BIOS</button>
               <p class="w-full text-xs text-slate-500">Trước khi thay, web tự so sánh ROM mới với ROM đang có (chip, RAM, checksum, vừa chỗ) và hỏi lại nếu có điểm cần lưu ý.</p>
             </div>

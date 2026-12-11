@@ -284,12 +284,12 @@ def replace(data, offset, new_rom):
     if not c:
         raise ValueError("Không thấy ROM VGA ở vị trí này trong file BIOS")
     nc = find_roms(new_rom)
-    if not nc or nc[0]["offset"] != 0:
+    if not nc or (nc[0]["offset"] != 0 and new_rom[:4] != b"NVGI"):  # NVGI = bản dump nvflash / TechPowerUp có header
         raise ValueError("File ROM VGA mới không hợp lệ (không bắt đầu bằng 55 AA / PCIR)")
     a, b = c["images"][0], nc[0]["images"][0]
     if (a["vendor"], a["device"]) != (b["vendor"], b["device"]):
         raise ValueError(f"ROM mới là {b['vendor']:04X}:{b['device']:04X}, ROM trong máy là {a['vendor']:04X}:{a['device']:04X} - khác chip, không thay")
-    rom = new_rom[:nc[0]["length"]]
+    rom = new_rom[nc[0]["offset"]:nc[0]["offset"] + nc[0]["length"]]
     if len(rom) > c["length"]:
         raise ValueError(f"ROM mới ({len(rom)} byte) lớn hơn chỗ chứa trong BIOS ({c['length']} byte)")
     warnings = []

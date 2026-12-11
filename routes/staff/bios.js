@@ -257,12 +257,11 @@ router.post('/bios/vga/extract', vgaJob('vga_extract', async (req, src, offset) 
   return { file: await bios.store(r.file, name, 'result'), name, result: { offset } };
 }));
 
-// Thay ROM VGA trong BIOS laptop: cần tải lên file ROM mới (multipart: rom + file_id, offset, name)
+// Thay ROM VGA trong BIOS laptop: file ROM mới tải lên (rom) hoặc đã có (rom_id) + file_id, offset, name
 router.post('/bios/vga/replace', withUpload([{ name: 'rom', maxCount: 1 }]), vgaJob('vga_replace', async (req, src, offset, job) => {
-  const up = fileOf(req, 'rom');
-  if (!up) throw bios.httpErr('Chưa chọn file ROM VGA mới');
-  const rom = await bios.store(up.path, origName(up), 'upload');
-  Object.assign(job, { file2_id: rom.id, file2_name: origName(up).slice(0, 200) });
+  const rom = await inputFile(req, 'rom'); // tải lên hoặc rom_id (đã chọn từ Data Server)
+  if (!rom) throw bios.httpErr('Chưa chọn file ROM VGA mới');
+  Object.assign(job, { file2_id: rom.id, file2_name: rom.name.slice(0, 200) });
   const r = await callToFile('/vga_replace?offset=' + offset, { parts: [{ name: 'bios', path: bios.pathOf(src) }, { name: 'rom', path: bios.pathOf(rom) }] });
   const name = `${baseName(src.name)}_vga_fixed.bin`;
   return { file: await bios.store(r.file, name, 'result'), name, result: { offset, warnings: r.meta.warnings || [] } };

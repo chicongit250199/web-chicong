@@ -92,7 +92,7 @@ window.biosPage = function (o) {
       window.dispatchEvent(new CustomEvent('bios-clear', { detail: { id: id } }));
     },
     // ---- Chọn file trên Data Server (thư mục BIOS, cả BIOS BACKUP) ----
-    lib: { open: false, dir: '', root: '', q: '', items: [], total: 0, loading: false, err: '', opening: '', sort: 'new' },
+    lib: { open: false, dir: '', root: '', q: '', items: [], total: 0, loading: false, err: '', opening: '', sort: 'new', target: '' },
     LIB_SORTS: { new: 'Mới nhất', old: 'Cũ nhất', name: 'Tên A→Z', namez: 'Tên Z→A', big: 'Lớn nhất', small: 'Nhỏ nhất' },
     // thư mục luôn đứng trên, rồi xếp theo lựa chọn (mặc định ngày sửa mới nhất); nhớ lựa chọn trên máy
     libSorted: function () {
@@ -107,8 +107,10 @@ window.biosPage = function (o) {
       return this.lib.items.slice().sort(function (a, b) { return (b.dir ? 1 : 0) - (a.dir ? 1 : 0) || cmp(a, b); });
     },
     libSetSort: function (k) { this.lib.sort = k; try { localStorage.setItem('bios_lib_sort', k); } catch (e) { /* */ } },
-    libShow: function () {
-      this.lib.open = true;
+    // target '' = mở làm file đang làm; 'vga' = chọn ROM VGA mới cho tab BIOS VGA (so sánh / thay)
+    libShow: function (target) {
+      this.lib.open = true; this.lib.target = target || ''; this.lib.err = '';
+      if (target) { var p = this.$refs.libPanel; this.$nextTick(function () { if (p) p.scrollIntoView({ behavior: 'smooth', block: 'start' }); }); }
       try { var k = localStorage.getItem('bios_lib_sort'); if (k && this.LIB_SORTS[k]) this.lib.sort = k; } catch (e) { /* */ }
       if (!this.lib.items.length && !this.lib.loading) this.libLoad('');
       var self = this; this.$nextTick(function () { var i = self.$refs.libq; if (i) i.focus(); });
@@ -139,7 +141,16 @@ window.biosPage = function (o) {
       var self = this, L = this.lib;
       L.opening = it.rel; L.err = '';
       bapi('/staff/bios/lib/use', { method: 'POST', body: { p: it.rel } })
-        .then(function (d) { L.open = false; self.startWith(d.file); })
+        .then(function (d) {
+          L.open = false;
+          if (L.target === 'vga') { // chỉ ghi nhớ ROM đã chọn, không đổi file đang làm
+            L.target = ''; self.vga.pick = d.file;
+            document.querySelectorAll('.vga-rom-input').forEach(function (i) { i.value = ''; });
+            var sec = self.$refs.vgaSec; if (sec) self.$nextTick(function () { sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+            return;
+          }
+          self.startWith(d.file);
+        })
         .catch(function (e) { L.err = e.message; })
         .finally(function () { L.opening = ''; });
     },
@@ -288,7 +299,7 @@ window.biosPage = function (o) {
     },
     // ---- BIOS VGA ----
     VGA_FIELDS: [['tdp', 'TDP', 'W'], ['tdc', 'TDC', 'A'], ['max_power', 'Công suất tối đa', 'W'], ['power_limit_pct', 'Giới hạn OD', '%'], ['tjmax', 'Nhiệt tối đa', '°C'], ['shutdown_temp', 'Nhiệt tự tắt', '°C']],
-    vga: { data: null, file: null, forms: [], result: null, cmp: null, cmpBusy: false },
+    vga: { data: null, file: null, forms: [], result: null, cmp: null, cmpBusy: false, pick: null },
     vgaForm: function (r) {
       if (!r.editable) return null;
       var p = r.polaris, f = {};
@@ -301,9 +312,9 @@ window.biosPage = function (o) {
       var self = this; this.err = '';
       if (!this.needCur()) return;
       var fd = new FormData(form);
-      this.busy = true; this.vga = { data: null, file: null, forms: [], result: null, cmp: null, cmpBusy: false };
+      this.busy = true; this.vga = { data: null, file: null, forms: [], result: null, cmp: null, cmpBusy: false, pick: this.vga.pick };
       bapi('/staff/bios/vga/read', { method: 'POST', body: fd })
-        .then(function (d) { self.vga = { data: d, file: d.file, forms: d.roms.map(self.vgaForm.bind(self)), result: null, cmp: null, cmpBusy: false }; self.lastJob = d; self.pushFiles(d); })
+        .then(function (d) { self.vga = { data: d, file: d.file, forms: d.roms.map(self.vgaForm.bind(self)), result: null, cmp: null, cmpBusy: false, pick: self.vga.pick }; self.lastJob = d; self.pushFiles(d); })
         .catch(function (e) { self.err = e.message; })
         .finally(function () { self.busy = false; });
     },
@@ -323,9 +334,15 @@ window.biosPage = function (o) {
     },
     vgaExtract: function (i) { this.vgaPost('/staff/bios/vga/extract', { offset: this.vga.data.roms[i].offset }); },
     // So sánh ROM đang có (ROM thứ i trong file đang đọc) với file ROM mới → bảng đánh giá; trả về kết quả (null nếu lỗi)
-    vgaCmpPost: function (i, f) {
+    // ROM mới: file chọn trên máy (ô input) hoặc file đã chọn từ Data Server (vga.pick)
+    vgaRomSrc: function (inputId) {
+      var el = document.getElementById(inputId), f = el && el.files[0];
+      return f ? { file: f } : this.vga.pick ? { id: this.vga.pick.id } : null;
+    },
+    vgaAppendRom: function (fd, src) { if (src.file) fd.append('rom', src.file); else fd.append('rom_id', src.id); },
+    vgaCmpPost: function (i, src) {
       var self = this, fd = new FormData();
-      fd.append('file_id', this.vga.file.id); fd.append('rom', f); fd.append('offset', this.vga.data.roms[i].offset);
+      fd.append('file_id', this.vga.file.id); this.vgaAppendRom(fd, src); fd.append('offset', this.vga.data.roms[i].offset);
       this.err = ''; this.busy = true; this.vga.cmpBusy = true; this.vga.cmp = null; this.vga.result = null;
       return bapi('/staff/bios/vga/compare', { method: 'POST', body: fd })
         .then(function (d) { self.vga.cmp = { ri: i, data: d.compare, name: d.rom_name }; return d.compare; })
@@ -333,14 +350,14 @@ window.biosPage = function (o) {
         .finally(function () { self.busy = false; self.vga.cmpBusy = false; });
     },
     vgaCompare: function (i) {
-      var f = document.getElementById('vgacmp' + i).files[0];
-      if (!f) { this.err = 'Chọn file ROM mới để so sánh.'; return; }
-      this.vgaCmpPost(i, f);
+      var src = this.vgaRomSrc('vgacmp' + i);
+      if (!src) { this.err = 'Chọn file ROM mới (trên máy hoặc từ Data Server) để so sánh.'; return; }
+      this.vgaCmpPost(i, src);
     },
     vgaReplace: function (i) {
-      var self = this, f = document.getElementById('vgarom' + i).files[0];
-      if (!f) { this.err = 'Chọn file ROM VGA mới để thay.'; return; }
-      this.vgaCmpPost(i, f).then(function (c) {
+      var self = this, src = this.vgaRomSrc('vgarom' + i);
+      if (!src) { this.err = 'Chọn file ROM VGA mới (trên máy hoặc từ Data Server) để thay.'; return; }
+      this.vgaCmpPost(i, src).then(function (c) {
         if (!c) return;
         var ask = c.verdict === 'ok' ? Promise.resolve(true)
           : uiConfirm(c.verdict === 'bad' ? 'ROM mới có ' + c.bad + ' điểm NGUY HIỂM (xem bảng so sánh) — nạp vào có thể mất hình. Vẫn thay?'
@@ -348,7 +365,7 @@ window.biosPage = function (o) {
         ask.then(function (ok) {
           if (!ok) return;
           var fd = new FormData();
-          fd.append('rom', f); fd.append('file_id', self.vga.file.id); fd.append('name', self.vga.file.name); fd.append('offset', self.vga.data.roms[i].offset);
+          self.vgaAppendRom(fd, src); fd.append('file_id', self.vga.file.id); fd.append('name', self.vga.file.name); fd.append('offset', self.vga.data.roms[i].offset);
           self.vgaPost('/staff/bios/vga/replace', fd);
         });
       });
