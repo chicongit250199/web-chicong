@@ -9,6 +9,7 @@ const multer = require('multer');
 const db = require('../../db');
 const bios = require('../../services/biosService');
 const lib = require('../../services/dataLibrary');
+const vendor = require('../../services/vendorBios');
 
 const router = express.Router();
 const nav = (req, res, next) => { res.locals.nav = 'bios'; next(); };
@@ -72,10 +73,46 @@ function handler(action, fields, fn) {
 // ---------- Trang ----------
 router.get('/bios', nav, async (req, res) => {
   res.render('staff/bios', {
-    title: 'Fix BIOS', tab: ['analyze', 'uefi', 'fit', 'nvram', 'compare', 'transplant', 'info', 'vga', 'find'].includes(req.query.tab) ? req.query.tab : 'analyze',
+    title: 'Fix BIOS', tab: ['analyze', 'uefi', 'fit', 'nvram', 'compare', 'transplant', 'info', 'vga', 'find', 'vendor'].includes(req.query.tab) ? req.query.tab : 'analyze',
     jobs: bios.recentJobs(30), online: await bios.health(), regions: bios.REGIONS, maxMb: bios.MAX_MB, ttlText: bios.TTL_TEXT,
     scripts: ['/js/bios.js'],
   });
+});
+
+// ---------- Tìm BIOS chính hãng (ASUS: danh sách file; VGA: TechPowerUp; hãng khác: link trang hỗ trợ) ----------
+router.get('/bios/vendor', async (req, res) => {
+  const q = String(req.query.q || '').trim().slice(0, 80);
+  if (q.length < 2) return res.status(422).json({ error: 'Nhập tên máy / mã main / mã VGA (ít nhất 2 ký tự)' });
+  res.json(await vendor.search(q, req.query.kind === 'vga' ? 'vga' : 'laptop'));
+});
+// Lấy gói BIOS từ CDN chính hãng (ASUS) về máy chủ → bóc zip / capsule → thành "file đang làm"
+router.post('/bios/vendor/fetch', abortable, async (req, res) => {
+  const url = String((req.body && req.body.url) || '');
+  if (!vendor.ASUS_CDN.test(url)) return res.status(422).json({ error: 'Chỉ lấy được gói BIOS từ máy chủ tải của ASUS' });
+  const tmp = tmpOut();
+  try {
+    const r = await fetch(url, { signal: AbortSignal.any([req.abort.signal, AbortSignal.timeout(180000)]) });
+    if (!r.ok || !r.body) throw bios.httpErr('Máy chủ ASUS báo lỗi ' + r.status, 502);
+    const cap = 100 * 1048576;
+    if (Number(r.headers.get('content-length')) > cap) throw bios.httpErr('Gói BIOS quá lớn', 413);
+    let n = 0;
+    const { Readable, Transform } = require('stream');
+    const limit = new Transform({ transform(c, _e, cb) { n += c.length; cb(n > cap ? bios.httpErr('Gói BIOS quá lớn', 413) : null, c); } });
+    await require('stream/promises').pipeline(Readable.fromWeb(r.body), limit, fs.createWriteStream(tmp, { mode: 0o600 }));
+    const pkg = decodeURIComponent(new URL(url).pathname.split('/').pop());
+    const out = await callToFile('/vendor_unpack?name=' + encodeURIComponent(pkg), { rawPath: tmp });
+    if (req.abort.signal.aborted) return;
+    const member = (out.meta && out.meta.member) || pkg;
+    const name = /\.(bin|rom)$/i.test(member) ? member : baseName(member.replace(/\./g, '_')) + '.bin';
+    const f = await bios.store(out.file, name, 'upload');
+    res.json({ ok: true, file: { id: f.id, name, size: f.size, sha1: f.sha1 }, note: out.meta && out.meta.note, member: out.meta && out.meta.member, pkg });
+  } catch (e) {
+    if (req.abort.signal.aborted) return;
+    if (!e.status) console.error('[bios] lấy BIOS hãng', e);
+    res.status(e.status || 502).json({ error: e.status ? e.message : (e.name === 'TimeoutError' ? 'Tải từ ASUS quá lâu' : 'Không tải được: ' + e.message) });
+  } finally {
+    fs.unlink(tmp, () => {});
+  }
 });
 
 // ---------- Chọn file đang làm: tải lên 1 lần, các chức năng dùng lại theo id ----------

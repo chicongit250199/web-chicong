@@ -6,6 +6,7 @@
 # Kết quả dạng .bin kèm header X-Result = base64(JSON)
 # POST /uefi (raw) | /uefi_extract?id=&what= (raw) | /uefi_compare (a, b) | /uefi_copy (target, clean, spec) | /nvram (raw) | /nvram_reset (target[, clean])
 # POST /fit (raw) | /fit_apply (file, spec)
+# POST /vendor_unpack?name= (raw zip / capsule tải từ hãng) -> .bin
 # GET /health
 import argparse
 import base64
@@ -22,6 +23,7 @@ import bios_info
 import bios_intel
 import fit
 import uefi
+import vendor_pack
 import vga_bios
 
 MAX_SIZE = 70 * 1024 * 1024
@@ -74,6 +76,9 @@ class Handler(BaseHTTPRequestHandler):
                 out = bios_core.transplant(f["target"], f["donor"], q.get("region", "ME"))
                 return self._send(200, out, "application/octet-stream",
                                   {"Content-Disposition": 'attachment; filename="fixed.bin"'})
+            if url.path == "/vendor_unpack":  # gói BIOS tải từ hãng (zip / capsule) -> .bin
+                data, meta = vendor_pack.unpack(body, q.get("name", "bios"))
+                return self._bin(data, meta)
             if url.path == "/amd":
                 return self._send(200, bios_amd.amd_report(body))
             if url.path == "/intel":

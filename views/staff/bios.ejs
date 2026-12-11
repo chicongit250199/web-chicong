@@ -1,5 +1,5 @@
 <%- include('../app/_top') %>
-<% const ACT = { analyze: 'Kiểm tra file', uefi: 'Cây UEFI', fit: 'Descriptor (FIT)', nvram: 'NVRAM', compare: 'So sánh 2 file', transplant: 'Chép vùng', info: 'Chuyển thông tin máy', vga: 'BIOS VGA', find: 'Tìm chuỗi' };
+<% const ACT = { analyze: 'Kiểm tra file', uefi: 'Cây UEFI', fit: 'Descriptor (FIT)', nvram: 'NVRAM', compare: 'So sánh 2 file', transplant: 'Chép vùng', info: 'Chuyển thông tin máy', vga: 'BIOS VGA', find: 'Tìm chuỗi', vendor: 'BIOS hãng' };
    // Chọn file: tải lên mới hoặc dùng lại file đã tải trong phiên (không phải tải lại)
    const pick = (name, label, opt) => `<div class="block min-w-0"><span class="label${opt ? '' : ' req'}">${label}</span>
      <input type="file" name="${name}" accept=".bin,.rom,.BIN,.ROM,application/octet-stream" class="input p-1.5 text-sm">
@@ -592,6 +592,75 @@
 </section>
 
 <%# ---- 6. Tìm chuỗi ---- %>
+<%# ---- Tìm BIOS chính hãng ---- %>
+<section x-show="tab === 'vendor'" x-cloak class="card space-y-4">
+  <form @submit.prevent="vendorSearch()" class="grid gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end">
+    <label class="block"><span class="label req">Tên máy / mã main / mã VGA</span>
+      <input x-model="vendor.q" required maxlength="80" class="input" :placeholder="vendor.kind === 'vga' ? 'VD: RTX 3060, RX 580, GTX 1650' : 'VD: X415MA, FX506LH, ROG STRIX B550-F GAMING, Latitude 5420'"></label>
+    <div class="flex gap-1 rounded-lg bg-slate-100 p-1 text-sm dark:bg-slate-800">
+      <button type="button" class="rounded-md px-3 py-1.5" :class="vendor.kind === 'laptop' ? 'bg-white font-semibold shadow-sm dark:bg-slate-700' : 'text-slate-500'" @click="vendor.kind = 'laptop'; vendor.res = null">Laptop / Main</button>
+      <button type="button" class="rounded-md px-3 py-1.5" :class="vendor.kind === 'vga' ? 'bg-white font-semibold shadow-sm dark:bg-slate-700' : 'text-slate-500'" @click="vendor.kind = 'vga'; vendor.res = null">VGA</button>
+    </div>
+    <button class="btn-primary" :disabled="vendor.loading"><%- icon('search', 'h-4 w-4') %><span x-text="vendor.loading ? 'Đang tìm…' : 'Tìm'"></span></button>
+  </form>
+  <p class="text-xs text-slate-500">ASUS (laptop, mainboard): hiện danh sách BIOS chính hãng, gói EZ Flash bấm <b>Mở trong Fix BIOS</b> là web tự tải, bóc header capsule ra file .bin. VGA: tìm trong kho BIOS VGA của TechPowerUp (gõ tên GPU). Dell, HP, Lenovo, MSI, Acer… không cho tra tự động — bấm link hãng bên dưới để mở trang hỗ trợ.</p>
+  <p x-show="vendor.err" class="text-sm text-red-600" x-text="vendor.err"></p>
+
+  <template x-if="vendor.res">
+    <div class="space-y-4 text-sm">
+      <%# ASUS %>
+      <template x-if="vendor.res.asus">
+        <div>
+          <h3 class="mb-2 font-semibold">ASUS <span class="font-normal text-slate-500" x-text="vendor.res.asus.files.length ? '(' + vendor.res.asus.files.length + ' file)' : ''"></span></h3>
+          <p x-show="vendor.res.asus.error" class="text-red-600" x-text="'Không tra được ASUS: ' + vendor.res.asus.error"></p>
+          <template x-if="!vendor.res.asus.error && !vendor.res.asus.files.length">
+            <div class="text-slate-600 dark:text-slate-300"><span x-text="'ASUS không có model “' + vendor.res.q + '”.'"></span>
+              <span x-show="vendor.res.asus.suggest.length"> Có phải: </span>
+              <template x-for="m in vendor.res.asus.suggest" :key="m"><button type="button" class="mr-1 mt-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium hover:bg-brand-100 dark:bg-slate-800" @click="vendor.q = m; vendorSearch()" x-text="m"></button></template>
+              <span x-show="!vendor.res.asus.suggest.length"> Gõ đúng mã model in trên tem máy (VD X415MA, FX506LH) — không phải tên dòng.</span></div>
+          </template>
+          <div x-show="vendor.res.asus.files.length" class="tbl-wrap"><table class="tbl">
+            <thead><tr><th>Loại</th><th>Phiên bản</th><th>Ngày</th><th>Dung lượng</th><th></th></tr></thead>
+            <tbody><template x-for="f in vendor.res.asus.files" :key="f.url"><tr>
+              <td><span class="font-medium" x-text="f.group"></span><span class="block text-xs text-slate-500" x-text="f.title"></span></td>
+              <td class="font-mono" x-text="f.version"></td><td class="whitespace-nowrap" x-text="f.date"></td><td class="whitespace-nowrap" x-text="f.size"></td>
+              <td class="whitespace-nowrap text-right">
+                <button type="button" x-show="f.open" class="btn-primary px-2.5 py-1 text-xs" :disabled="!!vendor.fetching" @click="vendorOpen(f)" x-text="vendor.fetching === f.url ? 'Đang tải…' : 'Mở trong Fix BIOS'"></button>
+                <a :href="f.url" target="_blank" rel="noopener noreferrer" class="ml-1 text-xs text-brand-600 hover:underline">Tải về</a></td>
+            </tr></template></tbody>
+          </table></div>
+          <p x-show="vendor.note" class="mt-2 text-xs text-slate-500" x-text="vendor.note"></p>
+        </div>
+      </template>
+      <%# VGA: TechPowerUp %>
+      <template x-if="vendor.res.tpu">
+        <div>
+          <h3 class="mb-2 font-semibold">TechPowerUp VGA BIOS <span class="font-normal text-slate-500" x-text="vendor.res.tpu.items.length ? '(' + vendor.res.tpu.items.length + (vendor.res.tpu.more ? '+' : '') + ')' : ''"></span>
+            <a :href="vendor.res.tpu.page" target="_blank" rel="noopener noreferrer" class="ml-2 text-xs font-normal text-brand-600 hover:underline">mở trang TechPowerUp ↗</a></h3>
+          <p x-show="vendor.res.tpu.error" class="text-red-600" x-text="'Không tra được: ' + vendor.res.tpu.error"></p>
+          <p x-show="!vendor.res.tpu.error && !vendor.res.tpu.items.length" class="text-slate-500">Không có kết quả — gõ đúng tên GPU (VD “RTX 3060”, “RX 580”, “GTX 1050 Ti”).</p>
+          <input x-show="vendor.res.tpu.items.length > 8" x-model="vendor.filter" class="input mb-2 py-1 text-sm" placeholder="Lọc theo hãng / tên card / bộ nhớ, VD: MSI Ventus, Samsung, 8 GB">
+          <div x-show="vendor.res.tpu.items.length" class="tbl-wrap"><table class="tbl">
+            <thead><tr><th>Hãng</th><th>Card</th><th>Ngày</th><th>Phiên bản</th><th>Xung (nhân / RAM / boost)</th><th>Bộ nhớ</th><th></th></tr></thead>
+            <tbody><template x-for="it in vendorTpu()" :key="it.url"><tr>
+              <td x-text="it.brand"></td><td><span class="font-medium" x-text="it.gpu"></span><span class="block text-xs text-slate-500" x-text="it.card"></span></td>
+              <td class="whitespace-nowrap" x-text="it.date"></td><td class="font-mono text-xs" x-text="it.version"></td><td class="whitespace-nowrap text-xs" x-text="it.clocks"></td><td x-text="it.mem"></td>
+              <td class="whitespace-nowrap text-right"><a :href="it.url" target="_blank" rel="noopener noreferrer" class="text-xs text-brand-600 hover:underline">Chi tiết / tải ↗</a></td>
+            </tr></template></tbody>
+          </table></div>
+          <p x-show="vendor.res.tpu.items.length" class="mt-2 text-xs text-slate-500">Tải file .rom trên trang TechPowerUp, rồi kéo thả vào ô “File BIOS đang làm” để xem / sửa ở tab BIOS VGA.</p>
+        </div>
+      </template>
+      <%# Link trang hỗ trợ chính hãng %>
+      <div>
+        <h3 class="mb-2 font-semibold">Trang hỗ trợ của hãng</h3>
+        <div class="flex flex-wrap gap-2"><template x-for="l in vendor.res.links" :key="l.name">
+          <a :href="l.url" target="_blank" rel="noopener noreferrer" class="btn-secondary px-3 py-1.5 text-sm" x-text="l.name + ' ↗'"></a></template></div>
+      </div>
+    </div>
+  </template>
+</section>
+
 <section x-show="tab === 'find'" x-cloak class="card space-y-4">
   <form @submit.prevent="run('find', $el)" class="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
     <%- cur('file', 'File') %>

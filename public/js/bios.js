@@ -329,7 +329,40 @@ window.biosPage = function (o) {
       fd.append('rom', f); fd.append('file_id', this.vga.file.id); fd.append('name', this.vga.file.name); fd.append('offset', this.vga.data.roms[i].offset);
       this.vgaPost('/staff/bios/vga/replace', fd);
     },
-    setTab: function (t) { this.tab = t; this.err = ''; history.replaceState(null, '', '?tab=' + t); },
+    setTab: function (t) {
+      this.tab = t; this.err = ''; history.replaceState(null, '', '?tab=' + t);
+      // tab BIOS hãng: gợi ý tên máy từ tên file đang làm (VD "x415ma zin.BIN" → "x415ma")
+      if (t === 'vendor' && !this.vendor.q && this.cur) this.vendor.q = this.cur.name.replace(/\.[^.]+$/, '').split(/[\s_]+/)[0].slice(0, 40);
+    },
+    // ---- Tìm BIOS chính hãng ----
+    vendor: { q: '', kind: 'laptop', loading: false, err: '', res: null, fetching: '', note: '', filter: '' },
+    vendorSearch: function () {
+      var self = this, V = this.vendor, q = V.q.trim();
+      if (q.length < 2) { V.err = 'Nhập tên máy / mã main / mã VGA'; return; }
+      V.loading = true; V.err = ''; V.note = ''; V.filter = '';
+      api('/staff/bios/vendor?kind=' + V.kind + '&q=' + encodeURIComponent(q))
+        .then(function (d) { V.res = d; })
+        .catch(function (e) { V.err = e.message; V.res = null; })
+        .finally(function () { V.loading = false; });
+    },
+    vendorTpu: function () {
+      var t = this.vendor.res && this.vendor.res.tpu, f = this.vendor.filter.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      if (!t) return [];
+      if (!f.length) return t.items;
+      return t.items.filter(function (it) { var s = [it.brand, it.gpu, it.card, it.mem, it.version].join(' ').toLowerCase(); return f.every(function (w) { return s.indexOf(w) >= 0; }); });
+    },
+    // Lấy gói BIOS ASUS về máy chủ → bóc zip / capsule → thành file đang làm (tự chạy Kiểm tra)
+    vendorOpen: function (f) {
+      var self = this, V = this.vendor;
+      V.fetching = f.url; V.err = ''; V.note = '';
+      bapi('/staff/bios/vendor/fetch', { method: 'POST', body: { url: f.url } })
+        .then(function (d) {
+          V.note = 'Đã lấy ' + d.pkg + (d.member ? ' → ' + d.member : '') + (d.note ? ' · ' + d.note : '') + ' → file đang làm: ' + d.file.name;
+          self.startWith(d.file);
+        })
+        .catch(function (e) { V.err = e.message; })
+        .finally(function () { V.fetching = ''; });
+    },
     run: function (action, form) {
       var self = this;
       this.err = '';
