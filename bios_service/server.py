@@ -1,7 +1,7 @@
 # POST /analyze (raw body .bin) | POST /find?text=ABC (raw body)
 # POST /compare (multipart: a, b) | POST /transplant?region=ME (multipart: target, donor) -> .bin
 # POST /info (raw body) | POST /transfer_info[?apply=1] (multipart: old, new, spec JSON) -> JSON xem trước / .bin
-# POST /intel (raw) | POST /me_replace (multipart: target, me) -> .bin
+# POST /intel (raw) | POST /amd (raw) | POST /me_replace (multipart: target, me) -> .bin
 # POST /vga_info (raw) | /vga_edit?offset= (multipart: file, spec) | /vga_extract?offset= (raw) | /vga_replace?offset= (multipart: bios, rom) -> .bin
 # Kết quả dạng .bin kèm header X-Result = base64(JSON)
 # POST /uefi (raw) | /uefi_extract?id=&what= (raw) | /uefi_compare (a, b) | /uefi_copy (target, clean, spec) | /nvram (raw) | /nvram_reset (target[, clean])
@@ -15,6 +15,7 @@ from email.policy import default
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
+import bios_amd
 import bios_core
 import bios_info
 import bios_intel
@@ -72,6 +73,8 @@ class Handler(BaseHTTPRequestHandler):
                 out = bios_core.transplant(f["target"], f["donor"], q.get("region", "ME"))
                 return self._send(200, out, "application/octet-stream",
                                   {"Content-Disposition": 'attachment; filename="fixed.bin"'})
+            if url.path == "/amd":
+                return self._send(200, bios_amd.amd_report(body))
             if url.path == "/intel":
                 return self._send(200, bios_intel.intel_report(body))
             if url.path == "/me_replace":

@@ -25,6 +25,23 @@ def _layout(data):
             "fmsba": (m2 & 0xFF) << 4, "msl": (m2 >> 8) & 0xFF}
 
 
+# Vị trí bit HAP (tắt ME) theo đời chipset — theo coreboot ifdtool (csme_strap_words):
+# CSME 11–14 (100–400 series): PCHSTRP0 bit 16. Alder / Raptor Lake (CSME 16): theo số strap PCH (PSL = FLMAP1 bit 24–31):
+# PSL 70 → word 31 (ADP-P/N), 114 → word 52 (ADP-S A0), 115 → word 55 (ADP-S B0 / RPL-S).
+# Đời khác (CSME 15 Tiger Lake, 18+ Meteor Lake…) chưa có nguồn chắc chắn → không cho sửa (ghi nhầm bit có thể làm máy không lên).
+HAP_ADL = {70: 31, 114: 52, 115: 55}
+
+
+def hap_word(me_major, psl):
+    if not me_major:
+        return None
+    if 11 <= me_major <= 14:
+        return 0
+    if me_major == 16:
+        return HAP_ADL.get(psl)
+    return None
+
+
 def _v2(data):
     regs = bios_core.parse_regions(data) or []
     me = bios_intel.me_details(data, regs) if regs else None
@@ -51,12 +68,17 @@ def describe(data):
         v = u32(data, off)
         masters.append({"id": i, "name": MASTERS.get(i, f"Master {i}"), "value": f"0x{v:08X}", "off": off,
                         "read": [r for r in range(nreg) if v >> (rd + r) & 1], "write": [r for r in range(nreg) if v >> (wr + r) & 1]})
-    hap = None
-    if v2 and L["isl"] and L["fpsba"] + 4 <= 0x1000:
-        hap = bool(u32(data, L["fpsba"]) >> 16 & 1)
+    hap, hap_off, hap_note = None, None, None
+    word = hap_word(me and me.get("major"), L["isl"]) if v2 else None
+    if word is not None and L["isl"] > word and L["fpsba"] + word * 4 + 4 <= 0x1000:
+        hap_off = L["fpsba"] + word * 4
+        hap = bool(u32(data, hap_off) >> 16 & 1)
+    elif v2:
+        hap_note = (f"HAP: chưa hỗ trợ đời ME {me.get('version')} (PSL {L['isl']}) — chỉnh bằng Intel FIT"
+                    if me and me.get("major") else "HAP: không xác định được đời ME")
     return {"ifd": "v2 (100 series trở lên)" if v2 else "v1 (trước 100 series)", "v2": v2, "layout": L, "chips": chips,
             "regions": regions, "region_names": names + [], "region_count": nreg, "masters": masters,
-            "region_labels": bios_core.REGION_NAMES[:nreg], "hap": hap, "straps": L["isl"],
+            "region_labels": bios_core.REGION_NAMES[:nreg], "hap": hap, "hap_off": hap_off, "hap_note": hap_note, "straps": L["isl"],
             "me": me and {k: me.get(k) for k in ("version", "gen")}, "mac": bios_info._fmt_mac(bios_info.read_mac(data, regions))}
 
 
@@ -94,11 +116,11 @@ def apply(data, spec):
             struct.pack_into("<I", out, m["off"], new)
             log.append({"field": f"FLMSTR{m['id']} ({m['name']})", "before": f"0x{cur:08X}", "after": f"0x{new:08X}"})
     if spec.get("hap") is not None and d["hap"] is not None and bool(spec["hap"]) != d["hap"]:
-        o = L["fpsba"]
+        o = d["hap_off"]
         cur = u32(out, o)
         new = cur | (1 << 16) if spec["hap"] else cur & ~(1 << 16)
         struct.pack_into("<I", out, o, new)
-        log.append({"field": "HAP (PCHSTRP0 bit 16)", "before": "bật" if d["hap"] else "tắt", "after": "bật — ME dừng sau khi khởi động" if spec["hap"] else "tắt — ME chạy bình thường"})
+        log.append({"field": f"HAP (PCHSTRP{(o - L['fpsba']) // 4} bit 16)", "before": "bật" if d["hap"] else "tắt", "after": "bật — ME dừng sau khi khởi động" if spec["hap"] else "tắt — ME chạy bình thường"})
     if spec.get("mac"):
         p = bios_info.Plan(bytes(out), bytes(out))
         p.mac(spec["mac"])

@@ -63,10 +63,56 @@ def raw_region_limits(data):
     return out
 
 
+BPDT_NAMES = {0: "SMIP", 1: "RBEP", 2: "FTPR", 3: "UCOD", 4: "IBBP", 5: "S_BPDT", 6: "OBBP", 7: "NFTP", 8: "ISHC", 9: "DLMP",
+              10: "UEBP", 11: "UTOK", 12: "UFS PHY", 13: "UFS GPP", 14: "PMCP", 15: "IUNP", 16: "NVMC", 17: "UEP", 18: "WCOD",
+              19: "LOCL", 20: "OEMP", 21: "FITC", 22: "IOMP", 23: "NPHY", 24: "TBTP", 25: "PLTS"}
+
+
+def cse_layout(me):
+    """CSME 12+: vùng ME mở đầu bằng CSE Layout Table (ME+0x10) trỏ tới phân vùng dữ liệu ($FPT) và các phân vùng khởi động (BPDT).
+    1.6 (CSME 12): [data off, size, BP1 off, size, ...]; 1.7+ (CSME 13+): [size/flags, CRC32, data off, size, BP1 off, size, ...]."""
+    if len(me) < 0x50:
+        return None
+    w = struct.unpack_from("<16I", me, 0x10)
+    for start in (2, 0):
+        do, ds = w[start], w[start + 1]
+        if not (0 < do < len(me) and ds and do + ds <= len(me)):
+            continue
+        fo = do if me[do:do + 4] == b"$FPT" else do + 0x10 if me[do + 0x10:do + 0x14] == b"$FPT" else None
+        if fo is None:
+            continue
+        boot = []
+        for i in range(start + 2, min(start + 12, 16), 2):
+            bo, bs = w[i], w[i + 1]
+            if bo and bs and bo + bs <= len(me) and bo + 24 <= len(me) and u32le(me, bo) & 0xFFFF == 0x55AA:
+                boot.append((bo, bs))
+        return {"data": do, "data_size": ds, "fpt": fo, "boot": boot}
+    return None
+
+
+def u32le(b, o):
+    return struct.unpack_from("<I", b, o)[0]
+
+
+def bpdt_entries(me, bo, bs):
+    n = struct.unpack_from("<H", me, bo + 4)[0]
+    out = []
+    for i in range(min(n, 64)):
+        e = bo + 24 + i * 12
+        if e + 12 > len(me):
+            break
+        typ, _, off, size = struct.unpack_from("<HHII", me, e)
+        out.append((typ, off, size))
+    return out
+
+
 def find_fpt(me):
     for off in (0x10, 0x0):
         if me[off:off + 4] == b"$FPT":
             return off
+    lay = cse_layout(me)
+    if lay:
+        return lay["fpt"]
     pos = me.find(b"$FPT", 0, 0x1000)
     return pos if pos != -1 else None
 
@@ -110,6 +156,9 @@ def me_details(data, regions):
             out["problems"].append(f"Bảng phân vùng ME báo {n} phân vùng - bảng hỏng")
             n = 0
         v = None
+        lay = cse_layout(me) if fpt > 0x10 else None
+        base = lay["data"] if lay else 0  # CSME 12+: vị trí phân vùng tính từ đầu phân vùng dữ liệu
+        out["layout"] = "CSE (ME 12+)" if lay else "FPT"
         for i in range(n):
             e = fpt + hlen + i * 0x20
             if e + 0x20 > len(me):
@@ -117,7 +166,8 @@ def me_details(data, regions):
             name = me[e:e + 4].rstrip(b"\x00").decode("ascii", "replace")
             off, size = struct.unpack_from("<II", me, e + 8)
             valid = me[e + 0x1F] != 0xFF
-            p = {"name": name, "offset": off, "size": size, "valid": valid, "note": PART_NOTE.get(name, "")}
+            p = {"name": name, "offset": base + off if off != 0xFFFFFFFF else off, "size": size, "valid": valid, "note": PART_NOTE.get(name, "")}
+            off = p["offset"]
             if size and off != 0xFFFFFFFF and valid:
                 if off + size > len(me):
                     p["state"] = "Vượt ra ngoài vùng ME"
@@ -133,7 +183,29 @@ def me_details(data, regions):
             else:
                 p["state"] = "Không dùng"
             out["partitions"].append(p)
-        if not any(p["name"] == "FTPR" for p in out["partitions"]):
+        if lay:
+            # code ME nằm trong các phân vùng khởi động BPDT (BP1 chính, BP2 dự phòng, BP3 phụ)
+            for k, (bo, bs) in enumerate(lay["boot"]):
+                for typ, off, size in bpdt_entries(me, bo, bs):
+                    if not size:
+                        continue
+                    name = BPDT_NAMES.get(typ, f"BPDT {typ}")
+                    p = {"name": name, "offset": bo + off, "size": size, "valid": True, "note": f"Boot partition {k + 1}" + (" · " + PART_NOTE[name] if name in PART_NOTE else "")}
+                    if bo + off + size > len(me):
+                        p["state"] = "Vượt ra ngoài vùng ME"
+                        out["problems"].append(f"{name} (BP{k + 1}) vượt ra ngoài vùng ME")
+                    else:
+                        chunk = me[bo + off:bo + off + size]
+                        blank = chunk.count(0xFF) == len(chunk) or chunk.count(0) == len(chunk)
+                        p["state"] = "Trống (toàn FF)" if blank else "Có dữ liệu"
+                        if blank and name in ("FTPR", "RBEP", "NFTP"):
+                            out["problems"].append(f"Phân vùng {name} (boot partition {k + 1}) trống - ME sẽ không chạy")
+                        if name == "FTPR" and not blank and not v:
+                            v = _mn2_version(me, bo + off, bo + off + min(size, 0x8000))
+                    out["partitions"].append(p)
+            if not lay["boot"]:
+                out["problems"].append("Không thấy phân vùng khởi động (BPDT) của ME - code ME hỏng hoặc bị ghi đè")
+        elif not any(p["name"] == "FTPR" for p in out["partitions"]):
             out["problems"].append("Không thấy phân vùng FTPR (code chính của ME)")
         v = v or _mn2_version(me)
     if v:
@@ -192,11 +264,33 @@ def two_chip(data):
     return None
 
 
+def txe_in_bios(data, regions):
+    """Atom Apollo / Gemini Lake (Celeron / Pentium N…): không có vùng ME, firmware TXE nằm đầu vùng BIOS (IFWI, bảng BPDT)."""
+    r = bios_core.region_by_name(regions, "BIOS")
+    if not r or r["end"] - r["start"] < 0x1000 or u32le(data, r["start"]) & 0xFFFF != 0x55AA:
+        return None
+    v = _mn2_version(data, r["start"], r["start"] + 0x400000)
+    out = {"present": True, "fpt": None, "partitions": [], "version": None, "family": "TXE", "fit_version": None, "problems": [],
+           "gen": "Atom Apollo Lake / Gemini Lake (Celeron / Pentium N) · TXE nằm trong vùng BIOS", "layout": "IFWI"}
+    for typ, off, size in bpdt_entries(data, r["start"], r["end"] - r["start"] + 1):
+        if size and r["start"] + off + size <= len(data):
+            chunk = data[r["start"] + off:r["start"] + off + size]
+            blank = chunk.count(0xFF) == len(chunk)
+            name = BPDT_NAMES.get(typ, f"BPDT {typ}")
+            out["partitions"].append({"name": name, "offset": off, "size": size, "valid": True, "state": "Trống (toàn FF)" if blank else "Có dữ liệu", "note": "Trong vùng BIOS"})
+            if blank and name in ("FTPR", "RBEP", "IBBP"):
+                out["problems"].append(f"Phân vùng {name} (trong vùng BIOS) trống - máy sẽ không lên")
+    if v:
+        out["version"] = ".".join(map(str, v))
+        out["major"] = v[0]
+    return out
+
+
 def intel_report(data):
     regions = bios_core.parse_regions(data)
     if regions is None:
         return {"intel": False}
-    me = me_details(data, regions)
+    me = me_details(data, regions) or txe_in_bios(data, regions)
     return {
         "intel": True,
         "me": me,

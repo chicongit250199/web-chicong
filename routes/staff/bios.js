@@ -87,7 +87,13 @@ router.post('/bios/analyze', ...handler('analyze', [{ name: 'file', maxCount: 1 
   // phân tích sâu Intel (ME 11+, thế hệ, Boot Guard, khóa descriptor, 2 chip) — lỗi phần này không làm hỏng kết quả chính
   let intel = null;
   try { intel = (await bios.call('/intel', { rawPath: bios.pathOf(files.file) })).data; } catch (e) { intel = { error: e.message }; }
-  return { result: { ...r.data, intel } };
+  // không có descriptor Intel → thử đọc cấu trúc AMD (PSP / AGESA)
+  let amd = null;
+  if (!r.data.regions || !r.data.regions.length) {
+    try { amd = (await bios.call('/amd', { rawPath: bios.pathOf(files.file) })).data; } catch (e) { amd = { error: e.message }; }
+    if (amd && amd.amd) r.data.warnings = (r.data.warnings || []).filter(w => !/Không thấy Flash Descriptor/.test(w));
+  }
+  return { result: { ...r.data, intel, amd } };
 }));
 
 // ---------- Thay ME sạch (file ME region hoặc dump đầy đủ chứa ME sạch) ----------

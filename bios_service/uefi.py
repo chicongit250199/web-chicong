@@ -34,7 +34,8 @@ SEC_TYPES = {0x01: "Compressed", 0x02: "GUID defined", 0x03: "Disposable", 0x10:
 G_LZMA, G_LZMAF86 = "EE4E5898-3914-4259-9D6E-DC7BD79403CF", "D42AE6BD-1352-4BFB-909A-CA72A6EAE889"
 G_TIANO, G_CRC32, G_BROTLI = "A31280AD-481E-41B6-95E8-127F4C984779", "FC1BCDB0-7D31-49AA-936A-A4600D9DD083", "3D532050-5CDA-4FD0-879E-0F7F630D5AFB"
 G_MICROCODE = "197DB236-F856-4924-90F8-CDF12FB875F3"
-KNOWN_FILES = {G_MICROCODE: "Microcode CPU", "CEF5B9A3-476D-497F-9FDC-E98143E0422C": "NVRAM (AMI)",
+G_MICROCODE_AMI = "17088572-377F-44EF-8F4E-B09FFF46A070"  # AMI Aptio: file microcode trong volume riêng
+KNOWN_FILES = {G_MICROCODE: "Microcode CPU", "17088572-377F-44EF-8F4E-B09FFF46A070": "Microcode CPU (AMI)", "CEF5B9A3-476D-497F-9FDC-E98143E0422C": "NVRAM (AMI)",
                "1B45CC0A-156A-428A-AF62-49864DA0E6E6": "PEI Apriori", "FC510EE7-FFDC-11D4-BD41-0080C73C8881": "DXE Apriori",
                "1BA0062E-C779-4582-8566-336AE8F78F09": "Reset vector (VTF)", "7BB28B99-61BB-11D5-9A5D-0090273FC14D": "Logo"}
 VSS_GUIDS = {"DDCF3616-3275-4164-98B6-FE85707FFE7D": "VSS", "AAF32C78-947B-439A-A180-2E144EC37792": "VSS (auth)"}
@@ -46,6 +47,9 @@ CPU_NAMES = {
     0x706E5: "Ice Lake U", 0x806C1: "Tiger Lake U", 0x806C2: "Tiger Lake U", 0x806D1: "Tiger Lake H", 0xA0671: "Rocket Lake S",
     0x90672: "Alder Lake S", 0x90675: "Alder Lake S", 0x906A3: "Alder Lake P", 0x906A4: "Alder Lake P",
     0xB0671: "Raptor Lake S", 0xB06A2: "Raptor Lake P", 0xB06A3: "Raptor Lake P", 0xB06F2: "Raptor Lake S", 0xB06F5: "Raptor Lake S",
+    0x806D0: "Tiger Lake H (bản thử)", 0x906A2: "Alder Lake P (bản thử)", 0xB06E0: "Alder Lake-N (N100/N200)", 0xB06A8: "Raptor Lake P", 0xB06F6: "Raptor Lake S", 0x906A3: "Alder Lake P",
+    0xA06A4: "Meteor Lake (Core Ultra S1)", 0xB06D1: "Lunar Lake (Core Ultra S2)", 0xC0652: "Arrow Lake", 0xC0662: "Arrow Lake H",
+    0xC0664: "Arrow Lake", 0x906C0: "Jasper Lake", 0x706A1: "Gemini Lake", 0x706A8: "Gemini Lake Refresh", 0x506C9: "Apollo Lake",
     0x306C3: "Haswell", 0x40651: "Haswell ULT", 0x306D4: "Broadwell U", 0x206A7: "Sandy Bridge", 0x306A9: "Ivy Bridge",
 }
 MAX_DECOMP = 400 * 1024 * 1024
@@ -104,7 +108,10 @@ class Tree:
                        guid=name_guid or fs, fs=FS_NAMES.get(fs, fs), type=FS_NAMES.get(fs, "Volume"), name=None,
                        erase=0xFF if attrs & 0x800 else 0x00, rev=b[start + 0x37])
         if not cks_ok:
-            self.problem(nid, "Checksum header volume SAI")
+            if fs in (FS_FFS2, FS_FFS3, "7A9354D9-0468-444A-81CE-0BF617D890DF"):
+                self.problem(nid, "Checksum header volume SAI")
+            else:  # volume dữ liệu của hãng (Lenovo, HP…) do BIOS tự ghi: checksum header thường không được cập nhật
+                self.nodes[nid]["note"] = "Volume dữ liệu — checksum header không khớp (thường gặp, không chắc là lỗi)"
         if fs in (FS_FFS2, FS_FFS3, "7A9354D9-0468-444A-81CE-0BF617D890DF"):
             self.parse_files(bi, first, start + length, nid, depth + 1, fs == FS_FFS3, self.nodes[nid]["erase"], top)
         return start + length
@@ -168,7 +175,11 @@ class Tree:
                     break
                 size, hsz = u32(b, off + 4), 8
             if size < hsz or off + size > end:
-                if b[off:end].count(0xFF) != end - off:
+                f = self.nodes[file_id]
+                if off == base and parent == file_id and f.get("ftype") == 0x02:
+                    # file Freeform chứa dữ liệu thô không chia section (VD âm thanh khởi động WAV của ASUS ROG) — không phải lỗi
+                    f["note"] = "Dữ liệu thô (không chia section)" + (" — âm thanh WAV" if b[off:off + 4] == b"RIFF" else "")
+                elif b[off:end].count(0xFF) != end - off:
                     self.problem(file_id, "Section hỏng")
                 break
             sid = self.add(kind="section", buf=bi, off=off, size=size, hsz=hsz, parent=parent, depth=depth, top=top,
@@ -252,7 +263,7 @@ def vendor_of(data):
 def microcodes(t):
     out = []
     for n in t.nodes:
-        if n["kind"] == "file" and n["guid"] == G_MICROCODE:
+        if n["kind"] == "file" and n["guid"] in (G_MICROCODE, G_MICROCODE_AMI):
             d, o = t.body(n), 0
             while o + 0x30 <= len(d):
                 if u32(d, o) != 1 or u32(d, o + 0x14) != 1:
@@ -303,7 +314,14 @@ def nvram_stores(t):
             if s:
                 stores.append(s)
         pos = data.find(b"NVAR", pos + 4)
-    return [s for s in stores if s]
+    stores = [s for s in stores if s]
+    for st in stores:
+        # kho lồng: nằm trong dữ liệu của 1 bản ghi kho khác (VD bản ghi StdDefaults của AMI chứa cả bộ biến mặc định)
+        st["nested"] = any(o is not st and o["off"] < st["off"] < o["off"] + o["used"] for o in stores)
+        # kho NVRAM thật (máy ghi biến vào đây) hay bộ mặc định nằm trong code BIOS (file Raw / Freeform trong volume code)
+        c = st.pop("_c", None)
+        st["defaults"] = bool(c) and not (c.get("name") == "NVRAM (AMI)" or c.get("type") == "NVRAM")
+    return stores
 
 
 def _vss(t, pos, hsz, size, auth, kind):
@@ -327,7 +345,7 @@ def _vss(t, pos, hsz, size, auth, kind):
         used_end = o
         o = al(o, 4)
     return {"kind": kind, "off": pos, "header": hsz, "end": end, "used": used_end - pos, "size": end - pos,
-            "container": c and (c.get("name") or c["type"]), "vars": vars_}
+            "container": c and (c.get("name") or c["type"]), "vars": vars_, "_c": c}
 
 
 def _nvar(t, pos, seen):
@@ -346,7 +364,8 @@ def _nvar(t, pos, seen):
                 nm = bytes(data[p:min(p + 128, o + size)]).split(b"\x00")[0].decode("latin1")
             else:
                 nm = bytes(data[p:min(p + 256, o + size)]).decode("utf-16-le", "replace").split("\x00")[0]
-            vars_.append({"name": nm, "guid": None, "size": size, "valid": bool(attr & 0x80), "off": o})
+            vars_.append({"name": nm, "guid": None, "size": size, "valid": bool(attr & 0x80), "off": o,
+                          "gidx": None if attr & 0x04 else data[o + 10]})  # chỉ số GUID trong bảng GUID ở cuối kho AMI
         o += size
     if not vars_ and o == pos:
         return None
@@ -354,20 +373,43 @@ def _nvar(t, pos, seen):
     if o < end and data[o] != 0xFF and len(vars_) < 3:
         return None
     return {"kind": "AMI NVAR", "off": pos, "header": 0, "end": end, "used": o - pos, "size": end - pos,
-            "container": c and (c.get("name") or c["type"]), "vars": vars_}
+            "container": c and (c.get("name") or c["type"]), "vars": vars_, "_c": c}
+
+
+AMI_DEFAULTS = ("StdDefaults", "MfgDefaults")
+
+
+def _keep_end(s):
+    """Khoảng sẽ xóa [a, b): sau header kho; AMI giữ các bản ghi StdDefaults / MfgDefaults đứng đầu (giống BIOS sạch của hãng)
+    và giữ phần bảng GUID ở cuối kho (AMI ghi GUID từ cuối kho đi lên, mỗi GUID 16 byte) mà các bản ghi giữ lại còn dùng."""
+    a, b = s["off"] + s["header"], s["end"]
+    if s["kind"] == "AMI NVAR":
+        idx = []
+        for v in s["vars"]:
+            if v["name"] in AMI_DEFAULTS and v["off"] == a:
+                a = v["off"] + v["size"]
+                if v.get("gidx") is not None:
+                    idx.append(v["gidx"])
+            else:
+                break
+        if idx:
+            b = s["end"] - 16 * (max(idx) + 1)
+        return a, b
+    return (a + 3) & ~3, b
 
 
 def nvram_reset(data, clean=None):
-    """Đưa NVRAM về mặc định: có file sạch -> chép vùng NVRAM của file sạch; không có -> xóa trắng biến (giữ header)."""
+    """Đưa NVRAM về mặc định: có file sạch -> chép vùng NVRAM của file sạch; không có -> xóa biến (giữ header + bộ mặc định AMI).
+    Chỉ đụng kho NVRAM thật — không sửa bộ mặc định nằm trong code BIOS, không xử lý riêng kho lồng."""
     t = Tree(data)
-    stores = nvram_stores(t)
+    stores = [s for s in nvram_stores(t) if not s["nested"] and not s["defaults"]]
     if not stores:
         raise ValueError("Không thấy vùng NVRAM (VSS / AMI NVAR) trong file")
     out, log = bytearray(data), []
     if clean is not None:
         if len(clean) != len(data):
             raise ValueError("File sạch khác kích thước file cần sửa")
-        cs = {s["off"]: s for s in nvram_stores(Tree(clean))}
+        cs = {s["off"]: s for s in nvram_stores(Tree(clean)) if not s["nested"] and not s["defaults"]}
         for s in stores:
             k = cs.get(s["off"])
             if not k or k["kind"] != s["kind"]:
@@ -378,12 +420,16 @@ def nvram_reset(data, clean=None):
             log.append({"store": s["kind"], "off": s["off"], "action": f"Chép NVRAM từ file sạch ({b - a} byte, {len(k['vars'])} biến)"})
     else:
         for s in stores:
-            a = s["off"] + s["header"]
-            a = (a + 3) & ~3 if s["kind"] != "AMI NVAR" else a
-            out[a:s["end"]] = b"\xff" * (s["end"] - a)
-            log.append({"store": s["kind"], "off": s["off"], "action": f"Xóa {len(s['vars'])} biến ({s['end'] - a} byte)"})
-    if not any("Chép" in x["action"] or "Xóa" in x["action"] for x in log):
-        raise ValueError("Không đổi được vùng NVRAM nào")
+            a, b = _keep_end(s)
+            n = sum(1 for v in s["vars"] if v["off"] >= a)
+            if a >= b or not any(x != 0xFF for x in data[a:b]):
+                log.append({"store": s["kind"], "off": s["off"], "action": "Đã sạch — không có biến nào cần xóa"})
+                continue
+            out[a:b] = b"\xff" * (b - a)
+            kept = [v["name"] for v in s["vars"] if v["off"] < a]
+            log.append({"store": s["kind"], "off": s["off"], "action": f"Xóa {n} biến ({b - a} byte)" + (f", giữ {', '.join(kept)}" if kept else "")})
+    if not any(x["action"].startswith(("Chép", "Xóa")) for x in log):
+        raise ValueError("NVRAM đã sạch (chỉ còn bộ mặc định) — không có gì để xóa" if log else "Không đổi được vùng NVRAM nào")
     return bytes(out), log
 
 
@@ -406,13 +452,13 @@ def report(data):
                   "unsupported": t.unsupported, "decompressed": t.dec_total},
         "problems": t.problems[:200],
         "microcode": microcodes(t),
-        "nvram": [{k: s[k] for k in ("kind", "off", "size", "used", "container")} | {"count": len(s["vars"]), "valid": sum(1 for v in s["vars"] if v["valid"])} for s in stores],
+        "nvram": [{k: s[k] for k in ("kind", "off", "size", "used", "container", "defaults")} | {"count": len(s["vars"]), "valid": sum(1 for v in s["vars"] if v["valid"])} for s in stores if not s["nested"]],
     }
 
 
 def nvram_report(data):
     t = Tree(data)
-    return {"stores": [{**{k: s[k] for k in ("kind", "off", "size", "used", "container", "header")}, "vars": s["vars"][:1500]} for s in nvram_stores(t)]}
+    return {"stores": [{**{k: s[k] for k in ("kind", "off", "size", "used", "container", "header", "defaults")}, "vars": s["vars"][:1500]} for s in nvram_stores(t) if not s["nested"]]}
 
 
 def extract(data, nid, what="raw"):

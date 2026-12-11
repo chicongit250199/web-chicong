@@ -64,7 +64,7 @@
       <template x-for="w in res.analyze.warnings" :key="w">
         <p class="rounded-lg px-3 py-2 ring-1" :class="isBad(w) ? 'bg-red-50 text-red-800 ring-red-200 dark:bg-red-950 dark:text-red-200 dark:ring-red-900' : 'bg-amber-50 text-amber-800 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900'" x-text="(isBad(w) ? '⛔ ' : '⚠ ') + w"></p>
       </template>
-      <p x-show="!res.analyze.warnings.length && !(res.analyze.intel && (res.analyze.intel.two_chip || (res.analyze.intel.me && res.analyze.intel.me.problems.length)))" class="rounded-lg bg-emerald-50 px-3 py-2 text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-900">✓ Không thấy dấu hiệu bất thường.</p>
+      <p x-show="!res.analyze.warnings.length && !(res.analyze.intel && (res.analyze.intel.two_chip || (res.analyze.intel.me && res.analyze.intel.me.problems.length))) && !(res.analyze.amd && res.analyze.amd.problems && res.analyze.amd.problems.length)" class="rounded-lg bg-emerald-50 px-3 py-2 text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-900">✓ Không thấy dấu hiệu bất thường.</p>
       <dl class="grid gap-x-6 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
         <div><dt class="inline text-slate-500">Dung lượng: </dt><dd class="inline font-semibold" x-text="res.analyze.size_mb + ' MB (' + fmtNum(res.analyze.size_bytes) + ' byte)'"></dd></div>
         <div><dt class="inline text-slate-500">Byte FF: </dt><dd class="inline" x-text="res.analyze.ff_percent + '%'"></dd></div>
@@ -111,6 +111,38 @@
                 <td><span :class="/Trống|Vượt/.test(p.state) ? (['FTPR', 'MFS', 'EFFS'].includes(p.name) ? 'badge-red' : 'badge-amber') : p.state === 'Có dữ liệu' ? 'badge-green' : 'badge-gray'" x-text="p.state"></span></td>
                 <td x-text="p.note"></td></tr></template></tbody>
             </table></div>
+          </details>
+        </div>
+      </template>
+      <%# Phân tích AMD (Ryzen: EFS, PSP / BIOS directory, AGESA) %>
+      <template x-if="res.analyze.amd && res.analyze.amd.amd">
+        <div class="space-y-2 rounded-lg p-3 ring-1 ring-slate-200 dark:ring-slate-700">
+          <h3 class="font-semibold">Phân tích AMD <span class="font-normal text-slate-500">(Ryzen / PSP)</span></h3>
+          <template x-for="p in res.analyze.amd.problems" :key="p"><p class="rounded-lg bg-red-50 px-3 py-2 text-red-800 ring-1 ring-red-200 dark:bg-red-950 dark:text-red-200 dark:ring-red-900" x-text="'⛔ ' + p"></p></template>
+          <dl class="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+            <div><dt class="inline text-slate-500">Dòng CPU (đoán theo AGESA): </dt><dd class="inline font-semibold" x-text="res.analyze.amd.family || 'không xác định'"></dd></div>
+            <div><dt class="inline text-slate-500">AGESA: </dt><dd class="inline font-mono font-semibold" x-text="res.analyze.amd.agesa || '—'"></dd></div>
+            <div><dt class="inline text-slate-500">EFS: </dt><dd class="inline font-mono" x-text="hex(res.analyze.amd.efs) + ' · thế hệ ' + res.analyze.amd.efs_gen"></dd></div>
+            <div><dt class="inline text-slate-500">fTPM NVRAM: </dt><dd class="inline" x-text="res.analyze.amd.ftpm_nvram.length ? res.analyze.amd.ftpm_nvram.map(function (x) { return hex(x.off) + ' (' + size(x.size) + (x.used ? ', có dữ liệu' : ', trống') + ')'; }).join(' · ') : '—'"></dd></div>
+            <div class="sm:col-span-2" x-show="res.analyze.amd.apob_nv.length"><dt class="inline text-slate-500">APOB NV (dữ liệu dò RAM): </dt><dd class="inline" x-text="res.analyze.amd.apob_nv.map(function (x) { return hex(x.off) + ' (' + size(x.size) + (x.used ? ', có dữ liệu' : ', trống') + ')'; }).join(' · ')"></dd></div>
+          </dl>
+          <p class="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300" x-text="res.analyze.amd.note"></p>
+          <details x-show="res.analyze.amd.dirs.length" class="text-xs">
+            <summary class="cursor-pointer text-brand-700 dark:text-brand-300" x-text="'Bảng PSP / BIOS directory (' + res.analyze.amd.dirs.length + ')'"></summary>
+            <template x-for="d in res.analyze.amd.dirs" :key="d.off">
+              <div class="mt-2">
+                <p class="font-semibold"><span class="font-mono" x-text="d.cookie"></span> @ <button type="button" class="font-mono text-brand-700 hover:underline dark:text-brand-300" @click="hexGo(res.analyze, d.off)" x-text="hex(d.off)"></button>
+                  <span x-show="d.checksum_ok !== null" :class="d.checksum_ok ? 'badge-green' : 'badge-red'" x-text="d.checksum_ok ? 'checksum đúng' : 'checksum SAI'"></span></p>
+                <div x-show="d.entries.length" class="tbl-wrap mt-1"><table class="tbl">
+                  <thead><tr><th>Loại</th><th>Thành phần</th><th>Vị trí</th><th class="text-right">Dung lượng</th><th>Tình trạng</th></tr></thead>
+                  <tbody><template x-for="(e, i) in d.entries" :key="i"><tr>
+                    <td class="font-mono" x-text="'0x' + e.type.toString(16).toUpperCase().padStart(2, '0')"></td><td x-text="e.name"></td>
+                    <td class="font-mono"><button type="button" x-show="e.off != null" class="text-brand-700 hover:underline dark:text-brand-300" @click="hexGo(res.analyze, e.off)" x-text="hex(e.off)"></button><span x-show="e.off == null">—</span></td>
+                    <td class="text-right tabular-nums" x-text="e.size ? size(e.size) : '—'"></td>
+                    <td><span x-show="e.blank" class="badge-red">Trống</span><span x-show="e.dir" class="badge-gray">bảng con</span></td></tr></template></tbody>
+                </table></div>
+              </div>
+            </template>
           </details>
         </div>
       </template>
@@ -239,7 +271,7 @@
       </table></div>
       <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
         <label x-show="res.fit.hap !== null" class="flex items-center gap-2"><input type="checkbox" x-model="fitForm.hap" class="h-4 w-4 accent-red-600"> Bật HAP (cho ME dừng sau khi khởi động)</label>
-        <span x-show="res.fit.hap === null" class="text-xs text-slate-500">HAP: chỉ hỗ trợ CSME 11+ (gen 6 trở lên)</span>
+        <span x-show="res.fit.hap === null" class="text-xs text-slate-500" x-text="res.fit.hap_note || 'HAP: chỉ hỗ trợ CSME 11–14 (gen 6–10) và CSME 16 (gen 12–14)'"></span>
         <label class="flex items-center gap-2">MAC <input x-model="fitForm.mac" class="input w-44 py-1 font-mono text-xs uppercase" :placeholder="res.fit.mac || 'không có GbE'"></label>
       </div>
       <p class="<%= WARN %>">⚠ HAP: dùng khi ME hỏng không sửa được (lỗi tắt sau 30 phút…); một số máy không lên khi bật HAP — giữ dump gốc. Mở khóa descriptor xong nên khóa lại sau khi nạp xong ME.</p>
@@ -264,7 +296,7 @@
       <p x-show="!res.nvram.stores.length" class="<%= WARN %>">Không thấy vùng NVRAM kiểu VSS (UEFI chuẩn / Insyde / Phoenix) hay AMI NVAR.</p>
       <template x-for="(st, si) in res.nvram.stores" :key="st.off">
         <div class="space-y-1">
-          <h3 class="font-semibold"><span x-text="st.kind"></span> <span class="font-normal text-slate-500" x-text="'· ' + hex(st.off) + ' · dùng ' + size(st.used) + ' / ' + size(st.size) + ' · ' + st.vars.length + ' biến (' + st.vars.filter(function (v) { return v.valid; }).length + ' còn hiệu lực)'"></span>
+          <h3 class="font-semibold"><span x-text="st.kind"></span> <span x-show="st.defaults" class="badge-gray" title="Bộ giá trị mặc định nằm trong code BIOS — Reset NVRAM không sửa vùng này">mặc định (trong code BIOS)</span> <span class="font-normal text-slate-500" x-text="'· ' + hex(st.off) + ' · dùng ' + size(st.used) + ' / ' + size(st.size) + ' · ' + st.vars.length + ' biến (' + st.vars.filter(function (v) { return v.valid; }).length + ' còn hiệu lực)'"></span>
             <button type="button" class="ml-2 text-xs <%= LNK %>" @click="$dispatch('hex-goto', { id: res.nvram.files[0].id, offset: st.off, length: 16 })">xem hex</button></h3>
           <div class="tbl-wrap max-h-64 overflow-y-auto"><table class="tbl text-xs"><thead class="sticky top-0"><tr><th>Tên biến</th><th>GUID</th><th class="text-right">Dữ liệu</th><th>Trạng thái</th></tr></thead>
             <tbody><template x-for="(v, i) in st.vars" :key="i"><tr :class="!v.valid && 'text-slate-400'">
@@ -276,7 +308,7 @@
   </template>
   <div class="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-700">
     <h3 class="font-semibold">Đưa NVRAM về mặc định <span class="font-normal text-slate-500">(máy treo logo, không vào BIOS, lỗi sau khi chỉnh BIOS…)</span></h3>
-    <p class="<%= WARN %>">⚠ Xóa toàn bộ cấu hình BIOS đã lưu. Máy Asus / MSI / một số Lenovo lưu cả SN, MAC, UUID trong NVRAM — đọc NVRAM trước, sau khi nạp kiểm tra lại và dùng tab <b>Chuyển thông tin máy</b> nếu mất. Có file BIOS sạch cùng model thì chọn để chép NVRAM gốc (an toàn hơn xóa trắng).</p>
+    <p class="<%= WARN %>">⚠ Xóa các biến cấu hình BIOS đã lưu (giữ bộ mặc định StdDefaults / MfgDefaults của AMI và bộ mặc định trong code BIOS — giống bản BIOS sạch của hãng). Máy Asus / MSI / một số Lenovo lưu cả SN, MAC, UUID trong NVRAM — đọc NVRAM trước, sau khi nạp kiểm tra lại và dùng tab <b>Chuyển thông tin máy</b> nếu mất. Có file BIOS sạch cùng model thì chọn để chép NVRAM gốc (an toàn hơn xóa trắng).</p>
     <form @submit.prevent="needCur() && post('/staff/bios/nvram/reset', new FormData($el), 'nvramReset')" class="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
       <%- cur('target', 'File cần sửa') %>
       <%- pick('clean', 'File BIOS sạch (không bắt buộc)', true) %>
