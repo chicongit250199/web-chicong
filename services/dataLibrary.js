@@ -8,7 +8,12 @@ const path = require('path');
 const MOUNT = process.env.DATA_MOUNT || '/srv/data';
 const SHARE_DIR = path.join(MOUNT, 'chia-se');
 const SHARE_UNC = '\\\\192.168.1.199\\Data';
-const ROOTS = ['BIOS', 'Boardview Schematic'];          // chỉ mục + cho tải trong các thư mục này
+// Chỉ mục + cho tải: mọi thư mục ở gốc Data Server trừ các thư mục dưới (đổi tên thư mục không phải sửa code)
+const NOT_ROOTS = new Set(['PDF', 'Data', 'lost+found']);
+function roots() {
+  try { return fs.readdirSync(SHARE_DIR, { withFileTypes: true }).filter(e => e.isDirectory() && !NOT_ROOTS.has(e.name) && !HIDE.test(e.name) && !e.name.startsWith('.')).map(e => e.name).sort(); }
+  catch { return []; }
+}
 const SKIP = new Set(['BIOS/BIOS BACKUP']);            // không đưa vào kết quả tìm (bản dump máy khách, trùng lặp)
 const TTL = 10 * 60e3;                                 // chỉ mục cũ hơn 10 phút → quét lại (chạy nền)
 const HIDE = /(_StatusRegVal|\.DeleteThisExt)$|^(Thumbs\.db|desktop\.ini|\.DS_Store)$|^\._/i;
@@ -27,8 +32,7 @@ function kindOf(rel) {
   if (low.startsWith('bios/')) return 'bios';
   if (BIOS_EXT.has(e) && e !== 'exe') return 'bios';
   if (/boardview|\bbrd\b/.test(low.split('/').pop())) return 'boardview';
-  if (low.startsWith('boardview schematic/')) return ['jpg', 'jpeg', 'png', 'txt'].includes(e) ? 'other' : 'schematic';
-  return 'other';
+  return ['jpg', 'jpeg', 'png', 'txt', 'exe'].includes(e) ? 'other' : 'schematic'; // thư mục Schematic & Boardview
 }
 
 let idx = null;        // { at, files: [{rel, name, size, mtime, n, kind}], dirs: Map(rel → n), counts }
@@ -54,9 +58,10 @@ function build() {
     const t0 = Date.now();
     if (!fs.existsSync(SHARE_DIR)) throw Object.assign(new Error('Data Server chưa gắn (' + SHARE_DIR + ')'), { status: 503 });
     const files = []; const dirs = new Map();
-    for (const r of ROOTS) if (fs.existsSync(path.join(SHARE_DIR, r))) { dirs.set(r, norm(r)); await walk(r, files, dirs); }
+    const rs = roots();
+    for (const r of rs) { dirs.set(r, norm(r)); await walk(r, files, dirs); }
     const counts = {}; files.forEach(f => { counts[f.kind] = (counts[f.kind] || 0) + 1; });
-    idx = { at: Date.now(), ms: Date.now() - t0, files, dirs, counts };
+    idx = { at: Date.now(), ms: Date.now() - t0, files, dirs, counts, roots: rs };
     return idx;
   })().finally(() => { building = null; });
   return building;
@@ -99,11 +104,12 @@ async function search(q, { kind = '', limit = 150 } = {}) {
 function resolve(rel) {
   rel = String(rel || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
   if (!rel || rel.split('/').some(p => p === '..' || p === '.' || p === '')) return null;
-  if (!ROOTS.includes(rel.split('/')[0])) return null;
+  const rs = roots();
+  if (!rs.includes(rel.split('/')[0])) return null;
   const abs = path.join(SHARE_DIR, rel);
   try {
     const real = fs.realpathSync(abs); const base = fs.realpathSync(SHARE_DIR);
-    if (!ROOTS.some(r => real === path.join(base, r) || real.startsWith(path.join(base, r) + path.sep))) return null;
+    if (!rs.some(r => real === path.join(base, r) || real.startsWith(path.join(base, r) + path.sep))) return null;
   } catch { return null; }
   return { rel, abs };
 }
@@ -125,6 +131,6 @@ async function listDir(rel) {
 }
 
 const unc = rel => SHARE_UNC + '\\' + String(rel).replace(/\//g, '\\');
-const status = () => idx ? { files: idx.files.length, counts: idx.counts, at: idx.at, ms: idx.ms } : null;
+const status = () => idx ? { files: idx.files.length, counts: idx.counts, at: idx.at, ms: idx.ms, roots: idx.roots } : null;
 
-module.exports = { search, listDir, resolve, index, status, unc, norm, kindOf, ext, KINDS, ROOTS, SHARE_DIR };
+module.exports = { search, listDir, resolve, index, status, unc, norm, kindOf, ext, KINDS, roots, SHARE_DIR };

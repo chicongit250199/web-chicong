@@ -144,7 +144,7 @@
         <% } else { %><ul class="divide-y divide-slate-100 dark:divide-slate-800"><% r.items.forEach(it => libRow(it, true)) %></ul><% } %>
       <% } %>
       <p x-show="msg" x-cloak x-text="msg" class="mt-2 break-all text-xs text-emerald-700 dark:text-emerald-400"></p>
-      <% if (lib.status) { %><p class="mt-3 text-xs text-slate-400">Data Server: <%= lib.status.files.toLocaleString('vi-VN') %> file trong BIOS, Boardview Schematic · cập nhật danh sách <%= fmt.time(new Date(lib.status.at).toISOString()) %> (tự quét lại mỗi 10 phút) · bấm <%- icon('harddrive', 'inline h-3 w-3') %> để chép đường dẫn mở trên máy Windows.</p><% } %>
+      <% if (lib.status) { %><p class="mt-3 text-xs text-slate-400">Data Server: <%= lib.status.files.toLocaleString('vi-VN') %> file trong <%= (lib.status.roots || []).join(', ') %> · cập nhật danh sách <%= fmt.time(new Date(lib.status.at).toISOString()) %> (tự quét lại mỗi 10 phút) · bấm <%- icon('harddrive', 'inline h-3 w-3') %> để chép đường dẫn mở trên máy Windows.</p><% } %>
     </section>
   <% } %>
 
