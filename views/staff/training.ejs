@@ -150,6 +150,34 @@
     </section>
   <% } %>
 
+  <% if (q && sources.some(s => /^https:\/\/t\.me\/s\//.test(s.url || ''))) { %>
+  <%# Kết quả trong các kênh Telegram (đọc trang xem trước của kênh, không cần đăng nhập) — tải sau khi trang hiện %>
+  <section class="card mb-4" x-data="teleLookup()" data-q="<%= q %>">
+    <h2 class="mb-2 text-sm font-semibold">Trên Telegram <span x-show="!loading" class="font-normal text-slate-500" x-text="'(' + total() + ')'"></span></h2>
+    <p x-show="loading" class="py-2 text-sm text-slate-500">Đang tìm trong các kênh Telegram…</p>
+    <template x-for="c in channels" :key="c.ch"><div class="mb-3 last:mb-0">
+      <div class="mb-1 flex flex-wrap items-baseline gap-2 text-sm">
+        <span class="font-medium" x-text="c.name"></span>
+        <span class="text-xs text-slate-500" x-text="c.error ? '' : c.items.length ? c.items.length + ' bài' : 'không có bài nào khớp'"></span>
+        <a :href="c.link" target="_blank" rel="noopener noreferrer" class="text-xs text-brand-600 hover:underline">mở trên Telegram ↗</a>
+      </div>
+      <p x-show="c.error" class="text-xs text-red-600" x-text="c.error"></p>
+      <ul class="divide-y divide-slate-100 dark:divide-slate-800" x-show="c.items.length">
+        <template x-for="it in c.items" :key="it.url"><li class="py-2">
+          <a :href="it.url" target="_blank" rel="noopener noreferrer" class="group block">
+            <template x-for="d in it.docs"><span class="flex items-start gap-2">
+              <span class="mt-0.5 shrink-0 text-slate-400"><%- icon('download', 'h-4 w-4') %></span>
+              <span class="min-w-0 break-words font-medium text-brand-600 group-hover:underline" x-text="d.name"></span>
+              <span class="ml-auto shrink-0 text-xs text-slate-500" x-text="d.size"></span></span></template>
+            <span x-show="!it.docs.length" class="block break-words font-medium text-brand-600 group-hover:underline" x-text="it.text || it.url"></span>
+            <span class="mt-0.5 block text-xs text-slate-500"><span x-show="it.paid" class="badge-red mr-1">Trả phí (VIP)</span><span x-text="[it.docs.length ? it.text : '', day(it.date)].filter(Boolean).join(' · ')"></span></span>
+          </a></li></template>
+      </ul>
+    </div></template>
+    <p class="mt-2 text-xs text-slate-400">Bấm bài để mở trên Telegram (app hoặc web Telegram đã đăng nhập) rồi tải file. Mỗi kênh hiện tối đa ~20 bài mới nhất khớp từ khóa.</p>
+  </section>
+  <% } %>
+
   <section class="card mb-4">
     <h2 class="mb-3 text-sm font-semibold">Nguồn tra cứu<%= q ? ` — "${q}"` : '' %></h2>
     <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">

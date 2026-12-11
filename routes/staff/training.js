@@ -14,6 +14,7 @@ const multer = require('multer');
 const config = require('../../config');
 const { saveImage } = require('../../services/upload');
 const lib = require('../../services/dataLibrary');
+const tele = require('../../services/teleSearch');
 const bios = require('../../services/biosService');
 
 // quét sẵn danh sách file Data Server (đọc tên file, ~5 giây trên HDD) để lần tra cứu đầu không phải chờ
@@ -152,6 +153,20 @@ router.get('/training/files/get', (req, res) => {
 });
 
 // Mở file BIOS (.bin/.rom…) trên Data Server thẳng trong trang Fix BIOS (chép sang kho file BIOS, không đụng bản gốc)
+// Tra cứu: kết quả trong các kênh Telegram (nguồn có link t.me/s/<kênh>?q={q}) — trang gọi sau khi tải xong
+router.get('/training/tele', async (req, res) => {
+  const q = String(req.query.q || '').trim().slice(0, 100);
+  if (!q) return res.json({ channels: [] });
+  const srcs = db.prepare("SELECT name, url FROM kb_sources WHERE enabled = 1 AND url LIKE 'https://t.me/s/%' ORDER BY sort, id").all()
+    .map(s => ({ name: s.name, ch: tele.channelOf(s.url) })).filter(s => s.ch).slice(0, 6);
+  const channels = await Promise.all(srcs.map(async s => {
+    const link = `https://t.me/s/${s.ch}?q=${encodeURIComponent(q)}`;
+    try { return { name: s.name, ch: s.ch, link, ...(await tele.search(s.ch, q)) }; }
+    catch (e) { return { name: s.name, ch: s.ch, link, items: [], error: e.name === 'TimeoutError' ? 'Telegram trả lời quá lâu' : e.message }; }
+  }));
+  res.json({ q, channels });
+});
+
 router.post('/training/files/bios', noTrainee, async (req, res) => {
   const r = lib.resolve(req.body.p);
   let st; try { st = r && fs.statSync(r.abs); } catch { st = null; }

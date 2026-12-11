@@ -131,3 +131,24 @@ window.copyText = function (t) {
     ok ? resolve() : reject(new Error('copy'));
   });
 };
+
+// Tra cứu → kết quả trong các kênh Telegram (gọi /staff/training/tele sau khi trang hiện, không làm chậm trang)
+window.teleLookup = function () {
+  return {
+    loading: true, channels: [],
+    init: function () {
+      var self = this, q = this.$el.dataset.q;
+      fetch('/staff/training/tele?q=' + encodeURIComponent(q), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+        .then(function (r) { return r.json(); })
+        .then(function (d) { self.channels = d.channels || []; })
+        .catch(function (e) { self.channels = [{ ch: '_', name: 'Telegram', link: '#', items: [], error: 'Không tìm được: ' + e.message }]; })
+        .finally(function () { self.loading = false; });
+    },
+    total: function () { return this.channels.reduce(function (n, c) { return n + c.items.length; }, 0); },
+    day: function (iso) {
+      if (!iso) return '';
+      var d = new Date(iso); if (isNaN(d)) return '';
+      return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear();
+    },
+  };
+};
