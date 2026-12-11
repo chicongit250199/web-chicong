@@ -9,6 +9,7 @@ const MOUNT = process.env.DATA_MOUNT || '/srv/data';
 const SHARE_DIR = path.join(MOUNT, 'chia-se');
 const SHARE_UNC = '\\\\192.168.1.199\\Data';
 const ROOTS = ['BIOS', 'Boardview Schematic'];          // chỉ mục + cho tải trong các thư mục này
+const SKIP = new Set(['BIOS/BIOS BACKUP']);            // không đưa vào kết quả tìm (bản dump máy khách, trùng lặp)
 const TTL = 10 * 60e3;                                 // chỉ mục cũ hơn 10 phút → quét lại (chạy nền)
 const HIDE = /(_StatusRegVal|\.DeleteThisExt)$|^(Thumbs\.db|desktop\.ini|\.DS_Store)$|^\._/i;
 
@@ -39,7 +40,7 @@ async function walk(rel, files, dirs) {
   for (const e of ents) {
     if (HIDE.test(e.name)) continue;
     const r = rel + '/' + e.name;
-    if (e.isDirectory()) { dirs.set(r, norm(r)); await walk(r, files, dirs); }
+    if (e.isDirectory()) { if (SKIP.has(r)) continue; dirs.set(r, norm(r)); await walk(r, files, dirs); }
     else if (e.isFile()) {
       let st; try { st = await fs.promises.stat(path.join(SHARE_DIR, r)); } catch { continue; }
       files.push({ rel: r, name: e.name, size: st.size, mtime: st.mtimeMs, n: norm(r), nb: norm(e.name), kind: kindOf(r) });
