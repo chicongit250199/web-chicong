@@ -5,6 +5,8 @@
     if (!s.url) return '';
     if (!s.url.includes('{q}')) return s.url;
     if (q) return s.url.split('{q}').join(encodeURIComponent(q));
+    // chưa gõ từ khóa: kênh Telegram (t.me/s/<kênh>?q={q}) → mở trang kênh; còn lại → trang chủ của web
+    if (/^https:\/\/t\.me\//.test(s.url)) return s.url.replace(/[?&]q=\{q\}/, '');
     try { return new URL(s.url.split('{q}').join('')).origin; } catch { return ''; }
   };
   const kindIcon = { disk: 'harddrive', telegram: 'chat', web: 'external' };
