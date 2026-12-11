@@ -143,6 +143,20 @@ function cleanPath(raw) {
   for (const [k, v] of q) { if (!PRINT_QUERY[k] || !PRINT_QUERY[k].test(v)) return null; if (k !== 'paper') out.set(k, v); }
   return { base, query: out };
 }
+const archive = require('../../services/printArchive');
+// Tên file PDF lưu trên Data Server cho trang phiếu: mã phiếu + tên khách (+ máy)
+function docName(base, kind) {
+  const key = base.split('/').pop();
+  let r = null;
+  if (kind === 'intake') r = db.prepare("SELECT ticket_code AS code, customer_name AS who, device_model AS extra FROM tasks WHERE id = ?").get(key);
+  else if (kind === 'quote') r = db.prepare('SELECT code, customer_name AS who FROM pc_builds WHERE id = ?').get(key);
+  else {
+    const row = /^\d+$/.test(key) ? db.prepare('SELECT id, order_code, customer_name FROM revenues WHERE id = ?').get(key)
+      : db.prepare('SELECT order_code, customer_name FROM revenues WHERE order_code = ? ORDER BY id LIMIT 1').get(key);
+    if (row) r = { code: row.order_code || 'PT' + row.id, who: row.customer_name };
+  }
+  return r ? [r.code, r.who, r.extra].filter(Boolean).join(' - ') : key;
+}
 function docKind(base) {
   if (/^\/staff\/tasks\//.test(base)) return 'intake';
   if (/^\/staff\/build\//.test(base)) return 'quote';
@@ -186,7 +200,7 @@ router.post('/print/page', async (req, res) => {
     const copies = Math.min(Math.max(parseInt(req.body.copies, 10) || 1, 1), 20); // mặc định 1 bản
     const title = `${String(req.body.title || 'Phiếu').slice(0, 80)} (${req.user.full_name})`;
     const pagePdf = require('../../services/pagePdf');
-    let job;
+    let job, saved = null;
     if (thermal) {
       p.query.set('paper', '80');
       const png = await pagePdf.screenshot(`${p.base}?${p.query}`, req.get('cookie'), 576, 2);
@@ -197,9 +211,10 @@ router.post('/print/page', async (req, res) => {
       const qs = p.query.toString();
       const pdf = await pagePdf.render(p.base + (qs ? '?' + qs : ''), req.get('cookie'));
       job = await printers.printFile(name, { mimetype: 'application/pdf', buffer: Buffer.from(pdf), originalname: title }, { copies, fit: false, title });
+      saved = await archive.save(kind, docName(p.base, kind), pdf);
     }
     console.log(`[print] ${req.user.full_name} in ${DOC_KINDS[kind]} ${p.base} ra ${name}${thermal ? ' (80mm)' : ''} × ${copies}`);
-    res.json({ ok: true, job, copies: Number(copies), printer: (pr && pr.info) || name });
+    res.json({ ok: true, job, copies: Number(copies), printer: (pr && pr.info) || name, saved });
   } catch (e) {
     console.error('[print] in phiếu lỗi:', e.message);
     res.status(400).json({ error: e.message });
@@ -255,8 +270,9 @@ router.post('/print/ship', async (req, res) => {
     const pdf = await require('../../services/pagePdf').render('/staff/print/ship/label?' + q, req.get('cookie'));
     const title = `Phiếu gửi hàng ${l.to_name} (${req.user.full_name})`;
     const job = await printers.printFile(name, { mimetype: 'application/pdf', buffer: Buffer.from(pdf), originalname: title }, { copies, fit: false, title });
+    const saved = await archive.save('ship', [l.to_name, l.to_phone].filter(Boolean).join(' - '), pdf, { unique: true });
     console.log(`[print] ${req.user.full_name} in phiếu gửi hàng "${l.to_name}" ra ${name} × ${copies}`);
-    res.json({ ok: true, job, copies, printer: (pr && pr.info) || name, ship: shipInfo() });
+    res.json({ ok: true, job, copies, printer: (pr && pr.info) || name, ship: shipInfo(), saved });
   } catch (e) {
     console.error('[print] phiếu gửi hàng lỗi:', e.message);
     res.status(400).json({ error: e.message });
@@ -296,10 +312,11 @@ router.post('/print/contract', async (req, res) => {
     const who = String((data.b && data.b.name) || '').slice(0, 60);
     const title = `Hợp đồng mua bán${who ? ' ' + who : ''} (${req.user.full_name})`;
     const job = await printers.printFile(name, { mimetype: 'application/pdf', buffer: Buffer.from(pdf), originalname: title }, { copies, fit: false, title });
+    const saved = await archive.save('contract', who || 'Hop dong', pdf, { unique: true });
     console.log(`[print] ${req.user.full_name} in hợp đồng mua bán "${who}" ra ${name} × ${copies} (job ${job})`);
     let list = null;
     try { list = purchase.fromContract(data, req.user.full_name); } catch (e) { console.error('[print] bảng kê từ hợp đồng:', e.message); }
-    res.json({ ok: true, job, copies, printer: (pr && pr.info) || name, list });
+    res.json({ ok: true, job, copies, printer: (pr && pr.info) || name, list, saved });
   } catch (e) {
     console.error('[print] hợp đồng lỗi:', e.message);
     res.status(400).json({ error: e.message });
@@ -361,8 +378,9 @@ router.post('/print/purchase-list/print', async (req, res) => {
     const pdf = await require('../../services/pagePdf').render(`/staff/print/purchase-list/doc?pdf=1&m=${ym}${d ? '&d=' + d : ''}`, req.get('cookie'));
     const title = `Bảng kê mua hàng ${ym} (${req.user.full_name})`;
     const job = await printers.printFile(name, { mimetype: 'application/pdf', buffer: Buffer.from(pdf), originalname: title }, { copies: 1, fit: false, title });
+    const saved = await archive.save('purchase', `Bang ke mua hang ${ym}`, pdf);
     console.log(`[print] ${req.user.full_name} in bảng kê mua hàng ${ym} ra ${name} (job ${job})`);
-    res.json({ ok: true, job, printer: (pr && pr.info) || name });
+    res.json({ ok: true, job, printer: (pr && pr.info) || name, saved });
   } catch (e) {
     console.error('[print] bảng kê lỗi:', e.message);
     res.status(400).json({ error: e.message });
@@ -455,8 +473,9 @@ router.post('/print/handover/print', async (req, res) => {
     const pdf = await require('../../services/pagePdf').render('/staff/print/handover/doc?pdf=1&t=' + token, req.get('cookie'));
     const title = `Biên bản bàn giao ${data.buyer.name.slice(0, 60)} (${req.user.full_name})`;
     const job = await printers.printFile(name, { mimetype: 'application/pdf', buffer: Buffer.from(pdf), originalname: title }, { copies, fit: false, title });
+    const saved = await archive.save('handover', [data.order, data.buyer.name].filter(Boolean).join(' - '), pdf, { unique: !data.order });
     console.log(`[print] ${req.user.full_name} in biên bản bàn giao "${data.buyer.name}" (${data.order}) ra ${name} × ${copies} (job ${job})`);
-    res.json({ ok: true, job, copies, printer: (pr && pr.info) || name });
+    res.json({ ok: true, job, copies, printer: (pr && pr.info) || name, saved });
   } catch (e) {
     console.error('[print] biên bản bàn giao lỗi:', e.message);
     res.status(400).json({ error: e.message });
