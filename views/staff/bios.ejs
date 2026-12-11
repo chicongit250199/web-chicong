@@ -56,6 +56,10 @@
         <input x-ref="libq" type="search" x-model="lib.q" class="input flex-1 py-1.5 text-sm" placeholder="Tìm mã main / mã máy, VD LA-K491P, X415MA, 15-3567…">
         <button class="btn-primary px-3 py-1.5 text-sm" :disabled="lib.loading">Tìm</button>
       </form>
+      <label class="flex items-center gap-1 text-sm text-slate-500">Xếp
+        <select class="input w-auto py-1.5 text-sm" :value="lib.sort" @change="libSetSort($event.target.value)">
+          <template x-for="(l, k) in LIB_SORTS" :key="k"><option :value="k" :selected="lib.sort === k" x-text="l"></option></template>
+        </select></label>
       <button type="button" class="btn-secondary px-3 py-1.5 text-sm" @click="lib.open = false">Đóng</button>
     </div>
     <div class="flex flex-wrap items-center gap-1 px-3 py-2 text-sm" x-show="!lib.q || !lib.items.length && !lib.loading">
@@ -67,12 +71,12 @@
     <p x-show="lib.loading" class="px-3 py-2 text-sm text-slate-500">Đang đọc Data Server…</p>
     <p x-show="!lib.loading && !lib.err && !lib.items.length" class="px-3 py-2 text-sm text-slate-500" x-text="lib.q ? 'Không thấy file nào khớp.' : 'Thư mục trống.'"></p>
     <ul class="max-h-96 divide-y divide-slate-100 overflow-y-auto text-sm dark:divide-slate-800" x-show="!lib.loading">
-      <template x-for="it in lib.items" :key="it.rel"><li>
+      <template x-for="it in libSorted()" :key="it.rel"><li>
         <button type="button" class="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-brand-50 disabled:opacity-50 dark:hover:bg-slate-800" :disabled="!!lib.opening" @click="libPick(it)">
           <span class="shrink-0" :class="it.dir ? 'text-amber-600' : 'text-slate-400'" x-text="it.dir ? '📁' : '📄'"></span>
           <span class="min-w-0 flex-1"><span class="block truncate" :class="it.dir && 'font-medium'" x-text="it.name"></span>
             <span x-show="lib.q && it.folder" class="block truncate text-xs text-slate-400" x-text="it.folder"></span></span>
-          <span class="shrink-0 text-xs text-slate-500" x-text="lib.opening === it.rel ? 'Đang mở…' : it.dir ? (it.n ? it.n + ' file' : '') : size(it.size) + ' · ' + ago(it.mtime)"></span>
+          <span class="shrink-0 text-xs text-slate-500" x-text="lib.opening === it.rel ? 'Đang mở…' : it.dir ? (it.n ? it.n + ' file · ' : '') + ago(it.mtime) : size(it.size) + ' · ' + ago(it.mtime)"></span>
         </button></li></template>
     </ul>
     <p class="border-t border-slate-200 px-3 py-1.5 text-xs text-slate-500 dark:border-slate-700">Bấm file để mở làm "file đang làm" — web chép ra bản riêng, file trên Data Server không bị sửa.</p>

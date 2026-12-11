@@ -86,7 +86,7 @@ router.get('/bios/lib', async (req, res) => {
   try {
     const root = biosRoot(), q = String(req.query.q || '').trim().slice(0, 100);
     if (q) {
-      const r = await lib.search(q, { under: root, withSkipped: true, limit: 200 });
+      const r = await lib.search(q, { under: root, withSkipped: true, limit: 500 });
       return res.json({ root, q, total: r.total, items: r.items.map(it => ({ dir: !!it.dir, rel: it.rel, name: it.name, size: it.size, n: it.n, mtime: it.mtime, folder: it.folder })) });
     }
     const dir = String(req.query.dir || root);

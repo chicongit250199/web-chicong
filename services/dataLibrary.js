@@ -126,8 +126,18 @@ async function listDir(rel) {
   for (const e of ents) {
     if (HIDE.test(e.name)) continue;
     const c = r.rel + '/' + e.name;
-    if (e.isDirectory()) out.push({ dir: true, rel: c, name: e.name });
+    if (e.isDirectory()) { const st = await fs.promises.stat(path.join(r.abs, e.name)).catch(() => null); out.push({ dir: true, rel: c, name: e.name, mtime: st ? st.mtimeMs : 0 }); }
     else if (e.isFile()) { const st = await fs.promises.stat(path.join(r.abs, e.name)).catch(() => null); if (st) out.push({ rel: c, name: e.name, size: st.size, mtime: st.mtimeMs, kind: kindOf(c) }); }
+  }
+  // ngày của thư mục = file mới nhất bên trong (theo chỉ mục; ngày thư mục trên ổ đổi khi chép dữ liệu nên không đáng tin)
+  if (idx && out.some(e => e.dir)) {
+    const newest = new Map(), pre = r.rel + '/', depth = r.rel.split('/').length + 1;
+    for (const f of idx.files) {
+      if (!f.rel.startsWith(pre)) continue;
+      const d = f.rel.split('/').slice(0, depth).join('/');
+      if (d !== f.rel && f.mtime > (newest.get(d) || 0)) newest.set(d, f.mtime);
+    }
+    out.forEach(e => { if (e.dir && newest.has(e.rel)) e.mtime = newest.get(e.rel); });
   }
   out.sort((a, b) => (b.dir ? 1 : 0) - (a.dir ? 1 : 0) || a.name.localeCompare(b.name, 'vi', { numeric: true }));
   return { rel: r.rel, items: out };

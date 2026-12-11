@@ -92,9 +92,24 @@ window.biosPage = function (o) {
       window.dispatchEvent(new CustomEvent('bios-clear', { detail: { id: id } }));
     },
     // ---- Chọn file trên Data Server (thư mục BIOS, cả BIOS BACKUP) ----
-    lib: { open: false, dir: '', root: '', q: '', items: [], total: 0, loading: false, err: '', opening: '' },
+    lib: { open: false, dir: '', root: '', q: '', items: [], total: 0, loading: false, err: '', opening: '', sort: 'new' },
+    LIB_SORTS: { new: 'Mới nhất', old: 'Cũ nhất', name: 'Tên A→Z', namez: 'Tên Z→A', big: 'Lớn nhất', small: 'Nhỏ nhất' },
+    // thư mục luôn đứng trên, rồi xếp theo lựa chọn (mặc định ngày sửa mới nhất); nhớ lựa chọn trên máy
+    libSorted: function () {
+      var k = this.lib.sort, byName = function (a, b) { return a.name.localeCompare(b.name, 'vi', { numeric: true }); };
+      var cmp = {
+        new: function (a, b) { return (b.mtime || 0) - (a.mtime || 0) || byName(a, b); },
+        old: function (a, b) { return (a.mtime || 0) - (b.mtime || 0) || byName(a, b); },
+        name: byName, namez: function (a, b) { return byName(b, a); },
+        big: function (a, b) { return (b.size || 0) - (a.size || 0) || byName(a, b); },
+        small: function (a, b) { return (a.size || 0) - (b.size || 0) || byName(a, b); },
+      }[k] || byName;
+      return this.lib.items.slice().sort(function (a, b) { return (b.dir ? 1 : 0) - (a.dir ? 1 : 0) || cmp(a, b); });
+    },
+    libSetSort: function (k) { this.lib.sort = k; try { localStorage.setItem('bios_lib_sort', k); } catch (e) { /* */ } },
     libShow: function () {
       this.lib.open = true;
+      try { var k = localStorage.getItem('bios_lib_sort'); if (k && this.LIB_SORTS[k]) this.lib.sort = k; } catch (e) { /* */ }
       if (!this.lib.items.length && !this.lib.loading) this.libLoad('');
       var self = this; this.$nextTick(function () { var i = self.$refs.libq; if (i) i.focus(); });
     },
