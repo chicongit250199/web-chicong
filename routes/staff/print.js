@@ -270,9 +270,8 @@ router.post('/print/ship', async (req, res) => {
     const pdf = await require('../../services/pagePdf').render('/staff/print/ship/label?' + q, req.get('cookie'));
     const title = `Phiếu gửi hàng ${l.to_name} (${req.user.full_name})`;
     const job = await printers.printFile(name, { mimetype: 'application/pdf', buffer: Buffer.from(pdf), originalname: title }, { copies, fit: false, title });
-    const saved = await archive.save('ship', [l.to_name, l.to_phone].filter(Boolean).join(' - '), pdf, { unique: true });
     console.log(`[print] ${req.user.full_name} in phiếu gửi hàng "${l.to_name}" ra ${name} × ${copies}`);
-    res.json({ ok: true, job, copies, printer: (pr && pr.info) || name, ship: shipInfo(), saved });
+    res.json({ ok: true, job, copies, printer: (pr && pr.info) || name, ship: shipInfo() });
   } catch (e) {
     console.error('[print] phiếu gửi hàng lỗi:', e.message);
     res.status(400).json({ error: e.message });
@@ -482,6 +481,24 @@ router.post('/print/handover/print', async (req, res) => {
   } finally {
     handoverDrafts.delete(token);
   }
+});
+
+// ---------- PDF đã lưu (in ra máy A4 → \\192.168.1.199\Data\PDF\<nhóm>\<tháng>) ----------
+router.get('/print/pdf', async (req, res) => {
+  res.locals.nav = 'print';
+  const q = String(req.query.q || '').trim().slice(0, 100);
+  const month = /^\d{4}-\d{2}$/.test(req.query.m || '') ? req.query.m : '';
+  const group = String(req.query.g || '').slice(0, 100);
+  const r = await archive.list({ group, month, q });
+  res.render('staff/print_pdf', { title: 'PDF đã lưu', q, month, group, r });
+});
+router.get('/print/pdf/file', (req, res) => {
+  const abs = archive.resolve(req.query.p);
+  if (!abs) return res.status(404).send('Không thấy file');
+  const name = abs.split('/').pop();
+  if (req.query.dl) res.attachment(name);
+  else res.set('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(name)}`);
+  res.sendFile(abs, { headers: { 'Cache-Control': 'private, no-cache' } });
 });
 
 router.post('/print/jobs/:id/cancel', async (req, res) => {

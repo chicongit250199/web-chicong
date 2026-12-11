@@ -1,0 +1,55 @@
+<%- include('../app/_top') %>
+<%# Hợp đồng - In → PDF đã lưu: bản PDF tự lưu khi in ra máy A4 (services/printArchive.js), đọc thẳng \\192.168.1.199\Data\PDF %>
+<%
+  const fsize = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+  const link = (o) => { const u = new URLSearchParams(); const v = Object.assign({ g: group, m: month, q }, o);
+    Object.keys(v).forEach(k => { if (v[k]) u.set(k, v[k]); }); const s = u.toString(); return '/staff/print/pdf' + (s ? '?' + s : ''); };
+  const fileUrl = (rel, dl) => '/staff/print/pdf/file?p=' + encodeURIComponent(rel) + (dl ? '&dl=1' : '');
+  const monthLabel = m => m.slice(5, 7) + '/' + m.slice(0, 4);
+  const when = t => fmt.datetime(new Date(t).toISOString());
+%>
+<div class="page-title"><h1><%- icon('printer', 'h-6 w-6 text-brand-600') %>Hợp đồng - In</h1></div>
+<%- include('_print_tabs', { printTab: 'pdf' }) %>
+
+<form method="get" action="/staff/print/pdf" class="card mb-4 flex flex-wrap items-end gap-3">
+  <% if (group) { %><input type="hidden" name="g" value="<%= group %>"><% } %>
+  <label class="block min-w-0 flex-1"><span class="label">Tìm theo tên file (mã phiếu, tên khách…)</span>
+    <input name="q" value="<%= q %>" class="input" maxlength="100" placeholder="VD: HD-0012, Nguyễn Văn A" autocomplete="off"></label>
+  <label class="block"><span class="label">Tháng</span>
+    <select name="m" class="input" @change="$el.form.submit()">
+      <option value="">Tất cả</option>
+      <% r.months.forEach(m => { %><option value="<%= m %>" <%= m === month ? 'selected' : '' %>><%= monthLabel(m) %></option><% }) %>
+    </select></label>
+  <button class="btn-primary"><%- icon('search', 'h-4 w-4') %>Tìm</button>
+  <p class="w-full text-xs text-slate-500">Mỗi lần in hóa đơn thanh toán, hợp đồng, biên bản, bảng kê, báo giá ra máy in A4 (HP P2035), web tự lưu 1 bản PDF vào Data Server <span class="font-mono">\\192.168.1.199\Data\PDF</span>. In lại cùng ngày thì giữ bản mới nhất.</p>
+</form>
+
+<div class="mb-4 flex flex-wrap gap-2">
+  <a href="<%= link({ g: '' }) %>" class="rounded-full px-3 py-1.5 text-sm font-medium <%= !group ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300' %>">Tất cả</a>
+  <% r.groups.forEach(g => { %>
+    <a href="<%= link({ g: g.dir }) %>" class="rounded-full px-3 py-1.5 text-sm font-medium <%= group === g.dir ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300' %>"><%= g.label %></a>
+  <% }) %>
+</div>
+
+<section class="card">
+  <% if (r.error) { %>
+    <p class="py-6 text-center text-sm text-red-600"><%= r.error %></p>
+  <% } else if (!r.items.length) { %>
+    <p class="py-6 text-center text-sm text-slate-500"><%= q || month || group ? 'Không có file nào khớp.' : 'Chưa có PDF nào — in phiếu ra máy in A4 thì web tự lưu.' %></p>
+  <% } else { %>
+    <p class="mb-2 text-xs text-slate-500"><%= r.total %> file<%= r.total > r.items.length ? ' · hiện ' + r.items.length + ' file mới nhất, lọc theo tháng / tìm tên để xem file cũ hơn' : '' %></p>
+    <ul class="divide-y divide-slate-100 dark:divide-slate-800">
+      <% r.items.forEach(it => { %>
+        <li class="flex items-start gap-3 py-2.5">
+          <span class="mt-0.5 shrink-0 text-red-600"><%- icon('receipt', 'h-4 w-4') %></span>
+          <div class="min-w-0 flex-1">
+            <a href="<%= fileUrl(it.rel) %>" target="_blank" rel="noopener" class="break-words font-medium text-brand-600 hover:underline"><%= it.name.replace(/\.pdf$/i, '') %></a>
+            <p class="mt-0.5 text-xs text-slate-500"><% if (!group) { %><span class="badge-gray mr-1"><%= it.label %></span><% } %>lưu <%= when(it.mtime) %> · <%= fsize(it.size) %></p>
+          </div>
+          <a href="<%= fileUrl(it.rel, true) %>" class="inline-grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-brand-600 dark:hover:bg-slate-800" title="Tải về"><%- icon('download', 'h-4 w-4') %></a>
+        </li>
+      <% }) %>
+    </ul>
+  <% } %>
+</section>
+<%- include('../app/_bottom') %>

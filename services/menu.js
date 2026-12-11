@@ -71,6 +71,7 @@ const EXTRAS = [
   { label: 'Hợp đồng mua bán', parent: 'Hợp đồng - In', href: '/staff/print/contract', icon: 'edit', kw: 'hop dong mua ban thu mua may cu', roles: ['staff', 'manager'] },
   { label: 'Bảng kê mua hàng', parent: 'Hợp đồng - In', href: '/staff/print/purchase-list', icon: 'list', kw: 'bang ke thu mua khong hoa don 02/tndn 01/tndn cong ty thue', roles: ['staff', 'manager'] },
   { label: 'Biên bản bàn giao', parent: 'Hợp đồng - In', href: '/staff/print/handover', icon: 'check', kw: 'bien ban ban giao hang hoa cong ty giao nhan', roles: ['staff', 'manager'] },
+  { label: 'PDF đã lưu', parent: 'Hợp đồng - In', href: '/staff/print/pdf', icon: 'archive', kw: 'pdf da luu hoa don thanh toan hop dong bien ban bang ke bao gia data server', roles: ['staff', 'manager'] },
   { label: 'Phiếu gửi hàng', parent: 'Hợp đồng - In', href: '/staff/print', icon: 'box', kw: 'phieu gui hang ship', roles: ['staff', 'manager'] },
   { label: 'In tài liệu', parent: 'Hợp đồng - In', href: '/staff/print#file', icon: 'upload', kw: 'in file pdf anh', roles: ['staff', 'manager'] },
   { label: 'Giáo trình sửa main', parent: 'Đào tạo - HTKT', href: '/staff/training?tab=course', icon: 'book', kw: 'giao trinh hoc sua main tu tro mosfet nguon xung bios', roles: ['staff', 'manager', 'trainee'] },

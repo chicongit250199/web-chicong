@@ -10,12 +10,18 @@ const MOUNT = process.env.DATA_MOUNT || '/srv/data';
 const ROOT = process.env.PRINT_ARCHIVE_DIR || (process.env.BACKUP_DISABLED === 'true' ? '' : path.join(MOUNT, 'chia-se', 'PDF'));
 const SHARE = '\\\\192.168.1.199\\Data\\PDF';
 
-// loại phiếu → thư mục nhóm (không dấu cho đồng bộ với các thư mục khác trên Data Server)
+// loại phiếu → thư mục nhóm (không dấu cho đồng bộ với các thư mục khác trên Data Server).
+// Không lưu: phiếu nhận máy, phiếu gửi hàng (chủ không cần).
 const GROUPS = {
   sale: 'Hoa don thanh toan', return: 'Hoa don thanh toan',
-  intake: 'Phieu nhan may', quote: 'Bao gia Build PC',
+  quote: 'Bao gia Build PC',
   contract: 'Hop dong mua ban', handover: 'Bien ban ban giao',
-  purchase: 'Bang ke mua hang', ship: 'Phieu gui hang',
+  purchase: 'Bang ke mua hang',
+};
+// thư mục nhóm → tên hiện trên web (thứ tự hiện)
+const LABELS = {
+  'Hoa don thanh toan': 'Hóa đơn thanh toán', 'Hop dong mua ban': 'Hợp đồng mua bán', 'Bien ban ban giao': 'Biên bản bàn giao',
+  'Bang ke mua hang': 'Bảng kê mua hàng', 'Bao gia Build PC': 'Báo giá Build PC',
 };
 
 function mounted() {
@@ -58,4 +64,43 @@ async function save(kind, name, pdf, { unique = false } = {}) {
   }
 }
 
-module.exports = { save, GROUPS, ROOT };
+// ---- Xem trên web (Hợp đồng - In → PDF đã lưu): đọc thẳng thư mục, gồm cả file người khác chép vào qua Samba ----
+const norm = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
+const dirs = async p => (await fs.promises.readdir(p, { withFileTypes: true }).catch(() => [])).filter(e => e.isDirectory()).map(e => e.name);
+
+async function list({ group = '', month = '', q = '', limit = 300 } = {}) {
+  if (!ROOT) return { error: 'Máy chủ thử không lưu PDF', items: [], months: [], groups: [] };
+  if (!mounted() || !fs.existsSync(ROOT)) return { error: 'Data Server chưa gắn', items: [], months: [], groups: [] };
+  const all = await dirs(ROOT);
+  const groups = Object.keys(LABELS).filter(g => all.includes(g)).concat(all.filter(g => !LABELS[g]).sort())
+    .map(g => ({ dir: g, label: LABELS[g] || g }));
+  const words = norm(q).split(/\s+/).filter(Boolean);
+  const items = []; const months = new Set();
+  for (const g of groups) {
+    if (group && g.dir !== group) continue;
+    for (const m of await dirs(path.join(ROOT, g.dir))) {
+      months.add(m);
+      if (month && m !== month) continue;
+      const ents = await fs.promises.readdir(path.join(ROOT, g.dir, m), { withFileTypes: true }).catch(() => []);
+      for (const e of ents) {
+        if (!e.isFile() || !/\.pdf$/i.test(e.name)) continue;
+        if (words.length && !words.every(w => norm(e.name).includes(w))) continue;
+        const st = await fs.promises.stat(path.join(ROOT, g.dir, m, e.name)).catch(() => null);
+        if (st) items.push({ group: g.dir, label: g.label, month: m, name: e.name, size: st.size, mtime: st.mtimeMs, rel: [g.dir, m, e.name].join('/') });
+      }
+    }
+  }
+  items.sort((a, b) => b.mtime - a.mtime);
+  return { items: items.slice(0, limit), total: items.length, groups, months: [...months].sort().reverse() };
+}
+
+// đường dẫn tương đối an toàn trong ROOT (đúng 3 cấp: nhóm/tháng/file.pdf) → đường dẫn tuyệt đối
+function resolve(rel) {
+  if (!ROOT) return null;
+  const parts = String(rel || '').split('/');
+  if (parts.length !== 3 || parts.some(x => !x || x === '.' || x === '..' || x.includes('\\')) || !/\.pdf$/i.test(parts[2])) return null;
+  const abs = path.join(ROOT, ...parts);
+  try { const real = fs.realpathSync(abs); if (!real.startsWith(fs.realpathSync(ROOT) + path.sep) || !fs.statSync(real).isFile()) return null; return real; } catch { return null; }
+}
+
+module.exports = { save, list, resolve, GROUPS, LABELS, ROOT };
