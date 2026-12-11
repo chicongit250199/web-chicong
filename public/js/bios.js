@@ -288,7 +288,7 @@ window.biosPage = function (o) {
     },
     // ---- BIOS VGA ----
     VGA_FIELDS: [['tdp', 'TDP', 'W'], ['tdc', 'TDC', 'A'], ['max_power', 'Công suất tối đa', 'W'], ['power_limit_pct', 'Giới hạn OD', '%'], ['tjmax', 'Nhiệt tối đa', '°C'], ['shutdown_temp', 'Nhiệt tự tắt', '°C']],
-    vga: { data: null, file: null, forms: [], result: null },
+    vga: { data: null, file: null, forms: [], result: null, cmp: null, cmpBusy: false },
     vgaForm: function (r) {
       if (!r.editable) return null;
       var p = r.polaris, f = {};
@@ -301,9 +301,9 @@ window.biosPage = function (o) {
       var self = this; this.err = '';
       if (!this.needCur()) return;
       var fd = new FormData(form);
-      this.busy = true; this.vga = { data: null, file: null, forms: [], result: null };
+      this.busy = true; this.vga = { data: null, file: null, forms: [], result: null, cmp: null, cmpBusy: false };
       bapi('/staff/bios/vga/read', { method: 'POST', body: fd })
-        .then(function (d) { self.vga = { data: d, file: d.file, forms: d.roms.map(self.vgaForm.bind(self)), result: null }; self.lastJob = d; self.pushFiles(d); })
+        .then(function (d) { self.vga = { data: d, file: d.file, forms: d.roms.map(self.vgaForm.bind(self)), result: null, cmp: null, cmpBusy: false }; self.lastJob = d; self.pushFiles(d); })
         .catch(function (e) { self.err = e.message; })
         .finally(function () { self.busy = false; });
     },
@@ -322,12 +322,36 @@ window.biosPage = function (o) {
       });
     },
     vgaExtract: function (i) { this.vgaPost('/staff/bios/vga/extract', { offset: this.vga.data.roms[i].offset }); },
+    // So sánh ROM đang có (ROM thứ i trong file đang đọc) với file ROM mới → bảng đánh giá; trả về kết quả (null nếu lỗi)
+    vgaCmpPost: function (i, f) {
+      var self = this, fd = new FormData();
+      fd.append('file_id', this.vga.file.id); fd.append('rom', f); fd.append('offset', this.vga.data.roms[i].offset);
+      this.err = ''; this.busy = true; this.vga.cmpBusy = true; this.vga.cmp = null; this.vga.result = null;
+      return bapi('/staff/bios/vga/compare', { method: 'POST', body: fd })
+        .then(function (d) { self.vga.cmp = { ri: i, data: d.compare, name: d.rom_name }; return d.compare; })
+        .catch(function (e) { self.err = e.message; return null; })
+        .finally(function () { self.busy = false; self.vga.cmpBusy = false; });
+    },
+    vgaCompare: function (i) {
+      var f = document.getElementById('vgacmp' + i).files[0];
+      if (!f) { this.err = 'Chọn file ROM mới để so sánh.'; return; }
+      this.vgaCmpPost(i, f);
+    },
     vgaReplace: function (i) {
-      var f = document.getElementById('vgarom' + i).files[0];
+      var self = this, f = document.getElementById('vgarom' + i).files[0];
       if (!f) { this.err = 'Chọn file ROM VGA mới để thay.'; return; }
-      var fd = new FormData();
-      fd.append('rom', f); fd.append('file_id', this.vga.file.id); fd.append('name', this.vga.file.name); fd.append('offset', this.vga.data.roms[i].offset);
-      this.vgaPost('/staff/bios/vga/replace', fd);
+      this.vgaCmpPost(i, f).then(function (c) {
+        if (!c) return;
+        var ask = c.verdict === 'ok' ? Promise.resolve(true)
+          : uiConfirm(c.verdict === 'bad' ? 'ROM mới có ' + c.bad + ' điểm NGUY HIỂM (xem bảng so sánh) — nạp vào có thể mất hình. Vẫn thay?'
+            : 'ROM mới có ' + c.warn + ' điểm cần lưu ý (xem bảng so sánh). Vẫn thay?', { tone: c.verdict === 'bad' ? 'danger' : 'warning', ok: 'Vẫn thay' });
+        ask.then(function (ok) {
+          if (!ok) return;
+          var fd = new FormData();
+          fd.append('rom', f); fd.append('file_id', self.vga.file.id); fd.append('name', self.vga.file.name); fd.append('offset', self.vga.data.roms[i].offset);
+          self.vgaPost('/staff/bios/vga/replace', fd);
+        });
+      });
     },
     setTab: function (t) {
       this.tab = t; this.err = ''; history.replaceState(null, '', '?tab=' + t);

@@ -16,7 +16,7 @@ AMD_NAMES = {
 }
 NV_FAMILY = [
     ((0x0FC0, 0x12BF), "Kepler (GTX 6xx/7xx)", "old"),
-    ((0x1340, 0x143F), "Maxwell (GTX 750/9xxM)", "old"),
+    ((0x1340, 0x143F), "Maxwell (GTX 750/9xx)", "old"),
     ((0x15F0, 0x15FF), "Pascal (Tesla/Quadro)", "signed"),
     ((0x1617, 0x17FF), "Maxwell (GTX 9xx)", "old"),
     ((0x1B00, 0x1DFF), "Pascal (GTX 10xx / MX)", "signed"),
@@ -212,7 +212,7 @@ def describe(data):
                 t = atom_tables(rom)
                 item["bootup"] = t["bootup"] if t else None
         out.append(item)
-    return {"roms": out, "size": len(data), "embedded": bool(out) and (out[0]["offset"] > 0x10000 or len(data) >= 2 * 1024 * 1024)}
+    return {"roms": out, "size": len(data), "embedded": bool(out) and data[:4] != b"NVGI" and (out[0]["offset"] > 0x10000 or len(data) >= 2 * 1024 * 1024)}
 
 
 def _clamp_check(key, val):
@@ -298,3 +298,205 @@ def replace(data, offset, new_rom):
     out = bytearray(data)
     out[offset:offset + c["length"]] = rom + b"\xff" * (c["length"] - len(rom))
     return bytes(out), warnings
+
+
+# ---------- So sánh 2 ROM VGA trước khi nạp ----------
+NV_MEM = {0: "DDR2", 1: "DDR3", 2: "GDDR3", 3: "GDDR5", 6: "HBM2", 9: "GDDR6"}
+AMD_MEM_VENDOR = {1: "Samsung", 2: "Infineon", 3: "Elpida", 4: "Etron", 5: "Nanya", 6: "Hynix", 7: "Mosel", 8: "Winbond", 9: "ESMT", 0xF: "Micron"}
+AMD_MEM_TYPE = {0x30: "DDR3", 0x40: "GDDR4", 0x50: "GDDR5", 0x60: "GDDR6", 0x80: "HBM"}
+PN_VENDOR = (("K4", "Samsung"), ("H5", "Hynix"), ("H56", "Hynix"), ("MT", "Micron"), ("D9", "Micron"), ("EDW", "Elpida"), ("EDJ", "Elpida"))
+SUBSYS = {0x1043: "ASUS", 0x1462: "MSI", 0x1458: "Gigabyte", 0x3842: "EVGA", 0x19DA: "Zotac", 0x1569: "Palit", 0x1B4C: "KFA2/Galax",
+          0x10B0: "Gainward", 0x174B: "Sapphire", 0x1682: "XFX", 0x148C: "PowerColor", 0x1849: "ASRock", 0x7377: "Colorful",
+          0x10DE: "NVIDIA (mẫu chuẩn)", 0x1002: "AMD (mẫu chuẩn)", 0x1028: "Dell", 0x103C: "HP", 0x17AA: "Lenovo", 0x1025: "Acer",
+          0x1558: "Clevo", 0x152D: "Quanta", 0x1D05: "Tongfang", 0x144D: "Samsung", 0x1179: "Toshiba", 0x104D: "Sony", 0x1B0A: "Pegatron"}
+
+
+def _bit_tokens(rom):
+    bit = rom.find(b"\xff\xb8BIT\x00")
+    if bit == -1 or bit + 12 > len(rom):
+        return {}
+    hs, ts, n = rom[bit + 8], rom[bit + 9], rom[bit + 10]
+    out = {}
+    for i in range(min(n, 64)):
+        t = bit + hs + i * ts
+        if t + 6 > len(rom):
+            break
+        out.setdefault(chr(rom[t]), (rom[t + 1], u16(rom, t + 4)))
+    return out
+
+
+def nv_straps(rom):
+    """Bảng strap RAM (BIT 'M' → bảng M0203): loại RAM cho từng strap 0-15; None = strap bỏ trống (không hỗ trợ)."""
+    ver, ptr = _bit_tokens(rom).get("M", (0, 0))
+    if ver != 2 or not ptr or ptr + 5 > len(rom):
+        return None
+    tbl = u16(rom, ptr + 3)
+    if not tbl or tbl + 4 > len(rom) or rom[tbl] != 0x10:
+        return None
+    hdr, ln, cnt = rom[tbl + 1], rom[tbl + 2], rom[tbl + 3]
+    if not ln or cnt > 16:
+        return None
+    out = []
+    for i in range(cnt):
+        e = tbl + hdr + i * ln
+        if e >= len(rom):
+            break
+        t = rom[e] & 0x0F
+        out.append(None if t == 0x0F else NV_MEM.get(t, f"loại {t}"))
+    return out
+
+
+def amd_memory(rom):
+    """Danh sách RAM ROM AMD hỗ trợ (bảng VRAM_Info): [{vendor, pn, type}]."""
+    t = atom_tables(rom)
+    out = []
+    if t and t["master_data"] + 4 + 29 * 2 <= len(rom):
+        vi = u16(rom, t["master_data"] + 4 + 28 * 2)
+        if vi and vi + 20 < len(rom) and (rom[vi + 2], rom[vi + 3]) in ((2, 1), (2, 2)):
+            p, end = vi + 20, vi + u16(rom, vi)
+            for _ in range(min(rom[vi + 16], 16)):
+                sz = u16(rom, p + 4) if p + 6 <= len(rom) else 0
+                if sz < 45 or p + sz > min(end, len(rom)):
+                    break
+                pn = rom[p + 44:p + sz].split(b"\0")[0].decode("ascii", "replace").strip()
+                out.append({"vendor": AMD_MEM_VENDOR.get(rom[p + 28] & 0xF, "?"), "pn": pn, "type": AMD_MEM_TYPE.get(rom[p + 11], f"{rom[p + 11]:02X}")})
+                p += sz
+    if not out:  # đời khác (Navi…): dò mã chip RAM trong ROM
+        for m in sorted(set(re.findall(rb"(?:K4[GZU]|H5G|H56|MT61|MT51|EDW)[0-9A-Z]{6,12}", rom))):
+            out.append({"vendor": "?", "pn": m.decode(), "type": "?"})
+    for m in out:
+        if m["vendor"] == "?":
+            m["vendor"] = next((v for p, v in sorted(PN_VENDOR, key=lambda x: -len(x[0])) if m["pn"].startswith(p)), "?")
+    return out
+
+
+def rom_profile(data, offset=None):
+    chains = find_roms(data)
+    c = chains[0] if offset is None and chains else next((c for c in chains if c["offset"] == offset), None)
+    if not c:
+        raise ValueError("Không thấy ROM VGA " + ("ở vị trí này" if offset is not None else "trong file") + " (phải bắt đầu bằng 55 AA / PCIR)")
+    first = c["images"][0]
+    rom = data[c["offset"]:c["offset"] + first["length"]]
+    p = {"offset": c["offset"], "length": c["length"], "file_size": len(data), "vendor": first["vendor"], "device": first["device"],
+         "chip": f"{first['vendor']:04X}:{first['device']:04X}", "gop": any(i["code_type"] == 3 for i in c["images"]),
+         "checksum_ok": all(i["checksum_ok"] is not False for i in c["images"]), "nvgi": data[:4] == b"NVGI",
+         "subsys": None, "version": None, "name": None, "mem": None, "clocks": None}
+    if first["vendor"] == 0x10DE:
+        fam, _ = nv_family(first["device"])
+        nv = nv_info(rom)
+        sub = None
+        if data[:4] == b"NVGI" and len(data) >= 0x10:
+            sub = (u16(data, 0x0C), u16(data, 0x0E))
+        elif rom[0x54:0x58] != b"PMID" and len(rom) >= 0x58:
+            sub = (u16(rom, 0x54), u16(rom, 0x56))
+        p.update(family=fam, version=nv["version"], name=" · ".join(nv["names"][:2]) or None, mem=nv_straps(rom), mem_kind="nv",
+                 subsys=sub if sub and sub[0] not in (0, 0xFFFF) else None)
+    else:
+        t = atom_tables(rom)
+        p.update(family=AMD_NAMES.get(first["device"], "AMD"), name=t["bootup"] if t else None, mem=amd_memory(rom), mem_kind="amd")
+        if t:
+            s = (u16(rom, t["header"] + 24), u16(rom, t["header"] + 26))
+            p["subsys"] = s if s[0] not in (0, 0xFFFF) else None
+        pp = polaris_pp(rom)
+        if pp and "values" in pp:
+            v = pp["values"]
+            p["clocks"] = {"gpu": max((s["mhz"] for s in v["sclk"]), default=None), "mem": max((s["mhz"] for s in v["mclk"]), default=None),
+                           "tdp": v.get("tdp"), "max_power": v.get("max_power")}
+    if p["subsys"]:
+        p["subsys_name"] = f"{SUBSYS.get(p['subsys'][0], 'hãng ' + format(p['subsys'][0], '04X'))} ({p['subsys'][0]:04X}:{p['subsys'][1]:04X})"
+    return p
+
+
+def _fmt_mem(p):
+    if p["mem"] is None or p["mem"] == []:
+        return "không đọc được"
+    if p["mem_kind"] == "nv":
+        used = [f"{i}:{t}" for i, t in enumerate(p["mem"]) if t]
+        return "strap " + ", ".join(used) if used else "trống"
+    return ", ".join(f"{m['pn'] or '(mặc định)'} {m['vendor']}" for m in p["mem"])
+
+
+def compare(old, new, offset=None):
+    """old = ROM đang có trên card (hoặc BIOS laptop chứa ROM VGA ở offset), new = ROM định nạp.
+    Trả về {old, new, checks:[{level: ok|warn|bad|info, item, old, new, note}], verdict}."""
+    a, b = rom_profile(old, offset), rom_profile(new)
+    if b["offset"] != 0 and not b["nvgi"]:
+        raise ValueError("File ROM mới không bắt đầu bằng ROM VGA — có thể là cả file BIOS laptop, hãy tách ROM VGA ra trước")
+    checks = []
+
+    def add(level, item, va, vb, note=""):
+        checks.append({"level": level, "item": item, "old": va if va is not None else "—", "new": vb if vb is not None else "—", "note": note})
+
+    same_chip = (a["vendor"], a["device"]) == (b["vendor"], b["device"])
+    add("ok" if same_chip else "bad", "Chip GPU (mã PCI)", f"{a['chip']} {a['family']}", f"{b['chip']} {b['family']}",
+        "" if same_chip else "Khác chip — nạp vào card không nhận / mất hình. KHÔNG nạp.")
+
+    if a["subsys"] and b["subsys"]:
+        same = a["subsys"] == b["subsys"]
+        add("ok" if same else "warn", "Hãng / mẫu card (subsystem)", a["subsys_name"], b["subsys_name"],
+            "" if same else "ROM của mẫu card khác (cross-flash): cổng xuất hình, quạt, mức nguồn có thể khác → mất cổng HDMI/DP, quạt chạy sai. "
+            + ("nvflash sẽ báo lệch ID, phải nạp bằng nvflash -6." if a["vendor"] == 0x10DE else "Chỉ nạp khi chắc 2 card cùng thiết kế mạch."))
+    else:
+        add("info", "Hãng / mẫu card (subsystem)", a.get("subsys_name"), b.get("subsys_name"), "Không đọc được ở một bên — tự đối chiếu tên card.")
+
+    # RAM
+    if a["mem"] and b["mem"] and a["mem_kind"] == b["mem_kind"] == "nv":
+        sa = {i: t for i, t in enumerate(a["mem"]) if t}
+        sb = {i: t for i, t in enumerate(b["mem"]) if t}
+        miss = [i for i in sa if i not in sb]
+        diff = [i for i in sa if i in sb and sa[i] != sb[i]]
+        if not miss and not diff:
+            lvl, note = "ok", "ROM mới hỗ trợ đủ các strap RAM của ROM gốc."
+        elif len(miss) + len(diff) == len(sa):
+            lvl, note = "bad", "ROM mới không hỗ trợ strap RAM nào của ROM gốc — RAM trên card sẽ không chạy (treo, sọc màn hình). KHÔNG nạp."
+        else:
+            lvl = "warn"
+            note = (f"ROM mới thiếu strap {', '.join(map(str, miss))}" if miss else "") + \
+                   (("; " if miss else "") + f"strap {', '.join(map(str, diff))} khác loại RAM" if diff else "") + \
+                   " — nếu card đang chạy strap đó (xem nvflash --version hoặc GPU-Z / mã chip RAM trên card) thì RAM sẽ lỗi."
+        add(lvl, "RAM hỗ trợ (strap)", _fmt_mem(a), _fmt_mem(b), note)
+    elif a["mem"] and b["mem"] and a["mem_kind"] == b["mem_kind"] == "amd":
+        pa = {m["pn"] for m in a["mem"] if m["pn"]}
+        pb = {m["pn"] for m in b["mem"] if m["pn"]}
+        miss = sorted(pa - pb)
+        if not miss:
+            lvl, note = "ok", "ROM mới hỗ trợ đủ các chip RAM của ROM gốc."
+        elif pa and not (pa & pb):
+            lvl, note = "bad", "ROM mới không hỗ trợ chip RAM nào của ROM gốc — RAM trên card sẽ không chạy (treo, sọc, màn hình đen). KHÔNG nạp."
+        else:
+            lvl, note = "warn", f"ROM mới thiếu {', '.join(miss)} — đối chiếu mã in trên chip RAM của card: card dùng chip này thì không nạp."
+        add(lvl, "Chip RAM hỗ trợ", _fmt_mem(a), _fmt_mem(b), note)
+    else:
+        add("info", "RAM hỗ trợ", _fmt_mem(a), _fmt_mem(b), "Không đọc được bảng RAM ở một bên — tự đối chiếu mã chip RAM trên card.")
+
+    add("ok" if b["checksum_ok"] else "bad", "Checksum ROM mới", "đúng" if a["checksum_ok"] else "SAI", "đúng" if b["checksum_ok"] else "SAI",
+        "" if b["checksum_ok"] else "ROM mới hỏng hoặc đã bị sửa dở. KHÔNG nạp.")
+
+    if a["gop"] and not b["gop"]:
+        add("warn", "Phần UEFI (GOP)", "có", "không có", "Máy tắt CSM / bật Secure Boot sẽ không lên hình lúc khởi động (vào Windows mới có hình).")
+    else:
+        add("ok", "Phần UEFI (GOP)", "có" if a["gop"] else "không", "có" if b["gop"] else "không")
+
+    if a["offset"] == 0 or a["nvgi"]:  # file gốc là bản dump nguyên chip EEPROM của card (không phải BIOS laptop)
+        if b["file_size"] > a["file_size"]:
+            add("warn", "Dung lượng file", a["file_size"], b["file_size"],
+                "ROM mới lớn hơn bản dump gốc — nếu bản gốc là dump nguyên chip thì không vừa EEPROM (nvflash/amdvbflash sẽ báo).")
+        else:
+            add("ok", "Dung lượng file", a["file_size"], b["file_size"])
+    else:
+        fit = b["length"] <= a["length"]
+        add("ok" if fit else "bad", "Vừa chỗ trong BIOS", a["length"], b["length"], "" if fit else "ROM mới lớn hơn chỗ chứa trong BIOS — không thay được.")
+
+    if a["version"] or b["version"]:
+        add("info", "Phiên bản BIOS", a["version"], b["version"], "Cùng phiên bản." if a["version"] == b["version"] else "")
+    if a["name"] or b["name"]:
+        add("info", "Tên / chuỗi khởi động", a["name"], b["name"])
+    if a["clocks"] and b["clocks"]:
+        f = lambda c: f"GPU {c['gpu']} · RAM {c['mem']} MHz · TDP {c['tdp']} W"
+        add("info", "Xung / công suất", f(a["clocks"]), f(b["clocks"]))
+
+    bad = sum(c["level"] == "bad" for c in checks)
+    warn = sum(c["level"] == "warn" for c in checks)
+    verdict = "bad" if bad else "warn" if warn else "ok"
+    strip = lambda p: {k: p[k] for k in ("chip", "family", "version", "offset", "length", "file_size")}
+    return {"old": strip(a), "new": strip(b), "checks": checks, "verdict": verdict, "bad": bad, "warn": warn}

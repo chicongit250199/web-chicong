@@ -567,12 +567,44 @@
             </div>
           </template>
 
+          <%# So sánh với ROM định nạp (card rời: bản dump từ card ↔ ROM tải về) %>
+          <template x-if="!vga.data.embedded">
+            <div class="space-y-2 border-t border-slate-200 pt-3 dark:border-slate-700">
+              <p class="font-semibold">So sánh với ROM định nạp</p>
+              <p class="text-xs text-slate-500">Chọn ROM mới (tải từ TechPowerUp / trang hãng) để kiểm tra có hợp card này không trước khi nạp: cùng chip, cùng hãng / mẫu card, đủ loại RAM, checksum, phần UEFI, dung lượng.</p>
+              <div class="flex flex-wrap items-end gap-2">
+                <input type="file" :id="'vgacmp' + ri" accept=".rom,.bin,.ROM,.BIN" class="input p-1.5 text-sm sm:w-auto">
+                <button type="button" @click="vgaCompare(ri)" class="btn-secondary" :disabled="busy"><span x-text="busy && vga.cmpBusy ? 'Đang so sánh…' : 'So sánh'"></span></button>
+              </div>
+            </div>
+          </template>
+
           <%# ROM VGA nằm trong BIOS laptop: tách / thay %>
           <template x-if="vga.data.embedded">
             <div class="flex flex-wrap items-end gap-3 border-t border-slate-200 pt-3 dark:border-slate-700">
               <button type="button" @click="vgaExtract(ri)" class="btn-secondary" :disabled="busy"><%- icon('download', 'h-4 w-4') %>Tách ROM VGA ra</button>
               <label class="block"><span class="label">Thay bằng ROM VGA khác (cùng chip)</span><input type="file" :id="'vgarom' + ri" accept=".rom,.bin,.ROM,.BIN" class="input p-1.5 text-sm"></label>
               <button type="button" @click="vgaReplace(ri)" class="btn-secondary" :disabled="busy">Thay & tải BIOS</button>
+              <p class="w-full text-xs text-slate-500">Trước khi thay, web tự so sánh ROM mới với ROM đang có (chip, RAM, checksum, vừa chỗ) và hỏi lại nếu có điểm cần lưu ý.</p>
+            </div>
+          </template>
+
+          <%# Kết quả so sánh %>
+          <template x-if="vga.cmp && vga.cmp.ri === ri">
+            <div class="space-y-2">
+              <p class="rounded-lg px-3 py-2 ring-1" :class="{ bad: 'bg-red-50 text-red-800 ring-red-200 dark:bg-red-950 dark:text-red-200 dark:ring-red-900', warn: 'bg-amber-50 text-amber-800 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900', ok: 'bg-emerald-50 text-emerald-800 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-900' }[vga.cmp.data.verdict]">
+                <b x-text="{ bad: '✗ KHÔNG nên nạp', warn: '⚠ Nạp được nhưng cần kiểm tra', ok: '✓ Hợp — có thể nạp' }[vga.cmp.data.verdict]"></b>
+                <span x-text="'· ROM mới: ' + vga.cmp.name + (vga.cmp.data.bad ? ' · ' + vga.cmp.data.bad + ' điểm nguy hiểm' : '') + (vga.cmp.data.warn ? ' · ' + vga.cmp.data.warn + ' điểm cần lưu ý' : '')"></span></p>
+              <div class="tbl-wrap"><table class="tbl">
+                <thead><tr><th>Mục</th><th>ROM đang có</th><th>ROM mới</th><th>Đánh giá</th></tr></thead>
+                <tbody><template x-for="(c, ci) in vga.cmp.data.checks" :key="ci"><tr>
+                  <td class="whitespace-nowrap font-medium" x-text="c.item"></td>
+                  <td class="max-w-xs break-words text-xs" x-text="c.old"></td><td class="max-w-xs break-words text-xs" x-text="c.new"></td>
+                  <td class="min-w-[12rem]"><span :class="{ ok: 'badge-green', warn: 'badge-amber', bad: 'badge-red', info: 'badge-gray' }[c.level]" x-text="{ ok: 'Hợp', warn: 'Lưu ý', bad: 'Nguy hiểm', info: 'Thông tin' }[c.level]"></span>
+                    <span x-show="c.note" class="mt-1 block text-xs text-slate-600 dark:text-slate-400" x-text="c.note"></span></td>
+                </tr></template></tbody>
+              </table></div>
+              <p class="text-xs text-slate-500">Web chỉ đọc được bảng RAM ROM hỗ trợ, không biết card đang dùng chip RAM nào — luôn đối chiếu mã in trên chip RAM (hoặc GPU-Z / nvflash --version) trước khi nạp. Luôn giữ bản dump gốc của card.</p>
             </div>
           </template>
         </div>

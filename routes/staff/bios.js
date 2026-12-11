@@ -206,6 +206,14 @@ router.post('/bios/vga/read', ...handler('vga', [{ name: 'file', maxCount: 1 }],
   return { result: r.data, extra: { file: { id: files.file.id, name: files.file.name } } };
 }));
 
+// So sánh ROM VGA đang có (file đang làm, ROM ở offset) với ROM định nạp: chip, hãng card, RAM hỗ trợ, checksum, GOP, dung lượng
+router.post('/bios/vga/compare', ...handler('vga', [{ name: 'file', maxCount: 1 }, { name: 'rom', maxCount: 1 }], async (req, files) => {
+  const off = Number(req.body.offset);
+  const q = Number.isInteger(off) && off >= 0 ? '?offset=' + off : '';
+  const r = await bios.call('/vga_compare' + q, { parts: [{ name: 'old', path: bios.pathOf(files.file) }, { name: 'new', path: bios.pathOf(files.rom) }] });
+  return { result: { compare: r.data, rom_name: files.rom.name } };
+}));
+
 // Thao tác trên file đã tải lên (không tải lại): sửa / tách / thay. Ghi nhật ký.
 function vgaJob(action, fn) {
   return [abortable, async (req, res) => {

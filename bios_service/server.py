@@ -3,6 +3,7 @@
 # POST /info (raw body) | POST /transfer_info[?apply=1] (multipart: old, new, spec JSON) -> JSON xem trước / .bin
 # POST /intel (raw) | POST /amd (raw) | POST /me_replace (multipart: target, me) -> .bin
 # POST /vga_info (raw) | /vga_edit?offset= (multipart: file, spec) | /vga_extract?offset= (raw) | /vga_replace?offset= (multipart: bios, rom) -> .bin
+# POST /vga_compare[?offset=] (multipart: old, new) -> so sánh ROM VGA trước khi nạp
 # Kết quả dạng .bin kèm header X-Result = base64(JSON)
 # POST /uefi (raw) | /uefi_extract?id=&what= (raw) | /uefi_compare (a, b) | /uefi_copy (target, clean, spec) | /nvram (raw) | /nvram_reset (target[, clean])
 # POST /fit (raw) | /fit_apply (file, spec)
@@ -95,9 +96,18 @@ class Handler(BaseHTTPRequestHandler):
                 f = parse_multipart(self.headers, body)
                 out, log = vga_bios.edit_polaris(f["file"], int(q.get("offset", "0")), json.loads(f["spec"].decode("utf-8")))
                 return self._bin(out, {"changes": log})
+            if url.path == "/vga_compare":
+                f = parse_multipart(self.headers, body)
+                off = q.get("offset")
+                return self._send(200, vga_bios.compare(f["old"], f["new"], int(off) if off not in (None, "") else None))
             if url.path == "/vga_replace":
                 f = parse_multipart(self.headers, body)
                 out, warnings = vga_bios.replace(f["bios"], int(q.get("offset", "0")), f["rom"])
+                try:  # kèm kết quả so sánh (RAM, hãng card, checksum…) vào cảnh báo
+                    cmp = vga_bios.compare(f["bios"], f["rom"], int(q.get("offset", "0")))
+                    warnings += [f'{c["item"]}: {c["note"]}' for c in cmp["checks"] if c["level"] in ("bad", "warn") and c["note"]]
+                except ValueError:
+                    pass
                 return self._bin(out, {"warnings": warnings})
             if url.path == "/uefi":
                 return self._send(200, uefi.report(body))
