@@ -55,6 +55,16 @@ window.biosPage = function (o) {
         this.sessionFiles = JSON.parse(localStorage.getItem('bios_files') || '[]').slice(0, 20);
         this.cur = JSON.parse(localStorage.getItem('bios_cur') || 'null');
       } catch (e) { /* bỏ qua */ }
+      // mở từ Đào tạo - HTKT → Tra cứu (file BIOS trên Data Server): ?use=id&name=&size=
+      var u = new URLSearchParams(location.search);
+      if (/^\d+$/.test(u.get('use') || '')) {
+        var f = { id: Number(u.get('use')), name: u.get('name') || 'file.bin', size: Number(u.get('size')) || 0 };
+        this.setCur(f);
+        this.sessionFiles = [f].concat(this.sessionFiles.filter(function (x) { return x.id !== f.id; })).slice(0, 20);
+        try { localStorage.setItem('bios_files', JSON.stringify(this.sessionFiles)); } catch (e) { /* bỏ qua */ }
+        u.delete('use'); u.delete('name'); u.delete('size');
+        history.replaceState(null, '', location.pathname + (u.toString() ? '?' + u : ''));
+      }
       if (this.cur) { var c = this.cur; this.$nextTick(function () { window.dispatchEvent(new CustomEvent('bios-files', { detail: { files: [c] } })); }); }
     },
     sessionFiles: [],

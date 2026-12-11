@@ -73,11 +73,80 @@
 <% if (tab === 'lookup') { %>
   <form method="get" class="card mb-4 flex flex-wrap items-end gap-3">
     <input type="hidden" name="tab" value="lookup">
-    <label class="block min-w-0 flex-1"><span class="label">Model máy / mã main / tên IC</span>
-      <input name="q" value="<%= q %>" class="input" maxlength="100" placeholder="VD: Dell 5420, LA-K491P, NM-C821, Asus X515EA" autocomplete="off" autofocus></label>
+    <% if (lib && lib.kind) { %><input type="hidden" name="k" value="<%= lib.kind %>"><% } %>
+    <label class="block min-w-0 flex-1"><span class="label">Mã máy / mã main / tên IC</span>
+      <input name="q" value="<%= q %>" class="input" maxlength="100" placeholder="VD: Dell 5420, LA-K491P, A1466 820-00165, X412FL, ISL9237" autocomplete="off" <%= lib && lib.dir ? '' : 'autofocus' %>></label>
     <button class="btn-primary"><%- icon('search', 'h-4 w-4') %>Tra cứu</button>
-    <p class="w-full text-xs text-slate-500">Tìm trong thư viện tài liệu của tiệm, rồi bấm các nguồn bên dưới để tìm tiếp ở disk server, Telegram, web… (mở tab mới).</p>
+    <p class="w-full text-xs text-slate-500">Tìm file BIOS / Schematic / Boardview / Datasheet trên Data Server (gõ mã thế nào cũng được: "LA-K491P" = "la k491p"), thư viện tài liệu và giáo trình của tiệm; chưa có thì bấm các nguồn bên dưới để tìm tiếp ở Telegram, web…</p>
   </form>
+
+  <%
+    const fsize = n => n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : n + ' B';
+    const kindCls = { bios: 'badge-amber', schematic: 'badge-blue', boardview: 'badge-violet', datasheet: 'badge-green', other: 'badge-gray' };
+    const libLink = (extra) => '/staff/training?tab=lookup' + (q ? '&q=' + encodeURIComponent(q) : '') + extra;
+    const fileHref = rel => '/staff/training/files/get?p=' + encodeURIComponent(rel);
+    const BIOS_OPEN = new Set(['bin', 'rom', 'cap', 'fd']);
+    // 1 dòng kết quả: thư mục (bấm để xem trong) hoặc file (bấm để mở / tải)
+    const libRow = (it, showFolder) => { %>
+      <li class="flex items-start gap-3 py-2.5">
+        <span class="mt-0.5 shrink-0 <%= it.dir ? 'text-brand-600' : 'text-slate-400' %>"><%- icon(it.dir ? 'archive' : (it.kind === 'bios' ? 'cpu' : 'book'), 'h-4 w-4') %></span>
+        <div class="min-w-0 flex-1">
+          <% if (it.dir) { %>
+            <a href="<%= libLink('&dir=' + encodeURIComponent(it.rel)) %>" class="break-words font-medium text-brand-600 hover:underline"><%= it.name %>/</a>
+            <p class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+              <% if (it.n != null) { %><span>Thư mục · <%= it.n %> file · <%= fsize(it.size) %></span>
+                <% Object.keys(it.kinds).forEach(k => { %><span class="<%= kindCls[k] %>"><%= LIB_KINDS[k] %> <%= it.kinds[k] %></span><% }) %>
+              <% } else { %><span>Thư mục</span><% } %>
+            </p>
+          <% } else { %>
+            <span class="<%= kindCls[it.kind] %> mr-1"><%= LIB_KINDS[it.kind] %></span>
+            <a href="<%= fileHref(it.rel) %>" target="_blank" rel="noopener" class="break-words font-medium text-brand-600 hover:underline"><%= it.name %></a>
+            <p class="mt-0.5 text-xs text-slate-500"><%= fsize(it.size) %><%= it.mtime ? ' · ' + fmt.date(new Date(it.mtime).toISOString()) : '' %></p>
+          <% } %>
+          <% if (showFolder && it.folder) { %><a href="<%= libLink('&dir=' + encodeURIComponent(it.folder)) %>" class="mt-0.5 block break-words text-xs text-slate-400 hover:text-brand-600 hover:underline"><%= it.folder %></a><% } %>
+        </div>
+        <div class="flex shrink-0 items-center gap-1">
+          <% if (!it.dir && canBios && BIOS_OPEN.has(ext(it.name)) && it.size <= biosMaxMb * 1048576) { %>
+            <form method="post" action="/staff/training/files/bios"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="p" value="<%= it.rel %>">
+              <button class="rounded-lg px-2 py-1 text-xs font-medium text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-slate-800" title="Mở file này trong trang Fix BIOS">Fix BIOS</button></form>
+          <% } %>
+          <button type="button" class="inline-grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-brand-600 dark:hover:bg-slate-800" title="Chép đường dẫn mạng (mở bằng File Explorer trên máy Windows)"
+            data-p="<%= unc(it.rel) %>" @click="copyPath($el.dataset.p)"><%- icon('harddrive', 'h-4 w-4') %></button>
+        </div>
+      </li>
+  <% } %>
+
+  <% if (lib && (q || lib.dir || lib.error)) { %>
+    <section class="card mb-4" x-data="{ msg: '', copyPath(t) { window.copyText(t).then(() => { this.msg = 'Đã chép: ' + t; }, () => { this.msg = 'Không chép được — đường dẫn: ' + t; }); setTimeout(() => { this.msg = ''; }, 4000); } }">
+      <% if (lib.error) { %>
+        <h2 class="mb-2 text-sm font-semibold">Trên Data Server</h2>
+        <p class="text-sm text-red-600"><%= lib.error %></p>
+      <% } else if (lib.dir) { const parts = lib.dir.rel ? lib.dir.rel.split('/') : []; %>
+        <div class="mb-3 flex flex-wrap items-center gap-x-1 gap-y-1 text-sm">
+          <% if (q) { %><a href="<%= libLink(lib.kind ? '&k=' + lib.kind : '') %>" class="mr-2 font-medium text-brand-600 hover:underline">← Kết quả "<%= q %>"</a><% } %>
+          <span class="text-slate-400"><%- icon('harddrive', 'inline h-4 w-4') %></span>
+          <% parts.forEach((p, i) => { const rel = parts.slice(0, i + 1).join('/'); %>
+            <span class="text-slate-400">/</span><% if (i < parts.length - 1) { %><a href="<%= libLink('&dir=' + encodeURIComponent(rel)) %>" class="hover:text-brand-600 hover:underline"><%= p %></a><% } else { %><span class="font-semibold"><%= p %></span><% } %>
+          <% }) %>
+        </div>
+        <% if (lib.dir.error) { %><p class="text-sm text-red-600"><%= lib.dir.error %></p>
+        <% } else if (!lib.dir.items.length) { %><p class="py-4 text-center text-sm text-slate-500">Thư mục trống.</p>
+        <% } else { %><ul class="divide-y divide-slate-100 dark:divide-slate-800"><% lib.dir.items.forEach(it => libRow(it, false)) %></ul><% } %>
+      <% } else { const r = lib.res; %>
+        <div class="mb-3 flex flex-wrap items-center gap-2">
+          <h2 class="mr-2 text-sm font-semibold">Trên Data Server <span class="font-normal text-slate-500">(<%= r.total %><%= r.total > r.items.length ? ', hiện ' + r.items.length + ' đầu' : '' %>)</span></h2>
+          <a href="<%= libLink('') %>" class="rounded-full px-2.5 py-1 text-xs font-medium <%= !lib.kind ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300' %>">Tất cả</a>
+          <% ['bios', 'schematic', 'boardview', 'datasheet'].forEach(k => { %>
+            <a href="<%= libLink('&k=' + k) %>" class="rounded-full px-2.5 py-1 text-xs font-medium <%= lib.kind === k ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300' %>"><%= LIB_KINDS[k] %></a>
+          <% }) %>
+        </div>
+        <% if (!r.items.length) { %><p class="py-4 text-center text-sm text-slate-500">Không có file nào khớp "<%= q %>"<%= lib.kind ? ' (loại ' + LIB_KINDS[lib.kind] + ')' : '' %>. Thử gõ ngắn hơn (VD chỉ mã main "K491" hoặc model "5420").</p>
+        <% } else { %><ul class="divide-y divide-slate-100 dark:divide-slate-800"><% r.items.forEach(it => libRow(it, true)) %></ul><% } %>
+      <% } %>
+      <p x-show="msg" x-cloak x-text="msg" class="mt-2 break-all text-xs text-emerald-700 dark:text-emerald-400"></p>
+      <% if (lib.status) { %><p class="mt-3 text-xs text-slate-400">Data Server: <%= lib.status.files.toLocaleString('vi-VN') %> file trong BIOS, Boardview Schematic · cập nhật danh sách <%= fmt.time(new Date(lib.status.at).toISOString()) %> (tự quét lại mỗi 10 phút) · bấm <%- icon('harddrive', 'inline h-3 w-3') %> để chép đường dẫn mở trên máy Windows.</p><% } %>
+    </section>
+  <% } %>
 
   <section class="card mb-4">
     <h2 class="mb-3 text-sm font-semibold">Nguồn tra cứu<%= q ? ` — "${q}"` : '' %></h2>

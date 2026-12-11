@@ -118,3 +118,16 @@
   }
   function fmtP(w) { return w >= 1 ? trim(w, 3) + ' W' : trim(w * 1e3, 3) + ' mW'; }
 })();
+
+// Tab Tra cứu: chép đường dẫn mạng \\192.168.1.199\Data\… (web chạy http trong LAN → navigator.clipboard có thể không có, dùng cách cũ)
+window.copyText = function (t) {
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t);
+  return new Promise(function (resolve, reject) {
+    var ta = document.createElement('textarea');
+    ta.value = t; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    var ok = false; try { ok = document.execCommand('copy'); } catch (e) { /* bỏ qua */ }
+    document.body.removeChild(ta);
+    ok ? resolve() : reject(new Error('copy'));
+  });
+};

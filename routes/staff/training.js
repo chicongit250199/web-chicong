@@ -13,7 +13,11 @@ const crypto = require('crypto');
 const multer = require('multer');
 const config = require('../../config');
 const { saveImage } = require('../../services/upload');
+const lib = require('../../services/dataLibrary');
+const bios = require('../../services/biosService');
 
+// quét sẵn danh sách file Data Server (đọc tên file, ~5 giây trên HDD) để lần tra cứu đầu không phải chờ
+setTimeout(() => lib.index().catch(e => console.error('[dataLibrary]', e.message)), 20e3).unref();
 lessons.seed(); // lần đầu: nạp giáo trình từ content/giao-trinh-main.md + HDSD web từ content/hdsd-web.md
 
 const router = express.Router();
@@ -74,7 +78,7 @@ const noTrainee = (req, res, next) => {
   req.flash('error', 'Tài khoản học viên chỉ được xem tài liệu.'); back(res, 'docs');
 };
 
-router.get('/training', nav, (req, res) => {
+router.get('/training', nav, async (req, res) => {
   // Mặc định: nhân viên mở Cầu phân áp (dùng hằng ngày), học viên mở Giáo trình
   const tab = TABS.includes(req.query.tab) ? req.query.tab : req.user.trainee ? 'course' : 'calc';
   const isManager = req.user.role === 'manager';
@@ -103,6 +107,17 @@ router.get('/training', nav, (req, res) => {
     hiddenCourses(req.user).forEach((c, i) => { where.push(`course != @hc${i}`); p['hc' + i] = c; });
     lessonHits = db.prepare(`SELECT slug, title, summary, chapter, course FROM kb_lessons WHERE ${where.join(' AND ')} ORDER BY course = 'main' DESC, chapter_sort, sort LIMIT 30`).all(p);
   }
+  // Tra cứu: tìm file BIOS / Schematic / Boardview trên Data Server; ?dir= xem 1 thư mục
+  const kind = lib.KINDS[req.query.k] ? req.query.k : '';
+  let lib_ = null;
+  if (tab === 'lookup') {
+    lib_ = { kind, status: lib.status() };
+    try {
+      if (req.query.dir) lib_.dir = await lib.listDir(req.query.dir) || { error: 'Không mở được thư mục này' };
+      else if (q) lib_.res = await lib.search(q, { kind });
+      lib_.status = lib.status();
+    } catch (e) { lib_.error = e.status ? e.message : 'Lỗi đọc Data Server: ' + e.message; }
+  }
   const counts = Object.fromEntries(db.prepare('SELECT category, COUNT(*) AS n FROM kb_docs GROUP BY category').all().map(r => [r.category, r.n]));
   // Tiến độ học của người đang xem (tab Giáo trình) / của nhân viên + học viên (tab Học viên, quản lý)
   const done = courseOfTab(tab) ? new Set(db.prepare('SELECT p.lesson_id FROM kb_progress p JOIN kb_lessons l ON l.id = p.lesson_id WHERE p.user_id = ? AND l.course = ?')
@@ -119,8 +134,39 @@ router.get('/training', nav, (req, res) => {
     rulesAt: settings.get('trainee_rules_at') || '', acceptedAt: req.user.rules_accepted_at,
     toc: courseOfTab(tab) ? lessons.toc(course) : [],
     disk: sources.find(s => s.kind === 'disk' && s.url) || null,
+    lib: lib_, LIB_KINDS: lib.KINDS, unc: lib.unc, ext: lib.ext, canBios: !req.user.trainee, biosMaxMb: bios.MAX_MB,
     canEdit: d => canEditDoc(req, d), scripts: ['/js/training.js'],
   });
+});
+
+// ---- File trên Data Server: mở / tải về (pdf, ảnh, txt mở ngay trên trình duyệt) ----
+const INLINE = new Set(['pdf', 'jpg', 'jpeg', 'png', 'gif', 'webp', 'txt']);
+router.get('/training/files/get', (req, res) => {
+  const r = lib.resolve(req.query.p);
+  let st; try { st = r && fs.statSync(r.abs); } catch { st = null; }
+  if (!st || !st.isFile()) { req.flash('error', 'Không thấy file trên Data Server.'); return back(res, 'lookup'); }
+  const name = path.basename(r.abs);
+  if (!INLINE.has(lib.ext(name))) res.attachment(name);
+  else if (lib.ext(name) === 'txt') res.type('text/plain; charset=utf-8');
+  res.sendFile(r.abs, { dotfiles: 'allow', headers: { 'Cache-Control': 'private, max-age=600' } });
+});
+
+// Mở file BIOS (.bin/.rom…) trên Data Server thẳng trong trang Fix BIOS (chép sang kho file BIOS, không đụng bản gốc)
+router.post('/training/files/bios', noTrainee, async (req, res) => {
+  const r = lib.resolve(req.body.p);
+  let st; try { st = r && fs.statSync(r.abs); } catch { st = null; }
+  if (!st || !st.isFile()) { req.flash('error', 'Không thấy file trên Data Server.'); return back(res, 'lookup'); }
+  if (st.size > bios.MAX_MB * 1048576) { req.flash('error', `File quá lớn (tối đa ${bios.MAX_MB} MB).`); return back(res, 'lookup'); }
+  const tmp = path.join(bios.TMP, 'lib-' + crypto.randomBytes(8).toString('hex'));
+  try {
+    await fs.promises.copyFile(r.abs, tmp);
+    const f = await bios.store(tmp, path.basename(r.abs), 'upload');
+    res.redirect(`/staff/bios?use=${f.id}&name=${encodeURIComponent(path.basename(r.abs))}&size=${f.size}`);
+  } catch (e) {
+    fs.promises.unlink(tmp).catch(() => {});
+    console.error('[training] mở file BIOS', e);
+    req.flash('error', 'Không mở được file: ' + e.message); back(res, 'lookup');
+  }
 });
 
 // ---- Tài liệu ----

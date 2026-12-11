@@ -74,7 +74,7 @@ const EXTRAS = [
   { label: 'Phiếu gửi hàng', parent: 'Hợp đồng - In', href: '/staff/print', icon: 'box', kw: 'phieu gui hang ship', roles: ['staff', 'manager'] },
   { label: 'In tài liệu', parent: 'Hợp đồng - In', href: '/staff/print#file', icon: 'upload', kw: 'in file pdf anh', roles: ['staff', 'manager'] },
   { label: 'Giáo trình sửa main', parent: 'Đào tạo - HTKT', href: '/staff/training?tab=course', icon: 'book', kw: 'giao trinh hoc sua main tu tro mosfet nguon xung bios', roles: ['staff', 'manager', 'trainee'] },
-  { label: 'Tra cứu BIOS / Schematic', parent: 'Đào tạo - HTKT', href: '/staff/training?tab=lookup', icon: 'search', kw: 'bios schematic boardview disk server telegram', roles: ['staff', 'manager', 'trainee'] },
+  { label: 'Tra cứu BIOS / Schematic', parent: 'Đào tạo - HTKT', href: '/staff/training?tab=lookup', icon: 'search', kw: 'bios schematic boardview datasheet data server ma main ma may telegram', roles: ['staff', 'manager', 'trainee'] },
   { label: 'Tài liệu học', parent: 'Đào tạo - HTKT', href: '/staff/training?tab=docs', icon: 'book', kw: 'dao tao bai hoc huong dan', roles: ['staff', 'manager', 'trainee'] },
   { label: 'Hướng dẫn sử dụng web', parent: 'Đào tạo - HTKT', href: '/staff/training?tab=guide', icon: 'book', kw: 'hdsd huong dan su dung web cach dung chuc nang video', roles: ['staff', 'manager'] },
   { label: 'Tính cầu phân áp', parent: 'Đào tạo - HTKT', href: '/staff/training?tab=calc', icon: 'cpu', kw: 'cau phan ap dien tro vout feedback ma dien tro', roles: ['staff', 'manager', 'trainee'] },
