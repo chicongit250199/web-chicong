@@ -10,6 +10,7 @@
 import argparse
 import base64
 import json
+import sys
 from email.parser import BytesParser
 from email.policy import default
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -131,10 +132,21 @@ class Handler(BaseHTTPRequestHandler):
             self._send(400, {"error": str(e)})
 
 
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        # web ngắt kết nối khi người dùng hủy (Xóa file đang làm): không phải lỗi, chỉ ghi 1 dòng
+        if isinstance(sys.exc_info()[1], (BrokenPipeError, ConnectionResetError)):
+            print("Đã hủy: web ngắt kết nối trước khi xử lý xong", flush=True)
+            return
+        super().handle_error(request, client_address)
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8765)
     a = ap.parse_args()
     print(f"BIOS service chạy tại http://{a.host}:{a.port}")
-    ThreadingHTTPServer((a.host, a.port), Handler).serve_forever()
+    Server((a.host, a.port), Handler).serve_forever()

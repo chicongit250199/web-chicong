@@ -109,8 +109,15 @@ const pathOf = f => filePath(f.sha1);
 
 // ---------- Gọi dịch vụ Python ----------
 // parts: null (gửi thô 1 file: rawPath) hoặc [{ name, path, filename }] (multipart). toFile: ghi kết quả nhị phân ra file tạm.
+// Hủy thao tác: người dùng bấm "Xóa file đang làm" / đóng trang → trình duyệt ngắt kết nối → ngắt luôn yêu cầu tới dịch vụ BIOS
+const { AsyncLocalStorage } = require('async_hooks');
+const abortScope = new AsyncLocalStorage();
+const withAbort = (signal, fn) => abortScope.run(signal, fn);
+
 function call(endpoint, { rawPath, parts, toFile } = {}) {
+  const signal = abortScope.getStore();
   return new Promise((resolve, reject) => {
+    if (signal && signal.aborted) return reject(httpErr('Đã hủy', 499));
     let pieces, length, ctype;
     if (parts) {
       const boundary = '----chicongbios' + crypto.randomBytes(12).toString('hex');
@@ -149,6 +156,7 @@ function call(endpoint, { rawPath, parts, toFile } = {}) {
       });
     });
     req.on('timeout', () => req.destroy(httpErr('Dịch vụ BIOS xử lý quá lâu (quá 3 phút)', 504)));
+    if (signal) signal.addEventListener('abort', () => req.destroy(httpErr('Đã hủy', 499)), { once: true });
     req.on('error', e => {
       if (e.status) return reject(e);
       if (e.code === 'ECONNREFUSED') return reject(httpErr('Dịch vụ BIOS chưa chạy — báo quản lý kiểm tra (pm2 status chicong-bios)', 503));
@@ -205,4 +213,4 @@ function fixedName(orig, region) {
   return `${base}_${region}_fixed.bin`;
 }
 
-module.exports = { DIR, TMP, MAX_MB, TTL_HOURS, TTL_TEXT, liveFile, purgeExpired, serviceLog, filePath, REGIONS, store, getFile, pathOf, call, health, logJob, recentJobs, fixedName, infoSpec, httpErr };
+module.exports = { withAbort, DIR, TMP, MAX_MB, TTL_HOURS, TTL_TEXT, liveFile, purgeExpired, serviceLog, filePath, REGIONS, store, getFile, pathOf, call, health, logJob, recentJobs, fixedName, infoSpec, httpErr };

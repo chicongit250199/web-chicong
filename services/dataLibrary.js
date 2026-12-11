@@ -14,7 +14,7 @@ function roots() {
   try { return fs.readdirSync(SHARE_DIR, { withFileTypes: true }).filter(e => e.isDirectory() && !NOT_ROOTS.has(e.name) && !HIDE.test(e.name) && !e.name.startsWith('.')).map(e => e.name).sort(); }
   catch { return []; }
 }
-const SKIP = new Set(['BIOS/BIOS BACKUP']);            // không đưa vào kết quả tìm (bản dump máy khách, trùng lặp)
+const SKIP = new Set(['BIOS/BIOS BACKUP']);            // không đưa vào kết quả tìm ở Tra cứu (bản dump máy khách, trùng lặp) — Fix BIOS vẫn tìm được
 const TTL = 10 * 60e3;                                 // chỉ mục cũ hơn 10 phút → quét lại (chạy nền)
 const HIDE = /(_StatusRegVal|\.DeleteThisExt)$|^(Thumbs\.db|desktop\.ini|\.DS_Store)$|^\._/i;
 
@@ -38,16 +38,16 @@ function kindOf(rel) {
 let idx = null;        // { at, files: [{rel, name, size, mtime, n, kind}], dirs: Map(rel → n), counts }
 let building = null;
 
-async function walk(rel, files, dirs) {
+async function walk(rel, files, dirs, skip) {
   let ents;
   try { ents = await fs.promises.readdir(path.join(SHARE_DIR, rel), { withFileTypes: true }); } catch { return; }
   for (const e of ents) {
     if (HIDE.test(e.name)) continue;
     const r = rel + '/' + e.name;
-    if (e.isDirectory()) { if (SKIP.has(r)) continue; dirs.set(r, norm(r)); await walk(r, files, dirs); }
+    if (e.isDirectory()) { dirs.set(r, norm(r)); await walk(r, files, dirs, skip || SKIP.has(r)); }
     else if (e.isFile()) {
       let st; try { st = await fs.promises.stat(path.join(SHARE_DIR, r)); } catch { continue; }
-      files.push({ rel: r, name: e.name, size: st.size, mtime: st.mtimeMs, n: norm(r), nb: norm(e.name), kind: kindOf(r) });
+      files.push({ rel: r, name: e.name, size: st.size, mtime: st.mtimeMs, n: norm(r), nb: norm(e.name), kind: kindOf(r), ...(skip ? { skip: true } : {}) });
     }
   }
 }
@@ -60,8 +60,8 @@ function build() {
     const files = []; const dirs = new Map();
     const rs = roots();
     for (const r of rs) { dirs.set(r, norm(r)); await walk(r, files, dirs); }
-    const counts = {}; files.forEach(f => { counts[f.kind] = (counts[f.kind] || 0) + 1; });
-    idx = { at: Date.now(), ms: Date.now() - t0, files, dirs, counts, roots: rs };
+    const counts = {}; files.forEach(f => { if (!f.skip) counts[f.kind] = (counts[f.kind] || 0) + 1; });
+    idx = { at: Date.now(), ms: Date.now() - t0, files, dirs, counts, roots: rs, total: files.filter(f => !f.skip).length };
     return idx;
   })().finally(() => { building = null; });
   return building;
@@ -75,7 +75,8 @@ async function index(force) {
 }
 
 // Tìm: mọi từ khóa phải có trong đường dẫn. File nằm trong thư mục mà tên thư mục đã khớp đủ từ khóa → gộp thành 1 dòng thư mục.
-async function search(q, { kind = '', limit = 150 } = {}) {
+// under: chỉ tìm trong 1 thư mục (VD 'BIOS'); withSkipped: tìm cả thư mục SKIP (BIOS BACKUP)
+async function search(q, { kind = '', limit = 150, under = '', withSkipped = false } = {}) {
   const tokens = [...new Set(String(q || '').split(/\s+/).map(norm).filter(Boolean))].slice(0, 8);
   if (!tokens.length) return { items: [], total: 0 };
   const ix = await index();
@@ -83,6 +84,8 @@ async function search(q, { kind = '', limit = 150 } = {}) {
   const folders = new Map(); const items = [];
   for (const f of ix.files) {
     if (kind && f.kind !== kind) continue;
+    if (f.skip && !withSkipped) continue;
+    if (under && !f.rel.startsWith(under + '/')) continue;
     if (!all(f.n)) continue;
     // thư mục cao nhất (dưới 2 cấp gốc, VD "BIOS/BIOS DOWNLOAD") mà đường dẫn của nó đã khớp đủ
     const parts = f.rel.split('/'); let top = null;
@@ -131,6 +134,6 @@ async function listDir(rel) {
 }
 
 const unc = rel => SHARE_UNC + '\\' + String(rel).replace(/\//g, '\\');
-const status = () => idx ? { files: idx.files.length, counts: idx.counts, at: idx.at, ms: idx.ms, roots: idx.roots } : null;
+const status = () => idx ? { files: idx.total, counts: idx.counts, at: idx.at, ms: idx.ms, roots: idx.roots } : null;
 
 module.exports = { search, listDir, resolve, index, status, unc, norm, kindOf, ext, KINDS, roots, SHARE_DIR };

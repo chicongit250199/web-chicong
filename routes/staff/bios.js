@@ -8,6 +8,7 @@ const express = require('express');
 const multer = require('multer');
 const db = require('../../db');
 const bios = require('../../services/biosService');
+const lib = require('../../services/dataLibrary');
 
 const router = express.Router();
 const nav = (req, res, next) => { res.locals.nav = 'bios'; next(); };
@@ -32,9 +33,17 @@ const fileOf = (req, name) => (req.files && req.files[name] && req.files[name][0
 // tên gốc tiếng Việt: multer đọc latin1 -> đổi lại utf8
 const origName = f => Buffer.from(f.originalname || '', 'latin1').toString('utf8');
 
+// Hủy giữa chừng: trình duyệt ngắt kết nối (bấm "Xóa file đang làm") → ngắt luôn yêu cầu tới dịch vụ BIOS.
+// Đặt SAU withUpload để mọi lệnh bios.call trong thao tác nằm trong phạm vi hủy này.
+function abortable(req, res, next) {
+  req.abort = new AbortController();
+  res.on('close', () => { if (!res.writableFinished) req.abort.abort(); });
+  return bios.withAbort(req.abort.signal, next);
+}
+
 // Chạy 1 thao tác: lưu file -> gọi dịch vụ -> ghi nhật ký (cả khi lỗi). fn trả về { result, output_id }
 function handler(action, fields, fn) {
-  return [withUpload(fields), async (req, res) => {
+  return [withUpload(fields), abortable, async (req, res) => {
     const job = { action, user_id: req.user.id, staff_name: req.user.full_name };
     const files = {};
     try {
@@ -46,11 +55,13 @@ function handler(action, fields, fn) {
         job[`file${i + 1}_id`] = f.id; job[`file${i + 1}_name`] = f.name.slice(0, 200);
       }
       const out = await fn(req, files, job);
+      if (req.abort.signal.aborted) return;
       const id = bios.logJob({ ...job, ...out.log, result: JSON.stringify(out.result).slice(0, 200000) });
       const fileList = Object.entries(files).map(([role, f]) => ({ id: f.id, name: f.name, size: f.size, role }));
       res.json({ ok: true, job_id: id, ...out.result, ...(out.extra || {}), files: fileList });
     } catch (e) {
       cleanup(req);
+      if (req.abort.signal.aborted) return; // người dùng đã hủy (Xóa file đang làm) — bỏ, không ghi nhật ký
       if (job.file1_id) bios.logJob({ ...job, error: String(e.message).slice(0, 500) });
       if (!e.status) console.error('[bios]', e);
       res.status(e.status || 500).json({ error: e.status ? e.message : 'Lỗi xử lý file: ' + e.message });
@@ -68,6 +79,43 @@ router.get('/bios', nav, async (req, res) => {
 });
 
 // ---------- Chọn file đang làm: tải lên 1 lần, các chức năng dùng lại theo id ----------
+// Chọn thẳng file trên Data Server, thư mục BIOS (cả BIOS BACKUP): xem thư mục / tìm theo tên
+const biosRoot = () => lib.roots().find(r => /^bios$/i.test(r)) || 'BIOS';
+const inBios = rel => { const r = biosRoot(); return rel === r || String(rel).startsWith(r + '/'); };
+router.get('/bios/lib', async (req, res) => {
+  try {
+    const root = biosRoot(), q = String(req.query.q || '').trim().slice(0, 100);
+    if (q) {
+      const r = await lib.search(q, { under: root, withSkipped: true, limit: 200 });
+      return res.json({ root, q, total: r.total, items: r.items.map(it => ({ dir: !!it.dir, rel: it.rel, name: it.name, size: it.size, n: it.n, mtime: it.mtime, folder: it.folder })) });
+    }
+    const dir = String(req.query.dir || root);
+    if (!inBios(dir)) return res.status(400).json({ error: 'Chỉ xem được thư mục ' + root });
+    const d = await lib.listDir(dir);
+    if (!d) return res.status(404).json({ error: 'Không thấy thư mục trên Data Server' });
+    res.json({ root, dir: d.rel, items: d.items.map(it => ({ dir: !!it.dir, rel: it.rel, name: it.name, size: it.size, mtime: it.mtime })) });
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.status ? e.message : 'Không đọc được Data Server: ' + e.message });
+  }
+});
+router.post('/bios/lib/use', async (req, res) => {
+  const r = inBios(req.body.p) ? lib.resolve(req.body.p) : null;
+  let st; try { st = r && fs.statSync(r.abs); } catch { st = null; }
+  if (!st || !st.isFile()) return res.status(404).json({ error: 'Không thấy file trên Data Server' });
+  if (st.size > bios.MAX_MB * 1048576) return res.status(413).json({ error: `File quá lớn (tối đa ${bios.MAX_MB} MB)` });
+  // chép sang thư mục tạm rồi lưu như file tải lên — file gốc trên Data Server không bị đụng tới
+  const tmp = path.join(bios.TMP, 'lib-' + crypto.randomBytes(8).toString('hex'));
+  try {
+    await fs.promises.copyFile(r.abs, tmp);
+    const name = path.basename(r.abs);
+    const f = await bios.store(tmp, name, 'upload');
+    res.json({ ok: true, file: { id: f.id, name, size: f.size, sha1: f.sha1, src: r.rel } });
+  } catch (e) {
+    fs.promises.unlink(tmp).catch(() => {});
+    console.error('[bios] mở file Data Server', e);
+    res.status(500).json({ error: 'Không mở được file: ' + e.message });
+  }
+});
 router.post('/bios/upload', withUpload([{ name: 'file', maxCount: 1 }]), async (req, res) => {
   const up = fileOf(req, 'file');
   if (!up) return res.status(422).json({ error: 'Chưa chọn file' });
@@ -123,7 +171,7 @@ router.post('/bios/vga/read', ...handler('vga', [{ name: 'file', maxCount: 1 }],
 
 // Thao tác trên file đã tải lên (không tải lại): sửa / tách / thay. Ghi nhật ký.
 function vgaJob(action, fn) {
-  return async (req, res) => {
+  return [abortable, async (req, res) => {
     const b = req.body || {};
     const src = bios.getFile(b.file_id);
     const job = { action, user_id: req.user.id, staff_name: req.user.full_name };
@@ -137,11 +185,12 @@ function vgaJob(action, fn) {
       res.json({ ok: true, job_id: id, ...out.result, output: { id: out.file.id, sha1: out.file.sha1, size: out.file.size, name: out.name }, download: dl(out.file, out.name) });
     } catch (e) {
       cleanup(req);
+      if (req.abort.signal.aborted) return; // người dùng đã hủy (Xóa file đang làm) — bỏ, không ghi nhật ký
       if (job.file1_id) bios.logJob({ ...job, error: String(e.message).slice(0, 500) });
       if (!e.status) console.error('[bios]', e);
       res.status(e.status || 500).json({ error: e.status ? e.message : 'Lỗi xử lý file: ' + e.message });
     }
-  };
+  }];
 }
 const isRom = n => /\.rom$/i.test(n || '');
 
@@ -205,7 +254,7 @@ router.post('/bios/find', ...handler('find', [{ name: 'file', maxCount: 1 }], as
 const infoParts = (oldF, newF, spec) => [{ name: 'old', path: bios.pathOf(oldF) }, { name: 'new', path: bios.pathOf(newF) }, { name: 'spec', data: JSON.stringify(spec) }];
 
 // Bước 0 — chỉ có file dump: đọc thông tin máy trong dump (MAC, key OEM, SN gõ vào nằm ở đâu). Ghi nhật ký.
-router.post('/bios/info/read', withUpload([{ name: 'old', maxCount: 1 }]), async (req, res) => {
+router.post('/bios/info/read', withUpload([{ name: 'old', maxCount: 1 }]), abortable, async (req, res) => {
   const job = { action: 'info', user_id: req.user.id, staff_name: req.user.full_name };
   try {
     const f = await inputFile(req, 'old');
@@ -222,6 +271,7 @@ router.post('/bios/info/read', withUpload([{ name: 'old', maxCount: 1 }]), async
     res.json({ ok: true, job_id: id, ...result, old_file: { id: f.id, name: f.name }, files: [{ id: f.id, name: f.name, size: f.size, role: 'dump' }] });
   } catch (e) {
     cleanup(req);
+    if (req.abort.signal.aborted) return;
     if (job.file1_id) bios.logJob({ ...job, error: String(e.message).slice(0, 500) });
     if (!e.status) console.error('[bios]', e);
     res.status(e.status || 500).json({ error: e.status ? e.message : 'Lỗi xử lý file: ' + e.message });
@@ -229,7 +279,7 @@ router.post('/bios/info/read', withUpload([{ name: 'old', maxCount: 1 }]), async
 });
 
 // Bước 1 — xem trước: tải 2 file lên (lưu theo sha1), trả về danh sách sẽ thay đổi. Chưa ghi gì, chưa ghi nhật ký.
-router.post('/bios/info/preview', withUpload([{ name: 'old', maxCount: 1 }, { name: 'new', maxCount: 1 }]), async (req, res) => {
+router.post('/bios/info/preview', withUpload([{ name: 'old', maxCount: 1 }, { name: 'new', maxCount: 1 }]), abortable, async (req, res) => {
   try {
     let spec = {};
     try { spec = JSON.parse(req.body.spec || '{}'); } catch { /* rỗng */ }
@@ -248,7 +298,7 @@ router.post('/bios/info/preview', withUpload([{ name: 'old', maxCount: 1 }, { na
 });
 
 // Bước 2 — ghi: dùng lại 2 file đã lưu (không tải lại), tạo <tên file ok>_info_fixed.bin, ghi nhật ký
-router.post('/bios/info/apply', async (req, res) => {
+router.post('/bios/info/apply', abortable, async (req, res) => {
   const b = req.body || {};
   const oldF = bios.getFile(b.old_id), newF = bios.getFile(b.new_id);
   const job = { action: 'info', user_id: req.user.id, staff_name: req.user.full_name };
@@ -267,6 +317,7 @@ router.post('/bios/info/apply', async (req, res) => {
     const id = bios.logJob({ ...job, output_id: out.id, query: spec.strings.map(s => `${s.label}: ${s.value}`).join(', ').slice(0, 300) || null, result: JSON.stringify(result).slice(0, 200000) });
     res.json({ ok: true, job_id: id, ...result, download: `/staff/bios/file/${out.id}?name=${encodeURIComponent(name)}` });
   } catch (e) {
+    if (req.abort.signal.aborted) return;
     if (job.file1_id) bios.logJob({ ...job, error: String(e.message).slice(0, 500) });
     if (!e.status) console.error('[bios]', e);
     res.status(e.status || 500).json({ error: e.status ? e.message : 'Lỗi xử lý file: ' + e.message });
@@ -294,7 +345,7 @@ async function inputFile(req, name) {
 }
 function flexJob(action, names, fn) {
   const fields = names.map(n => ({ name: n.replace('?', ''), maxCount: 1 }));
-  return [withUpload(fields), async (req, res) => {
+  return [withUpload(fields), abortable, async (req, res) => {
     const job = { action, user_id: req.user.id, staff_name: req.user.full_name };
     try {
       const files = {};
@@ -307,6 +358,7 @@ function flexJob(action, names, fn) {
       if (list[0]) Object.assign(job, { file1_id: list[0].id, file1_name: list[0].name.slice(0, 200) });
       if (list[1]) Object.assign(job, { file2_id: list[1].id, file2_name: list[1].name.slice(0, 200) });
       const out = await fn(req, files, job);
+      if (req.abort.signal.aborted) return;
       let output = null;
       if (out.file) output = { id: out.file.id, sha1: out.file.sha1, size: out.file.size, name: out.name };
       const id = bios.logJob({ ...job, output_id: output ? output.id : null, result: JSON.stringify(out.log || out.result).slice(0, 200000) });
@@ -314,6 +366,7 @@ function flexJob(action, names, fn) {
       res.json({ ok: true, job_id: id, ...out.result, files: fileList, ...(output ? { output, download: dl(out.file, out.name) } : {}) });
     } catch (e) {
       cleanup(req);
+      if (req.abort.signal.aborted) return; // người dùng đã hủy (Xóa file đang làm) — bỏ, không ghi nhật ký
       if (job.file1_id) bios.logJob({ ...job, error: String(e.message).slice(0, 500) });
       if (!e.status) console.error('[bios]', e);
       res.status(e.status || 500).json({ error: e.status ? e.message : 'Lỗi xử lý file: ' + e.message });

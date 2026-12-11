@@ -43,7 +43,39 @@
       <option value="">File đã dùng gần đây…</option>
       <template x-for="f in sessionFiles" :key="f.id"><option :value="f.id" :disabled="cur && f.id === cur.id" x-text="f.name + ' · ' + size(f.size)"></option></template>
     </select>
+    <button type="button" class="btn-secondary px-3 py-1.5 text-sm" :class="uploading && 'pointer-events-none opacity-60'" @click="libShow()" title="Chọn file trong thư mục BIOS trên Data Server (cả BIOS BACKUP)"><%- icon('harddrive', 'h-4 w-4') %>Từ Data Server</button>
     <button type="button" x-show="cur" x-cloak class="btn-secondary px-3 py-1.5 text-sm" @click="hexGo({ files: [cur] }, 0)">Xem hex</button>
+    <button type="button" x-show="cur || uploading || busy" x-cloak class="btn-secondary px-3 py-1.5 text-sm text-red-700 dark:text-red-400" @click="clearCur()" title="Bỏ file này: ngắt mọi thao tác đang chạy, sẵn sàng cho file khác"><%- icon('trash', 'h-4 w-4') %><span x-text="busy || uploading ? 'Hủy & xóa file' : 'Xóa file'"></span></button>
+  </div>
+  <p x-show="busy" x-cloak class="mt-2 text-xs text-slate-500">Đang xử lý… bấm <b>Hủy &amp; xóa file</b> nếu muốn dừng để làm file khác.</p>
+
+  <%# Chọn file trên Data Server: thư mục BIOS (BIOS DOWNLOAD, HNS, BIOS BACKUP…) %>
+  <div x-show="lib.open" x-cloak class="mt-3 rounded-lg border border-slate-200 dark:border-slate-700" @keydown.escape="lib.open = false">
+    <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800/60">
+      <form class="flex min-w-56 flex-1 gap-2" @submit.prevent="libSearch()">
+        <input x-ref="libq" type="search" x-model="lib.q" class="input flex-1 py-1.5 text-sm" placeholder="Tìm mã main / mã máy, VD LA-K491P, X415MA, 15-3567…">
+        <button class="btn-primary px-3 py-1.5 text-sm" :disabled="lib.loading">Tìm</button>
+      </form>
+      <button type="button" class="btn-secondary px-3 py-1.5 text-sm" @click="lib.open = false">Đóng</button>
+    </div>
+    <div class="flex flex-wrap items-center gap-1 px-3 py-2 text-sm" x-show="!lib.q || !lib.items.length && !lib.loading">
+      <template x-for="(c, i) in libCrumbs()" :key="c.rel"><span><span x-show="i" class="text-slate-400">/</span>
+        <button type="button" class="font-medium text-brand-700 hover:underline dark:text-brand-400" @click="libLoad(c.rel)" x-text="c.name"></button></span></template>
+    </div>
+    <p x-show="lib.q && !lib.loading && lib.total" class="px-3 py-2 text-xs text-slate-500" x-text="'Tìm thấy ' + lib.total + ' kết quả trong ' + lib.root + (lib.total > lib.items.length ? ' (hiện ' + lib.items.length + ')' : '') + ' — gồm cả BIOS BACKUP'"></p>
+    <p x-show="lib.err" class="mx-3 mb-2 rounded bg-red-50 px-3 py-2 text-sm text-red-800 dark:bg-red-950 dark:text-red-200" x-text="lib.err"></p>
+    <p x-show="lib.loading" class="px-3 py-2 text-sm text-slate-500">Đang đọc Data Server…</p>
+    <p x-show="!lib.loading && !lib.err && !lib.items.length" class="px-3 py-2 text-sm text-slate-500" x-text="lib.q ? 'Không thấy file nào khớp.' : 'Thư mục trống.'"></p>
+    <ul class="max-h-96 divide-y divide-slate-100 overflow-y-auto text-sm dark:divide-slate-800" x-show="!lib.loading">
+      <template x-for="it in lib.items" :key="it.rel"><li>
+        <button type="button" class="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-brand-50 disabled:opacity-50 dark:hover:bg-slate-800" :disabled="!!lib.opening" @click="libPick(it)">
+          <span class="shrink-0" :class="it.dir ? 'text-amber-600' : 'text-slate-400'" x-text="it.dir ? '📁' : '📄'"></span>
+          <span class="min-w-0 flex-1"><span class="block truncate" :class="it.dir && 'font-medium'" x-text="it.name"></span>
+            <span x-show="lib.q && it.folder" class="block truncate text-xs text-slate-400" x-text="it.folder"></span></span>
+          <span class="shrink-0 text-xs text-slate-500" x-text="lib.opening === it.rel ? 'Đang mở…' : it.dir ? (it.n ? it.n + ' file' : '') : size(it.size) + ' · ' + ago(it.mtime)"></span>
+        </button></li></template>
+    </ul>
+    <p class="border-t border-slate-200 px-3 py-1.5 text-xs text-slate-500 dark:border-slate-700">Bấm file để mở làm "file đang làm" — web chép ra bản riêng, file trên Data Server không bị sửa.</p>
   </div>
 </section>
 
@@ -582,7 +614,7 @@
 </div>
 
 <%# ---- Bên phải: khung hex (kiểu HxD) + log dịch vụ BIOS ---- %>
-<aside x-data="biosPanel()" @bios-files.window="addFiles($event.detail)" @hex-open.window="setOpen('hex'); openFile($event.detail)" @hex-goto.window="gotoEvent($event.detail)" @bios-panel.window="setOpen($event.detail)"
+<aside x-data="biosPanel()" @bios-files.window="addFiles($event.detail)" @bios-clear.window="clearFile($event.detail)" @hex-open.window="setOpen('hex'); openFile($event.detail)" @hex-goto.window="gotoEvent($event.detail)" @bios-panel.window="setOpen($event.detail)"
        x-show="open" x-cloak class="card flex h-[75vh] min-w-0 flex-col p-0 xl:sticky xl:top-4 xl:h-[calc(100vh-6rem)]">
   <div class="flex items-center gap-1 border-b border-slate-200 px-2 pt-2 dark:border-slate-700">
     <button type="button" class="tab" :class="pane === 'hex' && 'tab-active'" @click="setOpen('hex')">Hex</button>
