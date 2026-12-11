@@ -1,5 +1,5 @@
 'use strict';
-// Giáo trình (Đào tạo - HTKT): nạp bài từ content/*.md lần đầu, hiển thị nội dung markdown rút gọn an toàn (escape HTML trước).
+// Giáo trình (Hỗ trợ KT): nạp bài từ content/*.md lần đầu, hiển thị nội dung markdown rút gọn an toàn (escape HTML trước).
 //
 // File nguồn: "=== CHƯƠNG: <tên>" mở chương, "--- BÀI: <slug> | <tiêu đề> | <tóm tắt>" mở bài, phần dưới là nội dung.
 // Cú pháp nội dung: ## / ### tiêu đề · "- " gạch đầu dòng (thụt 2 dấu cách = cấp 2) · "1. " danh sách số

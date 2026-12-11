@@ -1,6 +1,6 @@
 'use strict';
 // Tìm trong kênh Telegram công khai qua trang xem trước t.me/s/<kênh>?q=… (không cần đăng nhập, không cần app).
-// Dùng cho Đào tạo - HTKT → Tra cứu: hiện bài / file khớp ngay trong trang. Chỉ đọc, có bộ nhớ đệm 10 phút.
+// Dùng cho Hỗ trợ KT → Tra cứu: hiện bài / file khớp ngay trong trang. Chỉ đọc, có bộ nhớ đệm 10 phút.
 const TTL = 10 * 60e3;
 const cache = new Map(); // `${ch}|${q}` → { at, data }
 

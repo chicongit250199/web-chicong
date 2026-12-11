@@ -1,5 +1,5 @@
 'use strict';
-// Đào tạo - HTKT: tra cứu BIOS / schematic (thư viện nội bộ + disk server + Telegram, web...), tài liệu học, công cụ tính (cầu phân áp).
+// Hỗ trợ KT: tra cứu BIOS / schematic (thư viện nội bộ + disk server + Telegram, web...), tài liệu học, công cụ tính (cầu phân áp).
 // Nhân viên thêm / sửa tài liệu mình đăng; quản lý sửa mọi tài liệu và quản lý nguồn tra cứu.
 // Học viên (users.trainee): chỉ xem + đánh dấu đã học; phải đồng ý Nội quy học viên trước khi dùng.
 const express = require('express');
@@ -81,7 +81,7 @@ const noTrainee = (req, res, next) => {
 
 router.get('/training', nav, async (req, res) => {
   // Mặc định: nhân viên mở Cầu phân áp (dùng hằng ngày), học viên mở Giáo trình
-  const tab = TABS.includes(req.query.tab) ? req.query.tab : req.user.trainee ? 'course' : 'calc';
+  const tab = TABS.includes(req.query.tab) ? req.query.tab : req.user.trainee ? 'course' : 'lookup'; // nhân viên: mở mục là vào Tra cứu
   const isManager = req.user.role === 'manager';
   if (MANAGER_TABS.has(tab) && !isManager) return back(res, 'course');
   const course = courseOfTab(tab) || 'main'; // giáo trình của tab đang mở (Giáo trình / HDSD web)
@@ -128,7 +128,7 @@ router.get('/training', nav, async (req, res) => {
       (SELECT MAX(done_at) FROM kb_progress p JOIN kb_lessons l ON l.id = p.lesson_id WHERE p.user_id = u.id AND l.course = 'main') AS last_done
     FROM users u WHERE u.is_active = 1 AND u.role = 'staff' ORDER BY u.trainee DESC, u.full_name`).all() : [];
   res.render('staff/training', {
-    title: 'Đào tạo - HTKT', tab, q, cat, CATS, KINDS, sources, docs, counts, isManager, lessonHits, done, learners, course, COURSES,
+    title: 'Hỗ trợ KT', tab, q, cat, CATS, KINDS, sources, docs, counts, isManager, lessonHits, done, learners, course, COURSES,
     isTrainee: !!req.user.trainee, mustAccept: !rulesOk(req.user),
     totalLessons: db.prepare('SELECT COUNT(*) AS n FROM kb_lessons WHERE course = ?').get(course).n,
     rulesHtml: tab === 'rules' ? lessons.render(rulesText()) : '', rulesSrc: tab === 'rules' && isManager ? rulesText() : '',

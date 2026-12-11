@@ -103,7 +103,7 @@ app.use(session({
 }));
 
 app.use(loadUser);
-app.use(require('./middleware/auth').traineeGuard); // học viên chỉ vào mục Đào tạo - HTKT
+app.use(require('./middleware/auth').traineeGuard); // học viên chỉ vào mục Hỗ trợ KT
 app.use(require('./services/attendance').track); // chấm công: ngày có thao tác trên web = có đi làm
 app.use(locals);
 app.use(flash);

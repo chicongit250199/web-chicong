@@ -35,14 +35,14 @@ function requireRole(role) {
   };
 }
 
-// Học viên (users.trainee = 1): chỉ vào được mục Đào tạo - HTKT (/staff/training...) và trang công khai.
+// Học viên (users.trainee = 1): chỉ vào được mục Hỗ trợ KT (/staff/training...) và trang công khai.
 // Chặn mọi trang nhân viên / quản lý khác (kể cả API, SSE thông báo).
 function traineeGuard(req, res, next) {
   if (!req.user || !req.user.trainee) return next();
   const p = req.path;
   const internal = p === '/staff' || p.startsWith('/staff/') || p === '/manager' || p.startsWith('/manager/');
   if (!internal || p === '/staff/training' || p.startsWith('/staff/training/')) return next();
-  if (wantsJson(req) || req.method !== 'GET') return res.status(403).json({ error: 'Tài khoản học viên chỉ dùng mục Đào tạo - HTKT' });
+  if (wantsJson(req) || req.method !== 'GET') return res.status(403).json({ error: 'Tài khoản học viên chỉ dùng mục Hỗ trợ KT' });
   res.redirect('/staff/training');
 }
 

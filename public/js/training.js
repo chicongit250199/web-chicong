@@ -1,4 +1,4 @@
-// Trang Đào tạo - HTKT → tab Cầu phân áp: nhập 3 trong 4 giá trị (Vin, R1, R2, Vout), bấm ô còn thiếu để tính; gợi ý trở chuẩn E24/E96, đọc mã điện trở dán
+// Trang Hỗ trợ KT → tab Cầu phân áp: nhập 3 trong 4 giá trị (Vin, R1, R2, Vout), bấm ô còn thiếu để tính; gợi ý trở chuẩn E24/E96, đọc mã điện trở dán
 (function () {
   // "4k7" → 4700, "10k" → 10000, "1M" → 1e6, "0R1" → 0.1, "2.2k" → 2200, "470" → 470
   function parseR(s) {

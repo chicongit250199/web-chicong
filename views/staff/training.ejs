@@ -3,7 +3,7 @@
   const tabLink = (t) => '/staff/training?tab=' + t + (q && t !== 'calc' && t !== 'sources' ? '&q=' + encodeURIComponent(q) : '');
 %>
 <div class="page-title">
-  <h1><%- icon('book', 'h-6 w-6 text-brand-600') %>Đào tạo - HTKT</h1>
+  <h1><%- icon('book', 'h-6 w-6 text-brand-600') %>Hỗ trợ KT</h1>
 </div>
 
 <nav class="tabs" aria-label="Đào tạo">
@@ -12,7 +12,7 @@
      const tabGuide = `<a href="/staff/training?tab=guide" class="tab ${tab === 'guide' ? 'tab-active' : ''}">HDSD web</a>`;
      const tabCalc = `<a href="${tabLink('calc')}" class="tab ${tab === 'calc' ? 'tab-active' : ''}">Cầu phân áp</a>`;
      const tabLookup = `<a href="${tabLink('lookup')}" class="tab ${tab === 'lookup' ? 'tab-active' : ''}">Tra cứu</a>`; %>
-  <%- (isTrainee ? [tabCourse, tabCalc, tabLookup] : [tabCalc, tabLookup, tabCourse, tabGuide]).join('\n  ') %>
+  <%- (isTrainee ? [tabLookup, tabCourse, tabCalc] : [tabLookup, tabCalc, tabCourse, tabGuide]).join('\n  ') %>
   <a href="<%= tabLink('docs') %>" class="tab <%= tab === 'docs' ? 'tab-active' : '' %>">Tài liệu học</a>
   <a href="/staff/training?tab=rules" class="tab <%= tab === 'rules' ? 'tab-active' : '' %>">Nội quy</a>
   <% if (isManager) { %><a href="/staff/training?tab=learners" class="tab <%= tab === 'learners' ? 'tab-active' : '' %>">Học viên</a>
@@ -320,7 +320,7 @@
 
 <%# ================= Học viên (quản lý) ================= %>
 <% if (tab === 'learners') { %>
-  <p class="mb-3 text-sm text-slate-600 dark:text-slate-300">Tạo tài khoản học viên ở <a href="/manager/users" class="text-brand-600 underline">Hệ thống → Nhân viên</a>, chọn vai trò <b>Học viên</b>: chỉ vào được mục Đào tạo - HTKT, chỉ xem, phải đồng ý nội quy trước khi học.</p>
+  <p class="mb-3 text-sm text-slate-600 dark:text-slate-300">Tạo tài khoản học viên ở <a href="/manager/users" class="text-brand-600 underline">Hệ thống → Nhân viên</a>, chọn vai trò <b>Học viên</b>: chỉ vào được mục Hỗ trợ KT, chỉ xem, phải đồng ý nội quy trước khi học.</p>
   <div class="tbl-wrap"><table class="tbl">
     <thead><tr><th>Người học</th><th>Vai trò</th><th>Tiến độ</th><th>Nội quy</th><th>Lần cuối vào học</th><th>Bài học gần nhất</th></tr></thead>
     <tbody>

@@ -45,7 +45,7 @@
         <label class="block"><span class="label req">Họ tên</span><input name="full_name" class="input" required></label>
         <label class="block"><span class="label req">Tên đăng nhập</span><input name="username" class="input" required pattern="[a-zA-Z0-9._\-]{3,32}" autocomplete="off"></label>
         <label class="block"><span class="label req">Mật khẩu</span><input name="password" type="text" class="input" required minlength="8" autocomplete="new-password"></label>
-        <label class="block"><span class="label">Vai trò</span><select name="role" class="input"><option value="staff">Nhân viên</option><option value="trainee">Học viên (chỉ vào mục Đào tạo - HTKT)</option><option value="manager">Quản lý</option></select></label>
+        <label class="block"><span class="label">Vai trò</span><select name="role" class="input"><option value="staff">Nhân viên</option><option value="trainee">Học viên (chỉ vào mục Hỗ trợ KT)</option><option value="manager">Quản lý</option></select></label>
         <div class="flex justify-end gap-2 pt-2"><button type="button" @click="m = null" class="btn-secondary">Hủy</button><button class="btn-primary">Tạo</button></div>
       </form>
     </div>
@@ -56,7 +56,7 @@
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <h3 class="text-lg font-semibold">Sửa tài khoản <span class="font-mono text-base" x-text="u.username"></span></h3>
         <label class="block"><span class="label req">Họ tên</span><input name="full_name" :value="u.full_name" class="input" required></label>
-        <label class="block"><span class="label">Vai trò</span><select name="role" class="input"><option value="staff" :selected="u.role === 'staff'">Nhân viên</option><option value="trainee" :selected="u.role === 'trainee'">Học viên (chỉ vào mục Đào tạo - HTKT)</option><option value="manager" :selected="u.role === 'manager'">Quản lý</option></select></label>
+        <label class="block"><span class="label">Vai trò</span><select name="role" class="input"><option value="staff" :selected="u.role === 'staff'">Nhân viên</option><option value="trainee" :selected="u.role === 'trainee'">Học viên (chỉ vào mục Hỗ trợ KT)</option><option value="manager" :selected="u.role === 'manager'">Quản lý</option></select></label>
         <div class="flex justify-end gap-2 pt-2"><button type="button" @click="m = null" class="btn-secondary">Hủy</button><button class="btn-primary">Lưu</button></div>
       </form>
     </div>

@@ -64,7 +64,7 @@ window.biosPage = function (o) {
         this.sessionFiles = JSON.parse(localStorage.getItem('bios_files') || '[]').slice(0, 20);
         this.cur = JSON.parse(localStorage.getItem('bios_cur') || 'null');
       } catch (e) { /* bỏ qua */ }
-      // mở từ Đào tạo - HTKT → Tra cứu (file BIOS trên Data Server): ?use=id&name=&size=
+      // mở từ Hỗ trợ KT → Tra cứu (file BIOS trên Data Server): ?use=id&name=&size=
       var u = new URLSearchParams(location.search);
       if (/^\d+$/.test(u.get('use') || '')) {
         var f = { id: Number(u.get('use')), name: u.get('name') || 'file.bin', size: Number(u.get('size')) || 0 };

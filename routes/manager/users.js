@@ -20,7 +20,7 @@ const createSchema = v.z.object({
   password: v.z.string().min(8, 'Mật khẩu tối thiểu 8 ký tự').max(100),
   role: v.oneOf(['staff', 'trainee', 'manager'], 'Chọn vai trò'),
 });
-// Vai trò trên form -> cột DB: học viên = role 'staff' + trainee = 1 (chỉ vào mục Đào tạo - HTKT)
+// Vai trò trên form -> cột DB: học viên = role 'staff' + trainee = 1 (chỉ vào mục Hỗ trợ KT)
 const roleCols = r => (r === 'trainee' ? { role: 'staff', trainee: 1 } : { role: r, trainee: 0 });
 
 router.get('/users', (req, res) => {

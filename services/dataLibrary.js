@@ -1,7 +1,7 @@
 'use strict';
 // Thư viện BIOS / Schematic / Boardview trên Data Server (/srv/data/chia-se): chỉ mục tên file + thư mục trong RAM,
 // tìm theo mã main / mã máy (bỏ dấu, bỏ ký tự đặc biệt: "LA-K491P" = "la k491p" = "LAK491P").
-// Dùng cho Đào tạo - HTKT → Tra cứu. Chỉ đọc, không sửa gì trên ổ.
+// Dùng cho Hỗ trợ KT → Tra cứu. Chỉ đọc, không sửa gì trên ổ.
 const fs = require('fs');
 const path = require('path');
 

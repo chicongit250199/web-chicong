@@ -1,5 +1,5 @@
 <%- include('../app/_top') %>
-<%# Một bài giáo trình / HDSD web (Đào tạo - HTKT). edit = true: form sửa / thêm bài (quản lý). C: giáo trình của bài (services/lessons COURSES) %>
+<%# Một bài giáo trình / HDSD web (Hỗ trợ KT). edit = true: form sửa / thêm bài (quản lý). C: giáo trình của bài (services/lessons COURSES) %>
 <% const isGuide = l.course === 'hdsd'; const backHref = '/staff/training?tab=' + C.tab; %>
 <div class="page-title">
   <h1><%- icon('book', 'h-6 w-6 text-brand-600') %><%= edit ? (l.slug === 'new' ? (isGuide ? 'Thêm bài hướng dẫn' : 'Thêm bài giáo trình') : 'Sửa bài') : l.title %></h1>
