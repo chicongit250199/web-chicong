@@ -345,6 +345,10 @@ window.biosPage = function (o) {
         .catch(function (e) { V.err = e.message; V.res = null; })
         .finally(function () { V.loading = false; });
     },
+    vgaFind: function (ver) {
+      this.vendor.kind = 'vga'; this.vendor.q = ver; this.vendor.res = null; this.vendor.filter = '';
+      this.setTab('vendor'); this.vendorSearch();
+    },
     vendorTpu: function () {
       var t = this.vendor.res && this.vendor.res.tpu, f = this.vendor.filter.trim().toLowerCase().split(/\s+/).filter(Boolean);
       if (!t) return [];

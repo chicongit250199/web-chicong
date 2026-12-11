@@ -530,7 +530,8 @@
           <p x-show="r.bootup" class="font-mono text-xs text-slate-500" x-text="r.bootup"></p>
           <template x-if="r.nvidia">
             <dl class="grid gap-x-6 gap-y-1 sm:grid-cols-2">
-              <div><dt class="inline text-slate-500">Phiên bản BIOS: </dt><dd class="inline font-mono font-semibold" x-text="r.nvidia.version || '—'"></dd></div>
+              <div><dt class="inline text-slate-500">Phiên bản BIOS: </dt><dd class="inline font-mono font-semibold" x-text="r.nvidia.version || '—'"></dd>
+                <button type="button" x-show="r.nvidia.version" class="ml-2 text-xs text-brand-700 hover:underline dark:text-brand-300" @click="vgaFind(r.nvidia.version)">tìm bản này trên TechPowerUp</button></div>
               <div><dt class="inline text-slate-500">Tên card: </dt><dd class="inline" x-text="r.nvidia.names.join(' · ') || '—'"></dd></div>
             </dl>
           </template>
@@ -596,14 +597,14 @@
 <section x-show="tab === 'vendor'" x-cloak class="card space-y-4">
   <form @submit.prevent="vendorSearch()" class="grid gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end">
     <label class="block"><span class="label req">Tên máy / mã main / mã VGA</span>
-      <input x-model="vendor.q" required maxlength="80" class="input" :placeholder="vendor.kind === 'vga' ? 'VD: RTX 3060, RX 580, GTX 1650' : 'VD: X415MA, FX506LH, ROG STRIX B550-F GAMING, Latitude 5420'"></label>
+      <input x-model="vendor.q" required maxlength="80" class="input" :placeholder="vendor.kind === 'vga' ? 'VD: RTX 3060, RX 580, GTX 1650 — hoặc phiên bản BIOS 94.06.14.00.D5' : 'VD: X415MA, FX506LH, ROG STRIX B550-F GAMING, Latitude 5420'"></label>
     <div class="flex gap-1 rounded-lg bg-slate-100 p-1 text-sm dark:bg-slate-800">
       <button type="button" class="rounded-md px-3 py-1.5" :class="vendor.kind === 'laptop' ? 'bg-white font-semibold shadow-sm dark:bg-slate-700' : 'text-slate-500'" @click="vendor.kind = 'laptop'; vendor.res = null">Laptop / Main</button>
       <button type="button" class="rounded-md px-3 py-1.5" :class="vendor.kind === 'vga' ? 'bg-white font-semibold shadow-sm dark:bg-slate-700' : 'text-slate-500'" @click="vendor.kind = 'vga'; vendor.res = null">VGA</button>
     </div>
     <button class="btn-primary" :disabled="vendor.loading"><%- icon('search', 'h-4 w-4') %><span x-text="vendor.loading ? 'Đang tìm…' : 'Tìm'"></span></button>
   </form>
-  <p class="text-xs text-slate-500">ASUS (laptop, mainboard): hiện danh sách BIOS chính hãng, gói EZ Flash bấm <b>Mở trong Fix BIOS</b> là web tự tải, bóc header capsule ra file .bin. VGA: tìm trong kho BIOS VGA của TechPowerUp (gõ tên GPU). Dell, HP, Lenovo, MSI, Acer… không cho tra tự động — bấm link hãng bên dưới để mở trang hỗ trợ.</p>
+  <p class="text-xs text-slate-500">ASUS (laptop, mainboard): hiện danh sách BIOS chính hãng, gói EZ Flash bấm <b>Mở trong Fix BIOS</b> là web tự tải, bóc header capsule ra file .bin. VGA: tìm trong kho BIOS VGA của TechPowerUp — gõ tên GPU, hoặc gõ đúng nguyên chuỗi phiên bản BIOS (xem ở tab BIOS VGA) để ra các card dùng bản đó. Dell, HP, Lenovo, MSI, Acer… không cho tra tự động — bấm link hãng bên dưới để mở trang hỗ trợ.</p>
   <p x-show="vendor.err" class="text-sm text-red-600" x-text="vendor.err"></p>
 
   <template x-if="vendor.res">
@@ -638,7 +639,7 @@
           <h3 class="mb-2 font-semibold">TechPowerUp VGA BIOS <span class="font-normal text-slate-500" x-text="vendor.res.tpu.items.length ? '(' + vendor.res.tpu.items.length + (vendor.res.tpu.more ? '+' : '') + ')' : ''"></span>
             <a :href="vendor.res.tpu.page" target="_blank" rel="noopener noreferrer" class="ml-2 text-xs font-normal text-brand-600 hover:underline">mở trang TechPowerUp ↗</a></h3>
           <p x-show="vendor.res.tpu.error" class="text-red-600" x-text="'Không tra được: ' + vendor.res.tpu.error"></p>
-          <p x-show="!vendor.res.tpu.error && !vendor.res.tpu.items.length" class="text-slate-500">Không có kết quả — gõ đúng tên GPU (VD “RTX 3060”, “RX 580”, “GTX 1050 Ti”).</p>
+          <p x-show="!vendor.res.tpu.error && !vendor.res.tpu.items.length" class="text-slate-500" x-text="vendor.res.tpu.by === 'version' ? 'TechPowerUp chưa có BIOS nào phiên bản “' + vendor.res.q + '” — thử tìm theo tên GPU.' : 'Không có kết quả — gõ đúng tên GPU (VD “RTX 3060”, “RX 580”, “GTX 1050 Ti”).'"></p>
           <input x-show="vendor.res.tpu.items.length > 8" x-model="vendor.filter" class="input mb-2 py-1 text-sm" placeholder="Lọc theo hãng / tên card / bộ nhớ, VD: MSI Ventus, Samsung, 8 GB">
           <div x-show="vendor.res.tpu.items.length" class="tbl-wrap"><table class="tbl">
             <thead><tr><th>Hãng</th><th>Card</th><th>Ngày</th><th>Phiên bản</th><th>Xung (nhân / RAM / boost)</th><th>Bộ nhớ</th><th></th></tr></thead>

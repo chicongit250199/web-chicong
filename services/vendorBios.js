@@ -1,7 +1,7 @@
 'use strict';
 // Fix BIOS → tab "BIOS hãng": tìm file BIOS chính hãng theo tên máy / mã VGA.
 // - ASUS: danh sách BIOS chính hãng (API công khai của trang hỗ trợ ASUS) + gợi ý model gần đúng
-// - VGA: kho BIOS VGA của TechPowerUp (trang tìm công khai)
+// - VGA: kho BIOS VGA của TechPowerUp (trang tìm công khai) — theo tên GPU hoặc đúng chuỗi phiên bản BIOS
 // - Hãng khác (Dell, HP, Lenovo, MSI, Acer, Gigabyte…) chặn truy cập tự động → chỉ đưa link mở trang hỗ trợ chính hãng
 // Chỉ đọc; bộ nhớ đệm 30 phút. Từ khóa (tên máy) được gửi sang trang của hãng.
 const TTL = 30 * 60e3;
@@ -12,7 +12,7 @@ async function get(url, type) {
   const hit = cache.get(url);
   if (hit && Date.now() - hit.at < TTL) return hit.data;
   const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: type === 'json' ? 'application/json' : 'text/html' }, signal: AbortSignal.timeout(15000) });
-  if (!r.ok) throw new Error('trang của hãng báo lỗi ' + r.status);
+  if (!r.ok) throw new Error(r.status === 403 && /techpowerup/.test(url) ? 'TechPowerUp tạm chặn vì tra nhiều lần liền — chờ vài phút rồi tìm lại, hoặc bấm “mở trang TechPowerUp”' : 'trang của hãng báo lỗi ' + r.status);
   const data = type === 'json' ? await r.json() : await r.text();
   cache.set(url, { at: Date.now(), data });
   if (cache.size > 300) cache.delete(cache.keys().next().value);
@@ -58,9 +58,13 @@ async function asus(model) {
 }
 
 // ---- VGA: TechPowerUp VGA BIOS Collection ----
+// Chuỗi phiên bản BIOS VGA: NVIDIA "94.06.14.00.D5", AMD "015.050.002.001.000000"… (TechPowerUp chỉ khớp đúng nguyên chuỗi)
+const VERSION = /^(?:[0-9A-F]{2}\.){3,4}[0-9A-F]{2}$|^\d{2,3}(?:\.\d{2,6}){3,5}$/i;
 async function tpu(q) {
-  const page = `https://www.techpowerup.com/vgabios/?model=${encodeURIComponent(q.trim())}`;
+  const ver = VERSION.test(q.trim());
+  const page = `https://www.techpowerup.com/vgabios/?${ver ? 'version' : 'model'}=${encodeURIComponent(ver ? q.trim().toUpperCase() : q.trim())}`;
   const html = await get(page, 'html');
+  if (/<title>\s*403/i.test(html)) { cache.delete(page); throw new Error('TechPowerUp tạm chặn vì tra nhiều lần liền — chờ vài phút rồi tìm lại, hoặc bấm “mở trang TechPowerUp”'); }
   const items = [];
   const body = (html.match(/<table class="bioslist">([\s\S]*?)<\/table>/) || [])[1] || '';
   for (const row of body.split('<tr>').slice(1)) {
@@ -76,7 +80,7 @@ async function tpu(q) {
     });
   }
   const more = /href="\/vgabios\/\?[^"]*page=2/.test(html);
-  return { items, more, page };
+  return { items, more, page, by: ver ? 'version' : 'model' };
 }
 
 // ---- Link trang hỗ trợ chính hãng (mở trên trình duyệt) ----
