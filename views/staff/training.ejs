@@ -1,15 +1,5 @@
 <%- include('../app/_top') %>
 <%
-  // link tra cứu của 1 nguồn: có {q} thì thay bằng từ khóa; chưa nhập từ khóa → mở trang gốc
-  const srcLink = (s) => {
-    if (!s.url) return '';
-    if (!s.url.includes('{q}')) return s.url;
-    if (q) return s.url.split('{q}').join(encodeURIComponent(q));
-    // chưa gõ từ khóa: kênh Telegram (t.me/s/<kênh>?q={q}) → mở trang kênh; còn lại → trang chủ của web
-    if (/^https:\/\/t\.me\//.test(s.url)) return s.url.replace(/[?&]q=\{q\}/, '');
-    try { return new URL(s.url.split('{q}').join('')).origin; } catch { return ''; }
-  };
-  const kindIcon = { disk: 'harddrive', telegram: 'chat', web: 'external' };
   const tabLink = (t) => '/staff/training?tab=' + t + (q && t !== 'calc' && t !== 'sources' ? '&q=' + encodeURIComponent(q) : '');
 %>
 <div class="page-title">
@@ -79,7 +69,7 @@
     <label class="block min-w-0 flex-1"><span class="label">Mã máy / mã main / tên IC</span>
       <input name="q" value="<%= q %>" class="input" maxlength="100" placeholder="VD: Dell 5420, LA-K491P, A1466 820-00165, X412FL, ISL9237" autocomplete="off" <%= lib && lib.dir ? '' : 'autofocus' %>></label>
     <button class="btn-primary"><%- icon('search', 'h-4 w-4') %>Tra cứu</button>
-    <p class="w-full text-xs text-slate-500">Tìm file BIOS / Schematic / Boardview / Datasheet trên Data Server (gõ mã thế nào cũng được: "LA-K491P" = "la k491p"), thư viện tài liệu và giáo trình của tiệm; chưa có thì bấm các nguồn bên dưới để tìm tiếp ở Telegram, web…</p>
+    <p class="w-full text-xs text-slate-500">Tìm file BIOS / Schematic / Boardview / Datasheet trên Data Server (gõ mã thế nào cũng được: "LA-K491P" = "la k491p"), các kênh Telegram, thư viện tài liệu và giáo trình của tiệm.</p>
   </form>
 
   <%
@@ -178,27 +168,7 @@
   </section>
   <% } %>
 
-  <section class="card mb-4">
-    <h2 class="mb-3 text-sm font-semibold">Nguồn tra cứu<%= q ? ` — "${q}"` : '' %></h2>
-    <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-      <% sources.forEach(s => { const href = srcLink(s); %>
-        <% if (href) { %>
-          <a href="<%= href %>" target="_blank" rel="noopener noreferrer" class="flex items-start gap-2 rounded-lg border border-slate-200 p-3 hover:border-brand-400 hover:bg-brand-50/50 dark:border-slate-800 dark:hover:bg-slate-800">
-            <span class="mt-0.5 text-brand-600"><%- icon(kindIcon[s.kind] || 'external', 'h-4 w-4') %></span>
-            <span class="min-w-0"><span class="block font-medium"><%= s.name %></span>
-              <span class="block text-xs text-slate-500"><%= KINDS[s.kind] %><%= s.note ? ' · ' + s.note : '' %></span></span>
-          </a>
-        <% } else { %>
-          <div class="flex items-start gap-2 rounded-lg border border-dashed border-slate-300 p-3 text-slate-500 dark:border-slate-700">
-            <span class="mt-0.5"><%- icon(kindIcon[s.kind] || 'external', 'h-4 w-4') %></span>
-            <span class="min-w-0"><span class="block font-medium"><%= s.name %></span>
-              <span class="block text-xs">Chưa gắn link<%= s.note ? ' · ' + s.note : '' %></span></span>
-          </div>
-        <% } %>
-      <% }) %>
-      <% if (!sources.length) { %><p class="text-sm text-slate-500">Chưa có nguồn nào<%= isManager ? ' — thêm ở tab Nguồn tra cứu' : '' %>.</p><% } %>
-    </div>
-  </section>
+  <%# Khung "Nguồn tra cứu" (link Google, YouTube…) đã ẩn cho gọn — kênh Telegram hiện kết quả ở khung "Trên Telegram" phía trên; danh sách nguồn vẫn quản lý ở tab Nguồn tra cứu %>
 
   <% if (q && lessonHits.length) { %>
     <section class="card mb-4">
