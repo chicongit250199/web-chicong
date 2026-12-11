@@ -1,6 +1,7 @@
 # POST /analyze (raw body .bin) | POST /find?text=ABC (raw body)
-# POST /compare (multipart: a, b) | POST /transplant?region=ME (multipart: target, donor) -> .bin
+# POST /compare (multipart: a, b)
 # POST /info (raw body) | POST /transfer_info[?apply=1] (multipart: old, new, spec JSON) -> JSON xem trước / .bin
+# POST /pass_scan (raw) -> tìm biến mật khẩu Setup | POST /pass_clear (raw) -> .bin đã vô hiệu mật khẩu
 # POST /intel (raw) | POST /amd (raw) | POST /me_replace (multipart: target, me) -> .bin
 # POST /vga_info (raw) | /vga_edit?offset= (multipart: file, spec) | /vga_extract?offset= (raw) | /vga_replace?offset= (multipart: bios, rom) -> .bin
 # POST /vga_compare[?offset=] (multipart: old, new) -> so sánh ROM VGA trước khi nạp
@@ -22,6 +23,7 @@ import bios_amd
 import bios_core
 import bios_info
 import bios_intel
+import bios_pass
 import fit
 import uefi
 import vendor_pack
@@ -72,11 +74,6 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/compare":
                 f = parse_multipart(self.headers, body)
                 return self._send(200, bios_core.compare(f["a"], f["b"]))
-            if url.path == "/transplant":
-                f = parse_multipart(self.headers, body)
-                out = bios_core.transplant(f["target"], f["donor"], q.get("region", "ME"))
-                return self._send(200, out, "application/octet-stream",
-                                  {"Content-Disposition": 'attachment; filename="fixed.bin"'})
             if url.path == "/vendor_unpack":  # gói BIOS tải từ hãng (zip / capsule) -> .bin
                 data, meta = vendor_pack.unpack(body, q.get("name", "bios"))
                 return self._bin(data, meta)
@@ -132,6 +129,11 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/fit_apply":
                 f = parse_multipart(self.headers, body)
                 out, log = fit.apply(f["file"], json.loads(f["spec"].decode("utf-8")))
+                return self._bin(out, {"changes": log})
+            if url.path == "/pass_scan":  # tìm biến mật khẩu Setup (xem trước)
+                return self._send(200, bios_pass.scan(body))
+            if url.path == "/pass_clear":  # vô hiệu biến mật khẩu Setup -> .bin
+                out, log = bios_pass.clear(body)
                 return self._bin(out, {"changes": log})
             if url.path == "/info":
                 return self._send(200, bios_info.read_info(body))

@@ -16,7 +16,6 @@ const MAX_MB = 64;
 const TTL_HOURS = 30 * 24;                                     // file tải lên + file kết quả lưu 30 ngày trên Data Server (HDD) rồi tự xóa
 const TTL_TEXT = TTL_HOURS % 24 ? `${TTL_HOURS} giờ` : `${TTL_HOURS / 24} ngày`;
 const LOG_DIR = path.join(__dirname, '..', 'logs');            // log PM2 của chicong-bios: logs/bios-out[-N].log, bios-error[-N].log
-const REGIONS = ['ME', 'GbE', 'BIOS', 'Descriptor', 'PDR', 'EC', 'DevExp', 'BIOS2', 'IE', 'PTT'];
 
 // data/bios có thể là liên kết sang HDD (/srv/kho/he-thong/bios-web): ổ chưa gắn thì không làm sập web, chỉ báo lỗi khi tải file
 try { fs.mkdirSync(TMP, { recursive: true, mode: 0o700 }); } catch (e) { console.error('[bios] không tạo được thư mục file BIOS:', e.message); }
@@ -207,10 +206,10 @@ function infoSpec(b) {
   return spec;
 }
 
-// Tên file kết quả chép vùng: <tên gốc>_<vùng>_fixed.bin
+// Tên file kết quả: <tên gốc>_<hậu tố>_fixed.bin
 function fixedName(orig, region) {
   const base = String(orig || 'bios').replace(/\.[^.\\/]+$/, '').replace(/[\\/:*?"<>|\r\n]+/g, '_').slice(0, 120) || 'bios';
   return `${base}_${region}_fixed.bin`;
 }
 
-module.exports = { withAbort, DIR, TMP, MAX_MB, TTL_HOURS, TTL_TEXT, liveFile, purgeExpired, serviceLog, filePath, REGIONS, store, getFile, pathOf, call, health, logJob, recentJobs, fixedName, infoSpec, httpErr };
+module.exports = { withAbort, DIR, TMP, MAX_MB, TTL_HOURS, TTL_TEXT, liveFile, purgeExpired, serviceLog, filePath, store, getFile, pathOf, call, health, logJob, recentJobs, fixedName, infoSpec, httpErr };

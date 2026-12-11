@@ -1,5 +1,5 @@
 'use strict';
-// Fix BIOS — /staff/bios (kỹ thuật viên + quản lý): kiểm tra file, so sánh 2 file, chép vùng từ donor, tìm chuỗi.
+// Fix BIOS — /staff/bios (kỹ thuật viên + quản lý): kiểm tra file, so sánh 2 file, NVRAM, thay ME, BIOS VGA…
 // Web nhận upload (ghi tạm ra đĩa) -> lưu theo sha1 -> chuyển sang dịch vụ Python 127.0.0.1:8765 -> ghi nhật ký bios_jobs.
 const fs = require('fs');
 const path = require('path');
@@ -73,8 +73,8 @@ function handler(action, fields, fn) {
 // ---------- Trang ----------
 router.get('/bios', nav, async (req, res) => {
   res.render('staff/bios', {
-    title: 'Fix BIOS', tab: ['analyze', 'uefi', 'fit', 'nvram', 'compare', 'transplant', 'info', 'vga', 'find', 'vendor'].includes(req.query.tab) ? req.query.tab : 'analyze',
-    jobs: bios.recentJobs(30), online: await bios.health(), regions: bios.REGIONS, maxMb: bios.MAX_MB, ttlText: bios.TTL_TEXT,
+    title: 'Fix BIOS', tab: ['analyze', 'uefi', 'fit', 'nvram', 'pass', 'compare', 'me', 'info', 'vga', 'vendor'].includes(req.query.tab) ? req.query.tab : 'analyze',
+    jobs: bios.recentJobs(30), online: await bios.health(), maxMb: bios.MAX_MB, ttlText: bios.TTL_TEXT,
     scripts: ['/js/bios.js'],
   });
 });
@@ -272,28 +272,6 @@ router.post('/bios/compare', ...handler('compare', [{ name: 'a', maxCount: 1 }, 
   return { result: r.data };
 }));
 
-router.post('/bios/transplant', ...handler('transplant', [{ name: 'target', maxCount: 1 }, { name: 'donor', maxCount: 1 }], async (req, files, job) => {
-  const region = bios.REGIONS.find(x => x.toLowerCase() === String(req.body.region || '').toLowerCase());
-  if (!region) throw bios.httpErr('Chọn vùng cần chép');
-  job.region = region; // ghi vào nhật ký cả khi chép lỗi
-  const tmp = path.join(bios.TMP, `${Date.now()}-${crypto.randomBytes(6).toString('hex')}.out`);
-  try {
-    await bios.call('/transplant?region=' + encodeURIComponent(region), { parts: [{ name: 'target', path: bios.pathOf(files.target) }, { name: 'donor', path: bios.pathOf(files.donor) }], toFile: tmp });
-  } catch (e) { fs.unlink(tmp, () => {}); throw e; }
-  const name = bios.fixedName(files.target.name, region);
-  const out = await bios.store(tmp, name, 'result');
-  const result = { region, output: { id: out.id, sha1: out.sha1, size: out.size, name }, same_as_target: out.id === files.target.id };
-  return { result, log: { region, output_id: out.id }, extra: { download: `/staff/bios/file/${out.id}?name=${encodeURIComponent(name)}` } };
-}));
-
-router.post('/bios/find', ...handler('find', [{ name: 'file', maxCount: 1 }], async (req, files, job) => {
-  const text = String(req.body.text || '').trim().slice(0, 200);
-  if (!text) throw bios.httpErr('Nhập chuỗi cần tìm');
-  job.query = text;
-  const r = await bios.call('/find?text=' + encodeURIComponent(text), { rawPath: bios.pathOf(files.file) });
-  return { result: { text, hits: r.data.hits || [] }, log: { query: text } };
-}));
-
 // ---------- 5. Chuyển thông tin máy (SN, MAC, key OEM) từ dump lỗi sang file chạy ok ----------
 const infoParts = (oldF, newF, spec) => [{ name: 'old', path: bios.pathOf(oldF) }, { name: 'new', path: bios.pathOf(newF) }, { name: 'spec', data: JSON.stringify(spec) }];
 
@@ -455,6 +433,17 @@ router.post('/bios/nvram/reset', ...flexJob('nvram_reset', ['target', 'clean?'],
   const name = `${baseName(f.target.name)}_nvram_reset.bin`;
   return { file: await bios.store(r.file, name, 'result'), name, result: { changes: r.meta.changes || [], from_clean: !!f.clean } };
 }));
+// Xóa mật khẩu BIOS (Supervisor / Power-on, loại lưu trong biến NVRAM): quét xem trước, rồi vô hiệu biến mật khẩu
+router.post('/bios/pass', ...flexJob('pass', ['file'], async (req, f) => {
+  const r = (await bios.call('/pass_scan', { rawPath: bios.pathOf(f.file) })).data;
+  return { result: r, log: { vendor: r.vendor, found: r.found } };
+}));
+router.post('/bios/pass/clear', ...flexJob('pass_clear', ['file'], async (req, f) => {
+  const r = await callToFile('/pass_clear', { rawPath: bios.pathOf(f.file) });
+  const name = `${baseName(f.file.name)}_nopass.bin`;
+  return { file: await bios.store(r.file, name, 'result'), name, result: { changes: r.meta.changes || [] } };
+}));
+
 // Descriptor (kiểu FIT)
 router.post('/bios/fit', ...flexJob('fit', ['file'], async (req, f) => {
   const r = (await bios.call('/fit', { rawPath: bios.pathOf(f.file) })).data;

@@ -225,6 +225,16 @@ window.biosPage = function (o) {
         .catch(function (e) { self.err = e.message; })
         .finally(function () { self.busy = false; });
     },
+    // ---- Xóa mật khẩu BIOS (Supervisor / Power-on) ----
+    passClear: function () {
+      var self = this;
+      if (!this.needCur()) return;
+      uiConfirm('Xóa mật khẩu BIOS trong "' + this.cur.name + '"? Sẽ tạo file _nopass.bin mới để nạp, file gốc giữ nguyên.', { tone: 'warn', ok: 'Xóa mật khẩu' }).then(function (ok) {
+        if (!ok) return;
+        var fd = new FormData(); fd.append('file_id', self.cur.id);
+        self.post('/staff/bios/pass/clear', fd, 'passClear');
+      });
+    },
     // ---- Cây UEFI ----
     uefi: { filter: '', collapsed: {}, sel: null, keys: [], vp: [], kids: {} },
     uefiLoaded: function (d) {
@@ -423,7 +433,7 @@ window.biosPage = function (o) {
       bapi('/staff/bios/' + action, { method: 'POST', body: fd })
         .then(function (d) {
           self.lastJob = d; var x = Object.assign({}, self.res); x[action] = d; self.res = x; self.pushFiles(d);
-          if (d.download) window.location = d.download; // tải file kết quả (chép vùng, thay ME)
+          if (d.download) window.location = d.download; // tải file kết quả (thay ME…)
         })
         .catch(function (e) { self.err = e.message; })
         .finally(function () { self.busy = false; });

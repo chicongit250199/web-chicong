@@ -1,5 +1,5 @@
 <%- include('../app/_top') %>
-<% const ACT = { analyze: 'Kiểm tra file', uefi: 'Cây UEFI', fit: 'Descriptor (FIT)', nvram: 'NVRAM', compare: 'So sánh 2 file', transplant: 'Chép vùng', info: 'Chuyển thông tin máy', vga: 'BIOS VGA', find: 'Tìm chuỗi', vendor: 'BIOS hãng' };
+<% const ACT = { analyze: 'Kiểm tra file', uefi: 'Cây UEFI', fit: 'Descriptor (FIT)', nvram: 'NVRAM', pass: 'Xóa mật khẩu', compare: 'So sánh 2 file', me: 'Thay ME sạch', info: 'Chuyển thông tin máy', vga: 'BIOS VGA', vendor: 'BIOS hãng' };
    // Chọn file: tải lên mới hoặc dùng lại file đã tải trong phiên (không phải tải lại)
    const pick = (name, label, opt) => `<div class="block min-w-0"><span class="label${opt ? '' : ' req'}">${label}</span>
      <input type="file" name="${name}" accept=".bin,.rom,.BIN,.ROM,application/octet-stream" class="input p-1.5 text-sm">
@@ -358,6 +358,43 @@
   </div>
 </section>
 
+<%# ---- Xóa mật khẩu BIOS (Supervisor / Power-on) ---- %>
+<section x-show="tab === 'pass'" x-cloak class="card space-y-4">
+  <p class="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900">Xóa mật khẩu vào BIOS / bật máy (Supervisor &amp; Power-on) cho máy khách quên pass — loại lưu trong biến NVRAM (Insyde, AMI Aptio, Phoenix). Web <b>quét</b> file đang làm để tìm biến chứa mật khẩu, bấm xóa thì tạo file <b>_nopass.bin</b> mới (file gốc giữ nguyên). Nạp file này lại vào chip rồi vào BIOS kiểm tra.</p>
+  <p class="text-xs text-slate-500">Lưu ý: mật khẩu <b>ổ cứng (ATA/HDD)</b> nằm trong firmware ổ cứng, không có trong dump BIOS — không xóa được từ đây. Vài dòng HP/Lenovo/Dell đời mới lưu pass ở chip EEPROM riêng, cách này sẽ không tìm thấy.</p>
+  <form @submit.prevent="needCur() &amp;&amp; post('/staff/bios/pass', new FormData($el), 'pass')" class="flex flex-wrap items-end gap-3">
+    <div class="min-w-64 flex-1"><%- cur('file', 'File') %></div>
+    <button class="btn-primary" :disabled="busy"><span x-text="busy ? 'Đang quét…' : 'Quét tìm mật khẩu'"></span></button>
+  </form>
+  <template x-if="res.pass">
+    <div class="space-y-3 text-sm">
+      <p x-show="!res.pass.found.length" class="<%= WARN %>">Không thấy biến mật khẩu Setup quen thuộc trong file này. Máy có thể lưu pass ở chip EEPROM riêng (một số HP/Lenovo/Dell đời mới), hoặc tên biến lạ — thử tab <b>NVRAM</b>.</p>
+      <template x-if="res.pass.found.length">
+        <div class="space-y-2">
+          <p><span x-show="res.pass.vendor" class="badge-gray" x-text="res.pass.vendor"></span>
+            <span x-text="'Tìm thấy ' + res.pass.found.length + ' biến mật khẩu' + (res.pass.any_set ? '' : ' (có vẻ chưa đặt pass)')"></span></p>
+          <div class="tbl-wrap"><table class="tbl text-xs"><thead><tr><th>Biến</th><th>Kho NVRAM</th><th class="text-right">Dữ liệu</th><th>Tình trạng</th></tr></thead>
+            <tbody><template x-for="(v, i) in res.pass.found" :key="i"><tr>
+              <td class="font-mono"><button type="button" class="<%= LNK %>" @click="$dispatch('hex-goto', { id: res.pass.files[0].id, offset: v.off, length: 4 })" x-text="v.name || '(không tên)'"></button></td>
+              <td x-text="v.store + ' @ ' + hex(v.store_off)"></td>
+              <td class="text-right" x-text="size(v.size)"></td>
+              <td x-text="v.set === true ? 'đang đặt pass' : v.set === false ? 'trống (chưa đặt)' : 'có dữ liệu'"></td></tr></template></tbody></table></div>
+          <p class="<%= WARN %>">⚠ Bấm xóa sẽ vô hiệu các biến trên → BIOS coi như chưa đặt mật khẩu (với AMI, biến AMITSESetup giữ cả vài tùy chỉnh giao diện Setup, sẽ về mặc định). Luôn giữ bản dump gốc; nạp xong vào BIOS kiểm tra lại.</p>
+          <button type="button" class="btn-primary" :disabled="busy" @click="passClear()"><%- icon('trash', 'h-4 w-4') %><span x-text="busy ? 'Đang xóa…' : 'Xóa mật khẩu &amp; tạo file'"></span></button>
+        </div>
+      </template>
+      <p class="text-xs text-slate-500" x-text="savedText()"></p>
+    </div>
+  </template>
+  <template x-if="res.passClear">
+    <div class="space-y-2 text-sm border-t border-slate-200 pt-3 dark:border-slate-700">
+      <p class="<%= OK %>" x-text="'✓ Đã tạo ' + res.passClear.output.name + ' (đã tải về) — đã vô hiệu ' + res.passClear.changes.length + ' biến mật khẩu'"></p>
+      <ul class="list-disc pl-5 text-xs"><template x-for="(c, i) in res.passClear.changes" :key="i"><li x-text="c.name + ' · ' + c.store + ' @ ' + hex(c.off) + ': ' + c.action"></li></template></ul>
+      <a :href="res.passClear.download" class="btn-secondary px-3 py-1.5 text-sm"><%- icon('download', 'h-4 w-4') %><span x-text="'Tải lại ' + res.passClear.output.name"></span></a>
+    </div>
+  </template>
+</section>
+
 <%# ---- So sánh 2 file ---- %>
 <section x-show="tab === 'compare'" x-cloak class="card space-y-4">
   <form @submit.prevent="run('compare', $el)" class="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
@@ -388,26 +425,9 @@
   </template>
 </section>
 
-<%# ---- 3. Chép vùng từ donor ---- %>
-<section x-show="tab === 'transplant'" x-cloak class="card space-y-4">
-  <p class="rounded-lg bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 ring-1 ring-red-200 dark:bg-red-950 dark:text-red-200 dark:ring-red-900">⚠ Chỉ dùng donor cùng mainboard, cùng phiên bản BIOS. Luôn giữ bản dump gốc.</p>
-  <form @submit.prevent="run('transplant', $el)" class="grid gap-3 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end">
-    <%- cur('target', 'File cần sửa') %>
-    <%- pick('donor', 'File donor') %>
-    <label class="block"><span class="label req">Vùng</span>
-      <select name="region" class="input w-auto"><% regions.forEach(r => { %><option value="<%= r %>"><%= r %></option><% }) %></select></label>
-    <button class="btn-primary" :disabled="busy"><span x-text="busy ? 'Đang chép…' : 'Chép vùng & tải về'"></span></button>
-  </form>
-  <template x-if="res.transplant">
-    <div class="space-y-2 text-sm">
-      <p class="rounded-lg bg-emerald-50 px-3 py-2 text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-900">✓ Đã chép vùng <strong x-text="res.transplant.region"></strong> từ donor — file kết quả đã tải về.</p>
-      <p x-show="res.transplant.same_as_target" class="rounded-lg bg-amber-50 px-3 py-2 text-amber-800 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900">⚠ Vùng này ở 2 file vốn đã giống nhau — file kết quả y hệt file cần sửa.</p>
-      <a :href="res.transplant.download" class="btn-secondary px-3 py-1.5 text-sm"><%- icon('download', 'h-4 w-4') %><span x-text="'Tải lại ' + res.transplant.output.name"></span></a>
-      <p class="text-xs text-slate-500" x-text="'SHA1 kết quả: ' + res.transplant.output.sha1 + ' · ' + savedText()"></p>
-    </div>
-  </template>
-  <%# Thay ME bằng ME sạch (dọn ME) %>
-  <div class="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-700">
+<%# ---- 3. Thay ME sạch (dọn ME) ---- %>
+<section x-show="tab === 'me'" x-cloak class="card space-y-4">
+  <div class="space-y-3">
     <h3 class="font-semibold">Thay ME sạch <span class="font-normal text-slate-500">(dọn ME: lỗi tắt sau 30 phút, ME hỏng)</span></h3>
     <p class="text-sm text-slate-600 dark:text-slate-400">File ME sạch: file chỉ có vùng ME (ME region) hoặc dump đầy đủ chứa ME sạch, <b>cùng đời ME</b> (xem số ME ở tab Kiểm tra) và đã cấu hình đúng chipset. Web không tự tạo ME sạch được — cần file ME sạch có sẵn.</p>
     <form @submit.prevent="run('me-replace', $el)" class="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
@@ -635,7 +655,6 @@
   </template>
 </section>
 
-<%# ---- 6. Tìm chuỗi ---- %>
 <%# ---- Tìm BIOS chính hãng ---- %>
 <section x-show="tab === 'vendor'" x-cloak class="card space-y-4">
   <form @submit.prevent="vendorSearch()" class="grid gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end">
@@ -701,24 +720,6 @@
         <div class="flex flex-wrap gap-2"><template x-for="l in vendor.res.links" :key="l.name">
           <a :href="l.url" target="_blank" rel="noopener noreferrer" class="btn-secondary px-3 py-1.5 text-sm" x-text="l.name + ' ↗'"></a></template></div>
       </div>
-    </div>
-  </template>
-</section>
-
-<section x-show="tab === 'find'" x-cloak class="card space-y-4">
-  <form @submit.prevent="run('find', $el)" class="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-    <%- cur('file', 'File') %>
-    <label class="block"><span class="label req">Chuỗi cần tìm</span><input name="text" required maxlength="200" class="input" placeholder="Serial, model, chuỗi bất kỳ…"></label>
-    <button class="btn-primary" :disabled="busy"><%- icon('search', 'h-4 w-4') %><span x-text="busy ? 'Đang tìm…' : 'Tìm'"></span></button>
-  </form>
-  <template x-if="res.find">
-    <div class="space-y-2 text-sm">
-      <p><strong x-text="res.find.hits.length ? res.find.hits.length + (res.find.hits.length >= 50 ? '+' : '') + ' vị trí' : 'Không thấy'"></strong> <span class="text-slate-500" x-text="'chuỗi “' + res.find.text + '” (ASCII và UTF-16)'"></span></p>
-      <div x-show="res.find.hits.length" class="tbl-wrap"><table class="tbl">
-        <thead><tr><th>#</th><th>Vị trí</th><th>Kiểu mã</th><th>Vùng</th></tr></thead>
-        <tbody><template x-for="(h, i) in res.find.hits" :key="i"><tr><td class="text-slate-400" x-text="i + 1"></td><td class="font-mono"><button type="button" class="cursor-pointer text-brand-700 hover:underline dark:text-brand-300" title="Xem trong khung hex" @click="hexGo(res.find, h.offset, h.encoding === 'ascii' ? res.find.text.length : res.find.text.length * 2)" x-text="hex(h.offset)"></button></td><td x-text="h.encoding === 'ascii' ? 'ASCII' : 'UTF-16 LE'"></td><td class="font-semibold" x-text="h.region === '?' ? '(ngoài các vùng)' : h.region"></td></tr></template></tbody>
-      </table></div>
-      <p class="text-xs text-slate-500" x-text="savedText()"></p>
     </div>
   </template>
 </section>

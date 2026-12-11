@@ -133,20 +133,6 @@ def compare(a, b, block=0x1000, max_blocks=200):
             "block_size": block, "by_region": by_region, "diffs": diffs}
 
 
-def transplant(target, donor, region_name):
-    rt, rd = parse_regions(target), parse_regions(donor)
-    if rt is None or rd is None:
-        raise ValueError("Một trong hai file không có Flash Descriptor")
-    a, b = region_by_name(rt, region_name), region_by_name(rd, region_name)
-    if not a or not b:
-        raise ValueError(f"Không thấy vùng {region_name} ở cả hai file")
-    if (a["start"], a["end"]) != (b["start"], b["end"]):
-        raise ValueError(f"Vùng {region_name} khác vị trí/kích thước giữa 2 file - không chép được")
-    out = bytearray(target)
-    out[a["start"]:a["end"] + 1] = donor[b["start"]:b["end"] + 1]
-    return bytes(out)
-
-
 def find_text(data, text, limit=50):
     hits = []
     regions = parse_regions(data) or []

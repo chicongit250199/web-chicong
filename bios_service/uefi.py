@@ -340,7 +340,8 @@ def _vss(t, pos, hsz, size, auth, kind):
         if ns > 0x1000 or ds > 0x1000000 or o + vh + ns + ds > end:
             break
         name = bytes(data[o + vh:o + vh + ns]).decode("utf-16-le", "replace").split("\x00")[0]
-        vars_.append({"name": name, "guid": G(data, gpos), "size": ds, "valid": state in (0x3F, 0x3E), "off": o})
+        vars_.append({"name": name, "guid": G(data, gpos), "size": ds, "valid": state in (0x3F, 0x3E), "off": o,
+                      "state_off": o + 2, "data_off": o + vh + ns})
         o = o + vh + ns + ds
         used_end = o
         o = al(o, 4)
@@ -365,6 +366,7 @@ def _nvar(t, pos, seen):
             else:
                 nm = bytes(data[p:min(p + 256, o + size)]).decode("utf-16-le", "replace").split("\x00")[0]
             vars_.append({"name": nm, "guid": None, "size": size, "valid": bool(attr & 0x80), "off": o,
+                          "attr_off": o + 9,  # byte thuộc tính: bit 0x80 = bản ghi còn hiệu lực
                           "gidx": None if attr & 0x04 else data[o + 10]})  # chỉ số GUID trong bảng GUID ở cuối kho AMI
         o += size
     if not vars_ and o == pos:
