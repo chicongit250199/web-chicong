@@ -180,6 +180,19 @@ window.laptopGiftsCfg = function (items) {
   };
 };
 
+window.installmentCfg = function (cfg) {
+  return {
+    terms: (cfg.terms || []).map(function (t) { return { months: t.months, factor: String(t.factor) }; }), fee: cfg.fee || 0,
+    busy: false, msg: '', err: '',
+    save: function () {
+      var self = this; this.busy = true; this.msg = ''; this.err = '';
+      api('/manager/system/installment', { method: 'POST', body: { fee: this.fee, terms: this.terms } })
+        .then(function (d) { self.terms = d.cfg.terms.map(function (t) { return { months: t.months, factor: String(t.factor) }; }); self.fee = d.cfg.fee; self.msg = d.message; })
+        .catch(function (e) { self.err = e.message; }).finally(function () { self.busy = false; });
+    },
+  };
+};
+
 window.printerAdmin = function () {
   var blank = function () { return { uri: '', name: '', info: '', driverMode: 'everywhere', model: '', makeDefault: false }; };
   return {

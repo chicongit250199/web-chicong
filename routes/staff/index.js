@@ -12,6 +12,7 @@ router.use(appShell);
 router.use(require('./tasks'));
 router.use(require('./pcReports'));
 router.use(require('./sales'));
+router.use(require('./installment'));
 router.use(require('./inventory'));
 router.use(require('./icParts'));
 router.use(require('./products'));

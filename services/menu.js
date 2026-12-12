@@ -29,6 +29,7 @@ const GROUPS = [
     title: 'Bán hàng & Kho',
     items: [
       { key: 'sell', href: '/staff/sell', icon: 'cart', label: 'Bán hàng / Dịch vụ', roles: ['staff', 'manager'] },
+      { key: 'installment', href: '/staff/installment', icon: 'calendar', label: 'Tính trả góp', kw: 'tra gop lai suat he so gop hang thang', roles: ['staff', 'manager'] },
       // 1 mục gồm tab Tồn kho / Đã bán / Nhập kho / Tra cứu bảo hành (also: các trang con vẫn sáng mục này)
       { key: 'm-inventory', also: ['inventory', 'inventory-new', 'search', 'ic'], href: '/staff/inventory', icon: 'archive', label: 'Quản lý kho', roles: ['staff', 'manager'] },
       // 1 mục Build PC + Giá Linh Kiện (2 trang có nút qua lại; nhân viên xem giá ở /staff/pc-parts)

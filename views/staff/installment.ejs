@@ -1,0 +1,60 @@
+<%- include('../app/_top') %>
+<div class="page-title">
+  <h1><%- icon('calendar', 'h-6 w-6 text-brand-600') %>Tính trả góp</h1>
+</div>
+
+<%# Góp mỗi tháng = số tiền góp × hệ số kỳ hạn + phí thu hộ; hệ số chỉnh ở Hệ thống → Cài đặt %>
+<div x-data="installmentCalc(<%= JSON.stringify(cfg) %>)" class="space-y-4">
+  <div class="card grid gap-3 sm:grid-cols-2">
+    <div>
+      <label class="label">Giá sản phẩm</label>
+      <input inputmode="numeric" class="input text-right text-lg font-semibold tabular-nums" placeholder="VD: 15.000.000" :value="money(price)" @input="onMoney($event, 'price')" autofocus>
+    </div>
+    <div>
+      <label class="label">Trả trước</label>
+      <input inputmode="numeric" class="input text-right tabular-nums" placeholder="0" :value="money(down)" @input="onMoney($event, 'down')">
+      <div class="mt-1.5 flex flex-wrap gap-1.5">
+        <template x-for="p in [0, 10, 20, 30, 40, 50]" :key="p">
+          <button type="button" @click="setPct(p)" class="rounded-md px-2 py-0.5 text-xs"
+                  :class="Number(price) && downPct === p ? 'bg-brand-600 text-white' : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700'" x-text="p + '%'"></button>
+        </template>
+      </div>
+    </div>
+    <div class="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-sm sm:col-span-2 dark:bg-slate-800/60">
+      <span>Số tiền góp <span class="text-slate-500">(giá − trả trước)</span></span>
+      <strong class="text-base tabular-nums" :class="loan < 0 ? 'text-red-600' : ''" x-text="money(loan)"></strong>
+    </div>
+  </div>
+
+  <p x-show="!loan" class="card py-8 text-center text-sm text-slate-500">Nhập giá sản phẩm để tính.</p>
+  <p x-show="loan < 0" x-cloak class="text-sm text-red-600">Trả trước lớn hơn giá sản phẩm.</p>
+
+  <div x-show="loan > 0" x-cloak class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <template x-for="t in rows" :key="t.months">
+      <div class="card space-y-1.5 text-sm">
+        <div class="flex items-baseline justify-between">
+          <span class="text-base font-semibold" x-text="t.months + ' tháng'"></span>
+          <span class="text-xs text-slate-500" x-text="'hệ số ' + t.factor"></span>
+        </div>
+        <div class="flex items-baseline justify-between border-b border-slate-100 pb-2 dark:border-slate-800">
+          <span>Góp mỗi tháng</span>
+          <strong class="text-xl tabular-nums text-brand-700 dark:text-brand-400" x-text="money(t.monthly)"></strong>
+        </div>
+        <div class="flex justify-between text-slate-600 dark:text-slate-300"><span>Gốc + lãi / tháng</span><span class="tabular-nums" x-text="money(t.base)"></span></div>
+        <div class="flex justify-between text-slate-600 dark:text-slate-300"><span>Phí thu hộ / tháng</span><span class="tabular-nums" x-text="money(fee)"></span></div>
+        <div class="flex justify-between"><span>Tổng tiền góp</span><span class="tabular-nums" x-text="money(t.totalPaid)"></span></div>
+        <div class="flex justify-between"><span>Tổng phải trả <span class="text-xs text-slate-500">(gồm trả trước)</span></span><strong class="tabular-nums" x-text="money(t.grand)"></strong></div>
+        <div class="flex justify-between text-amber-700 dark:text-amber-400"><span>Chênh lệch so với trả thẳng</span><strong class="tabular-nums" x-text="money(t.extra)"></strong></div>
+        <p class="text-right text-xs text-slate-500" x-text="'lãi + phí ≈ ' + t.pct + '% số tiền góp'"></p>
+      </div>
+    </template>
+  </div>
+
+  <div x-show="loan > 0" x-cloak class="flex flex-wrap items-center gap-2">
+    <button type="button" @click="copy()" class="btn-secondary"><%- icon('edit', 'h-4 w-4') %>Chép nội dung gửi khách</button>
+    <span x-show="copied" x-cloak class="text-sm text-emerald-700 dark:text-emerald-400">Đã chép</span>
+  </div>
+
+  <p class="text-xs text-slate-500">Góp mỗi tháng = số tiền góp × hệ số kỳ hạn + <span x-text="money(fee)"></span> phí thu hộ. Số liệu tham khảo, con số chính xác theo hợp đồng công ty tài chính.<% if (isManager) { %> Hệ số chỉnh ở <a href="/manager/system?tab=settings#installment" class="text-brand-600 hover:underline">Hệ thống → Cài đặt</a>.<% } %></p>
+</div>
+<%- include('../app/_bottom') %>

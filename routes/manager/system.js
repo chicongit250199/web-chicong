@@ -27,6 +27,7 @@ router.get('/system', async (req, res) => {
     printerOpts: prList.map(p => ({ name: p.name, label: (p.info || p.name) + (printers.isThermal(p) ? ' — máy in bill 80mm' : '') + (p.isDefault ? ' (mặc định)' : ''), thermal: printers.isThermal(p) })),
     printNote: { vi: settings.get('pc_print_note_vi') || DEF.DEFAULT_NOTE_VI, en: settings.get('pc_print_note_en') || DEF.DEFAULT_NOTE_EN },
     dataStaff: tab === 'data' ? db.prepare('SELECT id, full_name, username FROM users WHERE is_active = 1 ORDER BY full_name').all() : [],
+    installmentCfg: require('../../services/installment').get(),
     laptopGifts: tab === 'settings' ? require('../../services/laptopGifts').withStock().map(g => ({ item_code: g.item_code, name: g.name, price: g.price, qty: g.qty })) : [],
   });
 });
@@ -96,6 +97,12 @@ router.get('/system/task-alerts', (req, res) => res.set('Cache-Control', 'no-sto
 // Phụ kiện tặng kèm laptop (trang Bán hàng)
 router.post('/system/laptop-gifts', (req, res) => {
   try { res.json({ items: require('../../services/laptopGifts').save(req.body.items), message: 'Đã lưu danh sách phụ kiện tặng kèm' }); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+// Hệ số trả góp (trang Tính trả góp)
+router.post('/system/installment', (req, res) => {
+  try { res.json({ cfg: require('../../services/installment').save(req.body), message: 'Đã lưu hệ số trả góp' }); }
   catch (e) { res.status(400).json({ error: e.message }); }
 });
 
