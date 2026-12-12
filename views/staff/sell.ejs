@@ -1,7 +1,7 @@
 <%- include('../app/_top') %>
 <div class="page-title"><h1><%- icon('cart', 'h-6 w-6 text-brand-600') %>Bán hàng / Dịch vụ</h1></div>
 <div class="grid gap-4 lg:grid-cols-5" x-data="sellForm(<%= JSON.stringify(user.full_name) %>, <%= JSON.stringify(preset || null) %>, <%= JSON.stringify(build || null) %>)">
-  <div class="space-y-4 lg:col-span-3">
+  <div class="min-w-0 space-y-4 lg:col-span-3">
     <div x-show="success" x-cloak class="flex items-center gap-2 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-900"><%- icon('checkCircle', 'h-5 w-5') %><span class="flex-1" x-text="success"></span>
       <a x-show="receipt" :href="receipt" target="_blank" class="btn-primary px-3 py-1.5 text-sm"><%- icon('printer', 'h-4 w-4') %>In phiếu</a></div>
     <div x-show="error" x-cloak class="flex items-center gap-2 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800 ring-1 ring-red-200 dark:bg-red-950 dark:text-red-200 dark:ring-red-900"><%- icon('alert', 'h-5 w-5') %><span x-text="error"></span></div>
@@ -11,8 +11,45 @@
       <a :href="'/staff/build/' + buildId" class="font-semibold underline">Quay lại cấu hình</a>
     </div>
     <form class="card space-y-4" @submit.prevent="openConfirm()">
+      <%# Đơn hàng nhiều món: danh sách món đã thêm (sửa giá / bảo hành từng dòng), bên dưới là ô thêm món tiếp %>
+      <div x-show="cart.length" x-cloak class="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
+        <div class="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-800 dark:bg-slate-800/60">
+          <span class="font-semibold" x-text="'Đơn hàng · ' + cart.length + ' món'"></span>
+          <span class="hidden text-xs text-slate-500 sm:inline">Giá & bảo hành sửa trực tiếp trên từng dòng</span></div>
+        <ul class="divide-y divide-slate-100 dark:divide-slate-800">
+          <template x-for="(l, i) in cart" :key="i">
+            <li class="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1 px-3 py-2 text-sm sm:grid-cols-[1.5rem_minmax(0,1fr)_9.5rem_auto]">
+              <span class="pt-1.5 text-xs tabular-nums text-slate-400" x-text="i + 1"></span>
+              <span class="min-w-0 pt-1">
+                <span class="block font-medium leading-snug" x-text="l.name"></span>
+                <span class="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-slate-500">
+                  <span :class="l.item_id ? 'text-emerald-700 dark:text-emerald-400' : (l.kind === 'repair' ? 'text-blue-700 dark:text-blue-400' : 'text-amber-700 dark:text-amber-400')" x-text="l.gift ? 'Tặng kèm' : l.item_id ? 'Trong kho' : (l.kind === 'repair' ? 'Dịch vụ' : 'Ngoài kho')"></span>
+                  <span x-show="l.serial" x-text="'· SN ' + l.serial"></span>
+                  <span>· BH</span>
+                  <select x-show="!l.gift" class="rounded border border-slate-300 bg-transparent px-1 py-0 text-xs dark:border-slate-700" :value="String(l.warrantyShow)" @change="l.warranty = $event.target.value; l.warrantyShow = Number($event.target.value)" aria-label="Bảo hành (tháng)">
+                    <template x-if="[0,1,3,6,9,12,24,36].indexOf(l.warrantyShow) < 0"><option :value="String(l.warrantyShow)" x-text="l.warrantyShow + ' th'"></option></template>
+                    <% [0,1,3,6,9,12,24,36].forEach(w => { %><option value="<%= w %>"><%= w %> th</option><% }) %>
+                  </select><span x-show="l.gift" x-text="l.warrantyShow + ' th'"></span>
+                </span>
+                <select x-show="unitChoices(l).length > 1" x-cloak class="input mt-1 w-auto py-0.5 text-xs" :value="l.item_id" @change="changeUnit(l, $event.target.value)">
+                  <template x-for="u in unitChoices(l)" :key="u.id"><option :value="u.id" :selected="u.id === l.item_id" x-text="u.serial || ('Món #' + u.id)"></option></template>
+                </select></span>
+              <span class="col-start-2 row-start-2 sm:col-start-3 sm:row-start-1">
+                <input x-show="!l.gift" class="input w-full py-1 text-right font-semibold tabular-nums" inputmode="numeric" :value="formatVnd(l.price)" @input="l.price = $event.target.value.replace(/\D/g, ''); $event.target.value = formatVnd(l.price)" aria-label="Giá tiền">
+                <span x-show="l.gift" class="block py-1 text-right font-semibold tabular-nums" x-text="formatVnd(l.price) + ' ₫'"></span></span>
+              <button type="button" @click="removeLine(i)" class="col-start-3 row-start-1 mt-0.5 rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 sm:col-start-4 dark:hover:bg-red-950" title="Bỏ món"><%- icon('x', 'h-4 w-4') %></button>
+            </li>
+          </template>
+        </ul>
+        <div class="flex items-center justify-between border-t border-slate-200 px-3 py-2 text-sm dark:border-slate-800">
+          <span class="text-slate-500">Tiền hàng</span><span class="font-bold tabular-nums text-red-600" x-text="formatVnd(total) + ' ₫'"></span></div>
+      </div>
+
+      <%# Ô nhập món: lúc chưa có món là ô chính; đã có món thì thành khung "Thêm món" (để trống vẫn bấm Bán được) %>
+      <div class="space-y-4" :class="cart.length && 'rounded-lg border border-dashed border-slate-300 p-3 dark:border-slate-700'">
+      <p x-show="cart.length" x-cloak class="-mb-1 flex items-center gap-1.5 text-sm font-semibold text-slate-600 dark:text-slate-300"><%- icon('plusSquare', 'h-4 w-4') %>Thêm món <span class="font-normal text-slate-400">(để trống nếu đã đủ)</span></p>
       <div class="relative" @click.outside="open = false">
-        <label class="block"><span class="label req">Tên hàng hóa / dịch vụ</span>
+        <label class="block"><span class="label" :class="!cart.length && 'req'">Tên hàng hóa / dịch vụ</span>
           <input x-model="q" @input="search()" @keydown.arrow-down.prevent="move(1)" @keydown.arrow-up.prevent="move(-1)" @keydown.enter.prevent="choose()" @focus="results.length && (open = true)"
                  x-ref="q" class="input" placeholder="Gõ tên hàng / serial để chọn từ kho, hoặc gõ tên dịch vụ (VD: Cài Windows)" autocomplete="off" autofocus></label>
         <p class="mt-1 text-xs" :class="group ? 'text-emerald-600' : free ? 'text-amber-600' : 'text-slate-500'"
@@ -29,8 +66,8 @@
       </div>
 
       <template x-if="group && hasSerials">
-        <label class="block"><span class="label req">Số Serial</span>
-          <select x-model="unitId" @change="applyUnit()" class="input" required>
+        <label class="block"><span class="label" :class="!cart.length && 'req'">Số Serial</span>
+          <select x-model="unitId" @change="applyUnit()" class="input" :required="!cart.length">
             <option value="" x-text="'— Chọn Serial (còn ' + freeUnits.length + ') —'"></option>
             <template x-for="u in freeUnits" :key="u.id"><option :value="u.id" x-text="(u.serial || '(không serial)') + (u.condition ? ' · ' + u.condition : '') + (u.retail_price != null ? ' · ' + formatVnd(u.retail_price) + ' ₫' : '')"></option></template>
           </select></label>
@@ -41,32 +78,13 @@
           <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 p-3 has-[:checked]:border-brand-600 has-[:checked]:bg-brand-50 dark:border-slate-700 dark:has-[:checked]:bg-brand-900/30"><input type="radio" x-model="kind" value="repair"><%- icon('wrench', 'h-4 w-4') %>Dịch vụ / sửa chữa</label>
           <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 p-3 has-[:checked]:border-brand-600 has-[:checked]:bg-brand-50 dark:border-slate-700 dark:has-[:checked]:bg-brand-900/30"><input type="radio" x-model="kind" value="sale"><%- icon('box', 'h-4 w-4') %>Bán hàng ngoài kho</label>
         </div></fieldset>
-      <div class="grid gap-4 sm:grid-cols-2">
-        <label class="block"><span class="label req">Giá tiền (₫)</span>
-          <input class="input text-right text-lg font-semibold tabular-nums" inputmode="numeric" :value="priceDisplay" @input="onPrice($event)" required></label>
+      <div class="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_10rem_auto]">
+        <label class="block"><span class="label" :class="!cart.length && 'req'">Giá tiền (₫)</span>
+          <input class="input text-right text-lg font-semibold tabular-nums" inputmode="numeric" :value="priceDisplay" @input="onPrice($event)" :required="!cart.length"></label>
         <label class="block"><span class="label">Bảo hành (tháng)</span>
           <select x-model="warranty" class="input"><option value="" x-text="group ? 'Theo kho' : 'Không bảo hành'"></option><% [0,1,3,6,9,12,24,36].forEach(w => { %><option value="<%= w %>"><%= w %> tháng</option><% }) %></select></label>
+        <button type="button" @click="addLine()" class="btn-secondary h-[2.625rem] justify-center"><%- icon('plusSquare', 'h-4 w-4') %>Thêm vào đơn</button>
       </div>
-      <div class="flex justify-end">
-        <button type="button" @click="addLine()" class="btn-secondary"><%- icon('plusSquare', 'h-4 w-4') %>Thêm vào đơn</button>
-      </div>
-
-      <div x-show="cart.length" x-cloak class="rounded-lg border border-slate-200 dark:border-slate-800">
-        <div class="flex items-center justify-between border-b border-slate-200 px-3 py-2 text-sm font-semibold dark:border-slate-800">
-          <span x-text="'Đơn hàng (' + cart.length + ' món)'"></span><span class="tabular-nums text-red-600" x-text="formatVnd(total) + ' ₫'"></span></div>
-        <ul class="divide-y divide-slate-100 dark:divide-slate-800">
-          <template x-for="(l, i) in cart" :key="i">
-            <li class="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-              <span class="min-w-0"><span class="block truncate font-medium" x-text="l.name"></span>
-                <span class="block text-xs text-slate-500" x-text="(l.item_id ? 'Trong kho' : (l.kind === 'repair' ? 'Dịch vụ' : 'Ngoài kho')) + (l.serial ? ' · SN: ' + l.serial : '') + ' · BH ' + l.warrantyShow + ' th'"></span>
-                <select x-show="unitChoices(l).length > 1" x-cloak class="input mt-1 w-auto py-0.5 text-xs" :value="l.item_id" @change="changeUnit(l, $event.target.value)">
-                  <template x-for="u in unitChoices(l)" :key="u.id"><option :value="u.id" :selected="u.id === l.item_id" x-text="u.serial || ('Món #' + u.id)"></option></template>
-                </select></span>
-              <span class="flex shrink-0 items-center gap-2"><span class="font-semibold tabular-nums" x-text="formatVnd(l.price) + ' ₫'"></span>
-                <button type="button" @click="removeLine(i)" class="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950" title="Bỏ món"><%- icon('x', 'h-4 w-4') %></button></span>
-            </li>
-          </template>
-        </ul>
       </div>
       <%# Phụ kiện tặng kèm khi bán laptop: tick để thêm (giá mặc định 0đ, sửa được), trừ đúng món trong kho %>
       <fieldset x-show="gifts.length && (hasLaptop || cart.some(function (l) { return l.gift; }))" x-cloak class="rounded-lg border border-brand-300 bg-brand-50/60 p-3 dark:border-brand-800 dark:bg-brand-950/20">
@@ -145,14 +163,15 @@
         <input type="date" x-model="sale_date" :max="today" class="input"></label>
       <label class="block"><span class="label">Địa chỉ <span class="font-normal text-slate-400">(Giao hàng)</span></span>
         <input x-model="delivery_address" class="input" placeholder="Chỉ nhập khi cần giao hàng"></label>
-      <div class="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
+      <div class="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
+        <p x-show="cart.length && (draft || group)" x-cloak class="mr-auto text-xs text-amber-700 dark:text-amber-400">Món đang nhập ở khung "Thêm món" sẽ tự vào đơn khi bấm Bán.</p>
         <button type="button" @click="reset(); error = ''; success = ''" class="btn-secondary">Hủy</button>
-        <button class="btn-primary"><%- icon('cart', 'h-4 w-4') %><span x-text="cart.length ? (draft || group ? 'Bán (' + (cart.length + 1) + ' món)' : 'Bán (' + cart.length + ' món)') : (free && kind === 'repair' ? 'Thu tiền dịch vụ' : 'Bán hàng')"></span></button>
+        <button class="btn-primary"><%- icon('cart', 'h-4 w-4') %><span x-text="cart.length ? 'Bán ' + (cart.length + (draft || group ? 1 : 0)) + ' món' + (draft || group ? '' : ' · ' + formatVnd(toCollect) + ' ₫') : (free && kind === 'repair' ? 'Thu tiền dịch vụ' : 'Bán hàng')"></span></button>
       </div>
     </form>
   </div>
 
-  <aside class="lg:col-span-2">
+  <aside class="min-w-0 lg:col-span-2">
     <h2 class="mb-2 font-semibold">Bán gần đây</h2>
     <ul data-live="recent-sales" class="card divide-y divide-slate-100 p-0 dark:divide-slate-800">
       <% recent.forEach(r => { %>
