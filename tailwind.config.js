@@ -9,6 +9,7 @@ module.exports = {
     extend: {
       fontFamily: {
         sans: ['"Be Vietnam Pro"', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
       },
       colors: {
         // Nền trang (chế độ sáng): trắng ngà ánh vàng — tên "paper" giữ lại cho các trang đang dùng bg-paper
@@ -30,8 +31,8 @@ module.exports = {
         },
       },
       borderRadius: {
-        // Bo góc theo cấp: ô nhập / nút (md) < thẻ, bảng (xl) < hộp thoại (2xl)
-        md: '6px', lg: '7px', xl: '10px', '2xl': '14px',
+        // Bo góc theo cấp, góc gần vuông cho chất kỹ thuật: ô nhập / nút (md) < thẻ, bảng (xl) < hộp thoại (2xl)
+        md: '4px', lg: '5px', xl: '6px', '2xl': '10px',
       },
     },
   },
