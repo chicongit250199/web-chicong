@@ -25,6 +25,12 @@ window.vatCalcPage = function () {
       return window.vatCalc.calc(this.rows.map(function (r) { return { name: r.name, unit: r.unit, qty: r.qty, price: Number(r.price || 0), cost: r.cost }; }),
         { rate: Number(this.rate), target: Number(this.target || 0) });
     },
+    // Tổng cột "Giá bán gồm VAT": cộng giá đã nhập × SL của các dòng có tên
+    get sumGross() {
+      return this.rows.reduce(function (s, r) {
+        return String(r.name || '').trim() && Number(r.qty) > 0 ? s + Math.round(Number(r.price || 0) * Number(r.qty)) : s;
+      }, 0);
+    },
     // Dòng kết quả tương ứng với dòng nhập (bỏ qua dòng trống)
     lineOf: function (i) {
       var k = -1;

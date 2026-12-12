@@ -206,6 +206,7 @@
                 <td><input class="input text-right tabular-nums" type="number" min="0" step="any" x-model.number="r.qty"></td>
                 <td>
                   <input inputmode="numeric" class="input text-right tabular-nums" :value="money(r.price)" @input="onMoney($event, r, 'price')" placeholder="0">
+                  <p x-show="r.price && Number(r.qty) > 0 && Number(r.qty) !== 1" x-cloak class="mt-1 text-right text-xs text-slate-500" x-text="'× ' + num(r.qty) + ' = ' + money(Math.round(Number(r.price) * Number(r.qty)))"></p>
                   <p x-show="target && lineOf(i)" x-cloak class="mt-1 text-right text-xs text-brand-700 dark:text-brand-400" x-text="lineOf(i) ? 'sau chia: ' + money(Math.round(lineOf(i).gross / lineOf(i).qty)) : ''"></p>
                 </td>
                 <td class="whitespace-nowrap pt-4 text-right font-semibold tabular-nums" x-text="lineOf(i) ? num(lineOf(i).price) : ''"></td>
@@ -215,6 +216,19 @@
               </tr>
             </template>
           </tbody>
+          <tfoot x-show="res.lines.length" x-cloak>
+            <tr class="border-t-2 border-slate-200 font-semibold dark:border-slate-700">
+              <td colspan="3" class="text-right">Tổng cộng</td>
+              <td class="whitespace-nowrap text-right tabular-nums">
+                <span x-text="money(sumGross)"></span>
+                <p x-show="target && sumGross !== res.total" x-cloak class="text-xs font-normal text-brand-700 dark:text-brand-400" x-text="'sau chia: ' + money(res.total)"></p>
+              </td>
+              <td></td>
+              <td class="hidden whitespace-nowrap text-right tabular-nums md:table-cell" x-text="money(res.amount)"></td>
+              <td class="hidden whitespace-nowrap text-right tabular-nums md:table-cell" x-text="money(res.tax)"></td>
+              <td></td>
+            </tr>
+          </tfoot>
         </table>
       </div>
       <%# Gợi ý mặt hàng theo chữ đang gõ — nổi trên bảng %>
