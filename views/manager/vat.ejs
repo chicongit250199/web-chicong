@@ -222,6 +222,8 @@
               <td class="whitespace-nowrap text-right tabular-nums">
                 <span x-text="money(sumGross)"></span>
                 <p x-show="target && sumGross !== res.total" x-cloak class="text-xs font-normal text-brand-700 dark:text-brand-400" x-text="'sau chia: ' + money(res.total)"></p>
+                <p class="mt-1 text-xs font-normal text-slate-600 md:hidden dark:text-slate-300">Thành tiền <strong class="tabular-nums" x-text="money(res.amount)"></strong></p>
+                <p class="text-xs font-normal text-slate-600 md:hidden dark:text-slate-300">Tiền thuế <strong class="tabular-nums" x-text="money(res.tax)"></strong></p>
               </td>
               <td></td>
               <td class="hidden whitespace-nowrap text-right tabular-nums md:table-cell" x-text="money(res.amount)"></td>
