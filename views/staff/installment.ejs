@@ -5,6 +5,10 @@
 
 <%# Góp mỗi tháng = số tiền góp × hệ số kỳ hạn + phí thu hộ; hệ số chỉnh ở Hệ thống → Cài đặt %>
 <div x-data="installmentCalc(<%= JSON.stringify(cfg) %>)" class="space-y-4">
+  <div class="card flex flex-wrap gap-x-6 gap-y-1 border-l-4 border-brand-500 text-sm">
+    <span><%- icon('bank', 'mr-1 inline h-4 w-4 text-brand-600') %>Ngân hàng: <strong>HD SAISON</strong></span>
+    <span><%- icon('key', 'mr-1 inline h-4 w-4 text-brand-600') %>Thủ tục: chỉ cần <strong>CCCD</strong></span>
+  </div>
   <div class="card grid gap-3 sm:grid-cols-2">
     <div>
       <label class="label">Giá sản phẩm</label>

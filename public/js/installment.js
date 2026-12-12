@@ -17,7 +17,7 @@ window.installmentCalc = function (cfg) {
     },
     copy: function () {
       var self = this;
-      var lines = ['Giá sản phẩm: ' + this.money(this.price) + 'đ', 'Trả trước: ' + this.money(this.down || 0) + 'đ', 'Số tiền góp: ' + this.money(this.loan) + 'đ'];
+      var lines = ['Trả góp qua HD SAISON — thủ tục chỉ cần CCCD', 'Giá sản phẩm: ' + this.money(this.price) + 'đ', 'Trả trước: ' + this.money(this.down || 0) + 'đ', 'Số tiền góp: ' + this.money(this.loan) + 'đ'];
       this.rows.forEach(function (t) { lines.push('- ' + t.months + ' tháng: góp ' + self.money(t.monthly) + 'đ/tháng (tổng ' + self.money(t.grand) + 'đ)'); });
       var text = lines.join('\n');
       var done = function () { self.copied = true; setTimeout(function () { self.copied = false; }, 2000); };
