@@ -82,10 +82,10 @@
     <table class="tbl inv-tbl">
       <thead><tr>
         <% if (canDel) { %><th class="w-8"><input type="checkbox" class="h-4 w-4" @change="toggleAll($event)" :checked="sel.length && sel.length === all.length" aria-label="Chọn tất cả"></th><% } %>
-        <th class="w-24">Mã hàng</th><th>Tên hàng</th><th class="text-right" title="<%= tab === 'sold' ? 'Số lượng cùng mã hàng còn trong kho' : 'Số lượng cùng mã hàng đang tồn kho' %>">SL<%= tab === 'sold' ? ' còn' : '' %></th><th>Serial</th><th title="Ngày nhập">Nhập</th><th>Tình trạng</th><th>NPP</th><th title="Bảo hành nhập (tháng)">BH N</th>
+        <th class="w-24">Mã hàng</th><th>Tên hàng</th><th class="text-right" title="<%= tab === 'sold' ? 'Số lượng cùng mã hàng còn trong kho' : 'Số lượng cùng mã hàng đang tồn kho' %>">SL<%= tab === 'sold' ? ' còn' : '' %></th><th>Serial</th><th title="Ngày nhập">Nhập</th><th>Tình trạng</th><th>NPP</th><th class="hidden 2xl:table-cell" title="Bảo hành nhập (tháng)">BH N</th>
         <th class="text-right">Giá KT</th><th class="text-right">Giá bán lẻ</th><th title="Bảo hành xuất (tháng)">BH X</th>
-        <% if (tab === 'sold') { %><th>Ngày bán</th><th>Khách hàng</th><th>Hết BH</th><% } %><th>Ghi chú</th>
-        <% if (canDel) { %><th></th><% } %>
+        <% if (tab === 'sold') { %><th>Ngày bán</th><th>Khách hàng</th><th>Hết BH</th><% } %><th class="hidden 2xl:table-cell">Ghi chú</th>
+        <% if (canDel) { %><th class="inv-act"></th><% } %>
       </tr></thead>
       <tbody>
         <% items.forEach(i => { %>
@@ -100,7 +100,7 @@
             <td class="whitespace-nowrap text-xs" title="<%= fmt.date(i.import_date) %>"><%= fmt.dateShort(i.import_date) %></td>
             <td class="text-xs"><%= i.condition || '' %></td>
             <td class="max-w-[11rem] truncate text-sm" title="<%= i.supplier || '' %>"><%= i.supplier || '' %></td>
-            <td class="whitespace-nowrap text-xs"><%= i.warranty_in_months != null ? String(i.warranty_in_months).padStart(2, '0') + ' tháng' : '' %></td>
+            <td class="hidden whitespace-nowrap text-xs 2xl:table-cell"><%= i.warranty_in_months != null ? String(i.warranty_in_months).padStart(2, '0') + ' tháng' : '' %></td>
             <td class="whitespace-nowrap text-right tabular-nums"><%= fmt.num(i.tech_price) %></td>
             <td class="whitespace-nowrap text-right font-semibold tabular-nums"><%= fmt.num(i.retail_price) %></td>
             <td class="whitespace-nowrap text-xs"><%= i.warranty_out_months != null ? String(i.warranty_out_months).padStart(2, '0') + ' tháng' : '' %></td>
@@ -109,9 +109,9 @@
               <td><%= i.customer_name || '' %><br><span class="text-xs text-slate-500"><%= i.customer_phone || '' %></span></td>
               <td class="whitespace-nowrap"><% if (i.warranty_end) { %><span class="<%= i.warranty_end >= today ? 'badge-green' : 'badge-gray' %>" title="<%= fmt.date(i.warranty_end) %>"><%= fmt.dateShort(i.warranty_end) %></span><% } %></td>
             <% } %>
-            <td class="max-w-[10rem] truncate text-xs text-slate-500" title="<%= i.note || '' %>"><%= i.note || '' %></td>
+            <td class="hidden max-w-[10rem] truncate text-xs text-slate-500 2xl:table-cell" title="<%= i.note || '' %>"><%= i.note || '' %></td>
             <% if (canDel) { %>
-              <td class="whitespace-nowrap text-right"><% if (i.status === 'in_stock') { %><a href="/staff/sell?item=<%= i.id %>"
+              <td class="inv-act whitespace-nowrap text-right"><% if (i.status === 'in_stock') { %><a href="/staff/sell?item=<%= i.id %>"
                 class="inline-grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-emerald-50 hover:text-emerald-600 dark:hover:bg-slate-800" title="Bán"><%- icon('cart', 'h-4 w-4') %></a><% } %><button type="button" @click="editRow(<%= i.id %>)"
                 class="inline-grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-brand-50 hover:text-brand-600 dark:hover:bg-slate-800" title="Sửa"><%- icon('edit', 'h-4 w-4') %></button><button type="button" @click="ask([<%= i.id %>], rows[<%= i.id %>].del_label)"
                 class="inline-grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950" title="Xóa"><%- icon('trash', 'h-4 w-4') %></button></td>
