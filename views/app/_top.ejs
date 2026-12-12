@@ -2,7 +2,7 @@
 <% const menuHtml = menuGroups.map((g, gi) => `<p class="side-fade mb-1 whitespace-nowrap px-3 text-xs font-medium text-slate-400 dark:text-slate-500 ${gi ? 'side-title mt-5' : ''}">${escapeFn(g.title)}</p>
     <nav class="space-y-0.5">${g.items.map(item => partial('app/_nav_item', { item, nav, badges, icon })).join('')}</nav>`).join('\n  ');
    // Ô tìm chức năng + trang con (ẩn, chỉ hiện khi gõ tìm) — nằm ngoài data-live-nav để không bị làm mới
-   const menuSearchHtml = `<div class="side-fade relative mb-3">
+   const menuSearchHtml = `<div class="side-fade side-search relative mb-3">
       <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400">${icon('search', 'h-4 w-4')}</span>
       <input type="search" data-menu-search placeholder="Tìm chức năng…  ( / )" autocomplete="off" aria-label="Tìm chức năng"
              class="w-full rounded-md border border-slate-200 bg-white/70 py-1.5 pl-8 pr-2 text-sm outline-none placeholder:text-slate-400 focus:border-brand-600 focus:bg-white focus:ring-[3px] focus:ring-brand-600/15 dark:border-slate-800 dark:bg-slate-900/60 dark:focus:bg-slate-900">
