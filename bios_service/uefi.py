@@ -543,7 +543,7 @@ def copy_modules(target, clean, keys):
         if not x or not y:
             raise ValueError(f"Không thấy module {k} ở cả 2 file")
         if (x["off"], x["size"]) != (y["off"], y["size"]):
-            raise ValueError(f"Module {x.get('name') or k} khác vị trí/kích thước - không chép riêng được (chép cả vùng BIOS ở tab Chép vùng)")
+            raise ValueError(f"Module {x.get('name') or k} khác vị trí/kích thước - không chép riêng được; dùng file BIOS sạch cùng phiên bản")
         out[x["off"]:x["off"] + x["size"]] = clean[y["off"]:y["off"] + y["size"]]
         log.append({"module": x.get("name") or x["guid"], "off": x["off"], "size": x["size"]})
     if not log:

@@ -13,9 +13,8 @@
 import argparse
 import base64
 import json
+import re
 import sys
-from email.parser import BytesParser
-from email.policy import default
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
@@ -33,10 +32,30 @@ MAX_SIZE = 70 * 1024 * 1024
 
 
 def parse_multipart(headers, body):
-    msg = BytesParser(policy=default).parsebytes(
-        b"Content-Type: " + headers["Content-Type"].encode() + b"\r\n\r\n" + body)
-    return {p.get_param("name", header="content-disposition"): p.get_payload(decode=True)
-            for p in msg.iter_parts()}
+    """Tách multipart/form-data -> {tên: bytes}. Tự viết (tìm boundary trực tiếp trên bytes) vì email.BytesParser
+    tốn ~800 MB RAM và 7 giây cho 2 file 32 MB — vượt giới hạn 600 MB của PM2, dịch vụ bị khởi động lại giữa chừng."""
+    m = re.search(r'boundary="?([^";]+)"?', headers.get("Content-Type", ""))
+    if not m:
+        raise ValueError("Thiếu boundary multipart")
+    delim = b"--" + m.group(1).encode()
+    parts, pos = {}, body.find(delim)
+    while pos != -1:
+        start = pos + len(delim)
+        if body[start:start + 2] == b"--":
+            break
+        if body[start:start + 2] == b"\r\n":
+            start += 2
+        hend = body.find(b"\r\n\r\n", start)
+        if hend == -1:
+            break
+        nxt = body.find(b"\r\n" + delim, hend + 4)
+        if nxt == -1:
+            raise ValueError("Dữ liệu multipart bị cắt cụt")
+        name = re.search(rb'name="([^"]*)"', body[start:hend])
+        if name:
+            parts[name.group(1).decode("utf-8", "replace")] = body[hend + 4:nxt]
+        pos = nxt + 2
+    return parts
 
 
 class Handler(BaseHTTPRequestHandler):

@@ -177,6 +177,18 @@ router.post('/bios/analyze', ...handler('analyze', [{ name: 'file', maxCount: 1 
   if (!r.data.regions || !r.data.regions.length) {
     try { amd = (await bios.call('/amd', { rawPath: bios.pathOf(files.file) })).data; } catch (e) { amd = { error: e.message }; }
     if (amd && amd.amd) r.data.warnings = (r.data.warnings || []).filter(w => !/Không thấy Flash Descriptor/.test(w));
+    // không phải Intel / AMD → có thể là file BIOS VGA (dump chip card màn hình): báo rõ để chuyển sang tab BIOS VGA
+    else {
+      try {
+        const v = (await bios.call('/vga_info', { rawPath: bios.pathOf(files.file) })).data;
+        if (v.roms && v.roms.length && !v.embedded) {
+          const g = v.roms[0];
+          r.data.vga = v;
+          r.data.warnings = (r.data.warnings || []).filter(w => !/Flash Descriptor|không khớp chip/.test(w));
+          r.data.warnings.push(`Đây là BIOS VGA (${[g.vendor_name, g.family || (g.device && 'chip ' + g.device)].filter(Boolean).join(' ') || 'card màn hình'}), không phải BIOS main — mở tab BIOS VGA để đọc / sửa / so sánh.`);
+        }
+      } catch (e) { /* không đọc được VGA: giữ cảnh báo cũ */ }
+    }
   }
   return { result: { ...r.data, intel, amd } };
 }));
@@ -196,6 +208,7 @@ router.post('/bios/me-replace', ...handler('me_replace', [{ name: 'target', maxC
   const name = `${baseName(files.target.name)}_ME_clean.bin`;
   const out = await bios.store(r.file, name, 'result');
   const result = { ...r.meta, output: { id: out.id, sha1: out.sha1, size: out.size, name } };
+  if (out.sha1 === files.target.sha1) result.warnings = [...(result.warnings || []), 'Vùng ME sạch giống hệt vùng ME đang có — file kết quả không thay đổi gì so với file cần sửa.'];
   return { result, log: { region: 'ME', output_id: out.id }, extra: { download: dl(out, name) } };
 }));
 

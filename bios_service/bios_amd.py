@@ -215,5 +215,5 @@ def amd_report(data):
         "amd": True, "efs": efs, "efs_gen": 2 if gen2 else 1, "agesa": name, "family": fam,
         "dirs": [{k: d.get(k) for k in ("cookie", "off", "kind", "level", "checksum_ok")} | {"entries": d["entries"][:80]} for d in dirs[:24]],
         "ftpm_nvram": ftpm[:4], "apob_nv": apob[:4], "problems": problems[:30],
-        "note": "Máy AMD không có Flash Descriptor / ME: các chức năng Chép vùng, Thay ME, Descriptor (FIT) chỉ dành cho Intel. Dùng: UEFI, NVRAM, So sánh, Chuyển thông tin, Tìm chuỗi.",
+        "note": "Máy AMD không có Flash Descriptor / ME: các chức năng Thay ME sạch, Descriptor (FIT) chỉ dành cho Intel. Dùng: Cây UEFI, NVRAM, Xóa mật khẩu, So sánh 2 file, Chuyển thông tin máy.",
     }

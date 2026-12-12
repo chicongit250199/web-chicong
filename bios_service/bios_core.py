@@ -6,7 +6,7 @@ REGION_NAMES = [
     "EC", "DevExp2", "IE", "10GbE1", "10GbE2", "Reserved13", "Reserved14", "PTT",
 ]
 FD_SIGNATURE = 0x0FF0A55A
-COMMON_SIZES = {4, 8, 16, 32, 64}  # MB
+COMMON_SIZES = {1, 2, 4, 8, 16, 32, 64}  # MB (1-2 MB: BIOS VGA, main đời cũ)
 
 
 def _ratio(data, byte):
@@ -88,7 +88,7 @@ def analyze(data):
         return {"ok": False, "warnings": ["File rỗng"]}
     ff, zero = _ratio(data, 0xFF), _ratio(data, 0x00)
     if mb not in COMMON_SIZES:
-        warnings.append(f"Kích thước {mb:.2f} MB không khớp chip thông dụng (4/8/16/32/64 MB) - có thể đọc thiếu, hoặc là file BIOS của hãng chứ không phải dump chip")
+        warnings.append(f"Kích thước {mb:.2f} MB không khớp chip thông dụng (1/2/4/8/16/32/64 MB) - có thể đọc thiếu, hoặc là file BIOS của hãng chứ không phải dump chip")
     if ff > 0.98:
         warnings.append("File gần như toàn FF - chip trống hoặc đọc không được")
     if zero > 0.98:
