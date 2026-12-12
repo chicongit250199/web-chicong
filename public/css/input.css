@@ -202,3 +202,27 @@
   .lesson figcaption { @apply mt-1 text-center text-xs text-slate-500; }
   .lesson .tbl-wrap { @apply my-2; }
 }
+
+/* Thanh menu trái co giãn theo màn hình (views/app/_top.ejs) */
+.side { width: 4rem; padding-left: .5rem; padding-right: .5rem; transition: width .15s ease, box-shadow .15s ease; }
+.side a { padding-left: .92rem; }
+/* Cột biểu tượng (768–1279px): ẩn chữ, số đếm thành chấm nhỏ trên biểu tượng */
+.side .side-fade, .side .nav-label { opacity: 0; transition: opacity .1s; }
+.side .side-fade { pointer-events: none; }
+.side .nav-badge { position: absolute; left: 1.75rem; top: .1rem; height: 1rem; min-width: 1rem; padding: 0 .25rem; font-size: 9px; }
+/* Rê chuột (chờ chút để lướt qua không bung) hoặc đang thao tác trong menu: bung ra đè lên nội dung */
+.side:hover, .side:focus-within { width: 15rem; box-shadow: 0 10px 30px rgb(0 0 0 / .15); }
+.side:hover { transition-delay: .12s; }
+.side:hover .side-fade, .side:hover .nav-label, .side:focus-within .side-fade, .side:focus-within .nav-label { opacity: 1; pointer-events: auto; }
+.side:hover .nav-badge, .side:focus-within .nav-badge { position: static; height: 1.25rem; min-width: 1.25rem; padding: 0 .375rem; font-size: 11px; }
+/* Màn hình rộng: luôn mở rộng */
+@media (min-width: 1280px) {
+  .side, .side:hover, .side:focus-within { width: 15rem; box-shadow: none; transition: none; }
+  .side .side-fade, .side .nav-label { opacity: 1; pointer-events: auto; }
+  .side .nav-badge { position: static; height: 1.25rem; min-width: 1.25rem; padding: 0 .375rem; font-size: 11px; }
+}
+/* Màn hình thấp: khoảng cách các mục tự co lại để cả menu vừa chiều cao, ít phải cuộn */
+.side a { padding-top: clamp(.2rem, calc((100vh - 600px) / 50), .5rem); padding-bottom: clamp(.2rem, calc((100vh - 600px) / 50), .5rem); }
+.side .side-title { margin-top: clamp(.4rem, calc((100vh - 600px) / 18), 1.25rem); }
+.side { padding-top: clamp(.5rem, calc((100vh - 600px) / 30), 1rem); }
+.side .side-fade.relative { margin-bottom: clamp(.4rem, calc((100vh - 600px) / 30), .75rem); }

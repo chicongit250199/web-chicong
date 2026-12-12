@@ -1,8 +1,8 @@
 <%- include('../partials/head', { appUi: true }) %>
-<% const menuHtml = menuGroups.map((g, gi) => `<p class="mb-1 px-3 text-xs font-medium text-slate-400 dark:text-slate-500 ${gi ? 'mt-5' : ''}">${escapeFn(g.title)}</p>
+<% const menuHtml = menuGroups.map((g, gi) => `<p class="side-fade mb-1 whitespace-nowrap px-3 text-xs font-medium text-slate-400 dark:text-slate-500 ${gi ? 'side-title mt-5' : ''}">${escapeFn(g.title)}</p>
     <nav class="space-y-0.5">${g.items.map(item => partial('app/_nav_item', { item, nav, badges, icon })).join('')}</nav>`).join('\n  ');
    // Ô tìm chức năng + trang con (ẩn, chỉ hiện khi gõ tìm) — nằm ngoài data-live-nav để không bị làm mới
-   const menuSearchHtml = `<div class="relative mb-3">
+   const menuSearchHtml = `<div class="side-fade relative mb-3">
       <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400">${icon('search', 'h-4 w-4')}</span>
       <input type="search" data-menu-search placeholder="Tìm chức năng…  ( / )" autocomplete="off" aria-label="Tìm chức năng"
              class="w-full rounded-md border border-slate-200 bg-white/70 py-1.5 pl-8 pr-2 text-sm outline-none placeholder:text-slate-400 focus:border-brand-600 focus:bg-white focus:ring-[3px] focus:ring-brand-600/15 dark:border-slate-800 dark:bg-slate-900/60 dark:focus:bg-slate-900">
@@ -16,14 +16,14 @@
 
 <% const noMenu = typeof isTrainee !== 'undefined' && isTrainee; /* học viên: không có thanh menu, chỉ dùng các tab trong mục Đào tạo */ %>
 <% if (!noMenu) { %>
-<%# Sidebar trái cố định, luôn mở rộng (quản lý và nhân viên) %>
-<aside class="fixed bottom-0 left-0 top-14 z-30 hidden w-60 overflow-y-auto border-r border-slate-200/70 bg-paper px-3 py-4 lg:block dark:border-slate-800/70 dark:bg-slate-950">
+<%# Sidebar trái co giãn theo màn hình (class .side trong input.css): ≥1280px mở rộng; 768–1279px cột biểu tượng, rê chuột / bấm vào thì bung ra đè lên nội dung; điện thoại dùng thanh dưới %>
+<aside class="side fixed bottom-0 left-0 top-14 z-30 hidden overflow-y-auto overflow-x-hidden border-r border-slate-200/70 bg-paper py-4 md:block dark:border-slate-800/70 dark:bg-slate-950">
   <%- menuSearchHtml %><%- extrasHtml %>
   <div data-live-nav><%- menuHtml %></div>
 </aside>
 
 <%# Mobile: thanh dưới + drawer menu đầy đủ %>
-<nav class="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] text-[10px] font-medium backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-900/95">
+<nav class="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] text-[10px] font-medium backdrop-blur md:hidden dark:border-slate-800 dark:bg-slate-900/95">
   <% [[isManager ? '/manager' : '/staff', 'home', 'Tổng quan'], ['/staff/tasks/new', 'inbox', 'Nhận máy'], ['/staff/return', 'checkCircle', 'Trả máy'], ['/staff/sell', 'cart', 'Bán hàng']].forEach(([href, ic, label]) => { %>
     <a href="<%= href %>" class="flex flex-col items-center gap-0.5 py-2 <%= path === href.replace(/\?.*/, '') ? 'text-brand-600' : 'text-slate-600 dark:text-slate-300' %>"><%- icon(ic, 'h-5 w-5') %><%= label %></a>
   <% }) %>
@@ -41,7 +41,7 @@
 </aside>
 <% } %>
 
-<div class="<%= noMenu ? 'pb-6' : 'pb-20 lg:pb-6 lg:pl-60' %>">
+<div class="<%= noMenu ? 'pb-6' : 'pb-20 md:pb-6 md:pl-16 xl:pl-60' %>">
   <main class="mx-auto max-w-[1600px] p-4 md:p-6">
     <%# Thông báo (lưu / lỗi...): popup góc trên phải, 2 giây tự tắt (rê chuột vào thì giữ lại) %>
     <% if (flash.length) { %>
