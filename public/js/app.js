@@ -410,6 +410,43 @@
     var num = typeof n === 'number' ? n : Number(String(n).replace(/[^\d-]/g, '')) || 0;
     return new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 }).format(num);
   };
+
+  // Ô tiền tự thêm dấu chấm khi gõ (3500000 -> 3.500.000) làm con trỏ nhảy về cuối.
+  // Giữ con trỏ đúng chỗ: nhớ số chữ số đứng trước con trỏ lúc gõ, sau khi ô được định dạng lại thì đặt con trỏ sau đúng chừng ấy chữ số.
+  var digitsBefore = function (s, pos) { return s.slice(0, pos).replace(/\D/g, '').length; };
+  var caretAfterDigits = function (s, n) {
+    if (n <= 0) { var m = s.search(/\d/); return m < 0 ? 0 : Math.min(m, s.length); }
+    for (var i = 0, c = 0; i < s.length; i++) if (/\d/.test(s[i]) && ++c === n) return i + 1;
+    return s.length;
+  };
+  var textual = function (el) { return el && el.tagName === 'INPUT' && /^(text|search|tel|)$/i.test(el.getAttribute('type') || ''); };
+  document.addEventListener('input', function (e) {
+    var el = e.target;
+    if (!textual(el) || el.selectionStart == null || document.activeElement !== el) return;
+    var typed = el.value, n = digitsBefore(typed, el.selectionStart), seq = el._caretSeq = (el._caretSeq || 0) + 1;
+    var fix = function () {
+      if (el._caretSeq !== seq || document.activeElement !== el || el.value === typed || !/\d/.test(el.value)) return; // ô không bị định dạng lại -> để trình duyệt tự lo
+      var p = caretAfterDigits(el.value, n);
+      if (el.selectionStart !== p || el.selectionEnd !== p) el.setSelectionRange(p, p);
+    };
+    el.addEventListener('input', fix, { once: true }); // sau khi trang định dạng lại ngay trong sự kiện
+    setTimeout(fix, 0); // hoặc định dạng lại muộn hơn (Alpine cập nhật :value)
+  }, true);
+  // Xóa ngay sau / trước dấu chấm ngăn cách nghìn (ô số inputmode="numeric"): xóa luôn chữ số kế bên thay vì dấu chấm (bị thêm lại ngay)
+  document.addEventListener('beforeinput', function (e) {
+    var el = e.target;
+    if (!textual(el) || el.getAttribute('inputmode') !== 'numeric' || el.selectionStart !== el.selectionEnd) return;
+    var v = el.value, p = el.selectionStart, back = e.inputType === 'deleteContentBackward', fwd = e.inputType === 'deleteContentForward';
+    if (!/^[\d.\s]+$/.test(v)) return;
+    var sep = back ? v[p - 1] : fwd ? v[p] : null;
+    if (sep !== '.' && sep !== ' ') return;
+    var at = back ? p - 2 : p + 1; // vị trí chữ số kế bên dấu chấm
+    if (at < 0 || at >= v.length || !/\d/.test(v[at])) return;
+    e.preventDefault();
+    el.value = v.slice(0, at) + v.slice(at + 1);
+    var c = back ? at : p; el.setSelectionRange(c, c);
+    el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: e.inputType }));
+  });
 })();
 
 // Ô "Tìm chức năng" đầu menu: lọc mục menu + hiện trang con khớp (không dấu, nhiều từ). Enter = mở kết quả đầu, Esc = xóa, phím / = nhảy vào ô tìm
