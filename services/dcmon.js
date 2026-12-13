@@ -11,6 +11,7 @@
 //              {t:'cmd', id, op:'reboot'} | {t:'cmd', id, op:'rescan'}  (rescan: ESP quét lại I2C rồi gửi hello mới)
 // Kênh lần đầu thấy: lấy gain/offset/tên ESP đang lưu; từ đó cấu hình trên web là chuẩn.
 //
+// Thiết bị chỉ bật khi cần dùng -> tắt/mất kết nối là bình thường: chỉ ghi nhật ký, không thông báo.
 // Số đo: RAM giữ 10 phút gần nhất (biểu đồ trực tiếp); data/dcmon.db giữ trung bình/min/max mỗi 10 s trong 30 ngày.
 const fs = require('fs');
 const path = require('path');
@@ -23,7 +24,6 @@ const settings = require('./settings');
 const LIVE_MS = 10 * 60 * 1000;   // giữ trong RAM
 const BUCKET = 10;                // giây / điểm lưu DB
 const KEEP_DAYS = 30;
-const OFFLINE_NOTIFY_MS = 60 * 1000; // mất kết nối quá 60 s mới báo (ESP khởi động lại không báo)
 const ALARM_COUNT = 3;            // số mẫu liên tiếp vượt ngưỡng mới báo / hết báo
 const ADDR_MIN = 0x40, ADDR_MAX = 0x4f;
 
@@ -95,7 +95,6 @@ function tokenOk(t) {
 // ---------- Trạng thái trong RAM ----------
 const conns = new Map();   // devId -> { ws, ip, since, rssi, up, lastData, pending: Map(cmdId -> {resolve, timer}) }
 const live = new Map();    // `${dev}:${addr}` -> { pts: [[ms, v]], last: {v, ok, ms}, acc: {b, sum, n, min, max}, alarm: {state, cnt} }
-const offline = new Map(); // devId -> { since, notified }
 let cfgVer = 1;            // đổi mỗi lần cấu hình đổi -> trang web tải lại cấu hình
 let cmdSeq = 0;
 
@@ -242,11 +241,8 @@ function onHello(ws, ip, m) {
   })();
   cfgChanged(dev);
   conns.set(dev, { ws, ip, since: Date.now(), rssi: null, up: null, lastData: 0, pending: new Map() });
-  const off = offline.get(dev);
-  offline.delete(dev);
   const found = (m.ch || []).map(c => hex(c.a)).join(', ') || 'không có';
   log(dev, 'connect', `Kết nối từ ${ip} (fw ${m.fw || '?'}), module: ${found}`);
-  if (off && off.notified) notify(`${q.device.get(dev).name} đã kết nối lại`);
   pushConfig(dev).catch(e => log(dev, 'config', 'Gửi cấu hình lỗi: ' + e.message));
   return dev;
 }
@@ -292,8 +288,7 @@ function attach(server) {
       if (!c || c.ws !== ws) return; // đã có kết nối mới thay thế
       for (const p of c.pending.values()) { clearTimeout(p.timer); p.reject(httpErr('Thiết bị mất kết nối', 409)); }
       conns.delete(dev);
-      for (const [k, l] of live) if (k.startsWith(dev + ':')) { flushAcc(dev, Number(k.split(':').pop()), l.acc); l.acc = null; }
-      offline.set(dev, { since: Date.now(), notified: false });
+      for (const [k, l] of live) if (k.startsWith(dev + ':')) { flushAcc(dev, Number(k.split(':').pop()), l.acc); l.acc = null; l.alarm = { state: 'ok', cnt: 0 }; }
       q.seen.run(new Date().toISOString(), dev);
       log(dev, 'disconnect', `Mất kết nối (mã ${code})`);
     });
@@ -307,15 +302,7 @@ function attach(server) {
       ws.alive = false;
       try { ws.ping(); } catch { /* đã đóng */ }
     }
-    const now = Date.now();
     for (const [dev, c] of conns) if (c.lastData) q.seen.run(new Date(c.lastData).toISOString(), dev);
-    for (const [dev, o] of offline) {
-      if (!o.notified && now - o.since > OFFLINE_NOTIFY_MS) {
-        o.notified = true;
-        const d = q.device.get(dev);
-        notify(`${d ? d.name : dev} mất kết nối`);
-      }
-    }
   }, 15000);
   beat.unref();
 
