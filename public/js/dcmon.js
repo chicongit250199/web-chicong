@@ -278,7 +278,7 @@
           r.devices.forEach(function (d) {
             var o = self.devices.find(function (x) { return x.id === d.id; });
             if (!o) return;
-            ['online', 'running', 'run_since', 'ip', 'rssi', 'up', 'last_seen', 'fw', 'since', 'lost_at', 'ota', 'rec', 'rec_last'].forEach(function (k) { o[k] = d[k]; });
+            ['online', 'running', 'measuring', 'meas_since', 'run_since', 'ip', 'rssi', 'up', 'last_seen', 'fw', 'since', 'lost_at', 'ota', 'rec', 'rec_last'].forEach(function (k) { o[k] = d[k]; });
             d.ch.forEach(function (c) { self.lv[d.id + ':' + c.addr] = c; });
           });
           var cut = r.now - 10 * 60 * 1000;
@@ -321,6 +321,14 @@
           store.pts = {}; store.mm = {}; self.mm = {}; self.since = 0; self.wantRun = true; self.poll();
         }).catch(function () {});
       },
+      // 1 nút bắt đầu / dừng đo (nút BOOT trên ESP làm tương tự)
+      toggleMeasure: function () {
+        var self = this, on = !this.dev.measuring;
+        this.post('/staff/dcmon/' + encodeURIComponent(this.dev.id) + '/measure', { on: on }).then(function () {
+          if (on) { store.mm = {}; self.mm = {}; }
+          self.poll();
+        }).catch(function () {});
+      },
       disconnect: function () {
         var self = this;
         this.post('/staff/dcmon/' + encodeURIComponent(this.dev.id) + '/stop').then(function () {
@@ -334,7 +342,7 @@
       valueText: function (c) {
         if (!c.enabled) return 'TẮT';
         var l = this.liveOf(c);
-        if (!this.dev.online || !this.dev.running) return '—';
+        if (!this.dev.online || !this.dev.running || !this.dev.measuring) return '—';
         if (l.ok === false) return 'ERR';
         return l.v == null ? '—' : l.v.toFixed(3);
       },
@@ -363,7 +371,7 @@
         if (this.tab !== 'live' || !this.dev) return;
         var self = this, now = this.since || Date.now(), d = this.dev;
         drawChart(this.$refs.live, this.seriesFor(function (c) { return store.pts[d.id + ':' + c.addr]; }),
-          { empty: d.running ? 'Đang chờ số đo…' : d.online ? 'Bấm Kết nối để bắt đầu đo' : 'ESP chưa bật', tMin: now - this.liveWin * 60000, tMax: now, fmt: hms, gap: Math.max(5000, d.interval_ms * 3), hoverX: this.hoverOn === 'live' ? this.hoverX : null });
+          { empty: d.measuring ? 'Đang chờ số đo…' : d.running ? 'Bấm Bắt đầu đo (hoặc nút BOOT trên ESP)' : d.online ? 'Bấm Kết nối rồi Bắt đầu đo' : 'ESP chưa bật', tMin: now - this.liveWin * 60000, tMax: now, fmt: hms, gap: Math.max(5000, d.interval_ms * 3), hoverX: this.hoverOn === 'live' ? this.hoverX : null });
       },
       loadHistory: function () {
         var self = this;

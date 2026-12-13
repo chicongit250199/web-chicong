@@ -6,9 +6,9 @@
     <template x-if="dev">
       <div class="flex items-center gap-2 text-sm">
         <span class="inline-flex items-center gap-1.5 font-medium"
-              :class="dev.running ? 'text-emerald-700 dark:text-emerald-400' : dev.online ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500'">
-          <span class="h-2.5 w-2.5 rounded-full" :class="dev.running ? 'bg-emerald-500 animate-pulse' : dev.online ? 'bg-amber-500' : 'bg-slate-400'"></span>
-          <span x-text="dev.running ? 'Đang đo' : dev.online ? 'Sẵn sàng' : 'ESP tắt'"></span>
+              :class="dev.measuring ? 'text-emerald-700 dark:text-emerald-400' : dev.running ? 'text-sky-700 dark:text-sky-400' : dev.online ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500'">
+          <span class="h-2.5 w-2.5 rounded-full" :class="dev.measuring ? 'bg-emerald-500 animate-pulse' : dev.running ? 'bg-sky-500' : dev.online ? 'bg-amber-500' : 'bg-slate-400'"></span>
+          <span x-text="dev.measuring ? 'Đang đo' : dev.running ? 'Đã kết nối — dừng đo' : dev.online ? 'Sẵn sàng' : 'ESP tắt'"></span>
         </span>
         <select x-show="devices.length > 1" x-model="devId" @change="pickDevice()" class="input w-auto py-1 text-sm">
           <template x-for="d in devices" :key="d.id"><option :value="d.id" x-text="d.name"></option></template>
@@ -43,7 +43,15 @@
           <span x-show="!dev.online" class="text-xs text-slate-500">Bật ESP — tự vào WiFi rồi hiện Sẵn sàng</span>
           <span x-show="dev.online && !dev.running" class="text-xs text-slate-500">Chưa kết nối: không đo, không điều khiển được</span>
           <button type="button" x-show="dev.online && !dev.running" class="btn-primary py-1.5 text-sm" @click="connect()" :disabled="busy"><%- icon('zap', 'h-4 w-4') %>Kết nối</button>
-          <button type="button" x-show="dev.running" class="btn-danger py-1.5 text-sm" @click="disconnect()" :disabled="busy">Ngắt kết nối</button>
+          <button type="button" x-show="dev.running" @click="toggleMeasure()" :disabled="busy || !!dev.rec"
+                  :title="dev.measuring ? 'Dừng đo (hoặc bấm nhanh nút BOOT trên ESP)' : 'Bắt đầu đo (hoặc bấm nhanh nút BOOT trên ESP)'"
+                  class="inline-flex items-center gap-2 rounded-lg px-4 py-1.5 text-sm font-semibold text-white shadow-sm transition disabled:opacity-50"
+                  :class="dev.measuring ? 'bg-red-600 hover:bg-red-700' : 'bg-emerald-600 hover:bg-emerald-700'">
+            <span x-show="!dev.measuring" class="h-0 w-0 border-y-[6px] border-l-[10px] border-y-transparent border-l-white"></span>
+            <span x-show="dev.measuring" class="h-2.5 w-2.5 bg-white"></span>
+            <span x-text="dev.measuring ? 'Dừng đo' : 'Bắt đầu đo'"></span>
+          </button>
+          <button type="button" x-show="dev.running" class="btn-secondary py-1.5 text-sm" @click="disconnect()" :disabled="busy">Ngắt kết nối</button>
           <button type="button" class="btn-secondary py-1.5 text-sm" @click="openDevice()"><%- icon('settings', 'h-4 w-4') %>Thiết bị</button>
         </span>
       </div>
@@ -95,7 +103,7 @@
                 <span class="text-4xl font-bold" :class="alarmOf(c) !== 'ok' ? 'text-red-600' : ''" x-text="valueText(c)"></span>
                 <span class="text-lg text-slate-500" x-show="c.enabled && liveOf(c).v != null">V</span>
               </div>
-              <div class="font-mono text-xs tabular-nums text-slate-500" x-show="c.enabled && dev.running && mmOf(c)" title="Thấp nhất / cao nhất từ lúc Kết nối (hoặc bấm Đặt lại min/max) — bắt cả sụt áp chớp nhoáng">
+              <div class="font-mono text-xs tabular-nums text-slate-500" x-show="c.enabled && dev.running && mmOf(c)" title="Thấp nhất / cao nhất từ lúc Bắt đầu đo (hoặc bấm Đặt lại min/max) — bắt cả sụt áp chớp nhoáng">
                 <span>↓ <span class="text-slate-800 dark:text-slate-200" x-text="mmOf(c) ? mmOf(c).mn.toFixed(3) : ''"></span></span>
                 <span class="ml-2">↑ <span class="text-slate-800 dark:text-slate-200" x-text="mmOf(c) ? mmOf(c).mx.toFixed(3) : ''"></span></span>
                 <span class="ml-2" x-text="mmOf(c) ? 'Δ ' + ((mmOf(c).mx - mmOf(c).mn) * 1000).toFixed(0) + ' mV' : ''"></span>
@@ -115,7 +123,7 @@
         <div class="card space-y-2">
           <div class="flex flex-wrap items-center gap-2">
             <span class="font-semibold">Biểu đồ trực tiếp</span>
-            <button type="button" class="rounded-md bg-slate-100 px-2 py-0.5 text-xs hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700" @click="resetMinMax()" x-show="dev.running">Đặt lại min/max</button>
+            <button type="button" class="rounded-md bg-slate-100 px-2 py-0.5 text-xs hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700" @click="resetMinMax()" x-show="dev.measuring">Đặt lại min/max</button>
             <span class="ml-auto flex gap-1">
               <template x-for="w in [1, 2, 5, 10]" :key="w">
                 <button type="button" class="rounded-md px-2 py-0.5 text-xs" @click="liveWin = w; drawLive()"

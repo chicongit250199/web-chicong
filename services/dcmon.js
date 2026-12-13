@@ -5,12 +5,15 @@
 // Mỗi tin là 1 chuỗi JSON:
 //   ESP → web  {t:'hello', id, fw, iv, ch:[{a, n, en, g, o}]}   khi vừa kết nối (a = địa chỉ I2C, các module đang thấy)
 //              {t:'d', rssi, up, ch:[[a, v, ok, min, max], ...]}   số đo trung bình + thấp/cao nhất trong chu kỳ (đã nhân gain + offset)
+//              {t:'hb', rssi, up}                                  nhịp 1 s khi đã Kết nối mà chưa đo
+//              {t:'meas', on}                                       bắt đầu / dừng đo bằng nút BOOT trên ESP
 //              {t:'rec', st:'rec'|'timeout'|'cancel'}             ghi trình tự nguồn: đã kích / hết giờ chờ / đã hủy
 //              <khung nhị phân 'DR'>                                kết quả ghi trình tự nguồn (decodeRecord)
 //              {t:'ack', id, ok, err?}                             trả lời lệnh
 //              {t:'log', msg}                                      ghi nhật ký
 //   web → ESP  {t:'cmd', id, op:'config', iv, ch:[{a, n, en, g, o}]}   cấu hình đầy đủ (gửi sau hello và mỗi lần sửa)
-//              {t:'cmd', id, op:'start'} | {t:'cmd', id, op:'stop'}   bắt đầu / dừng đo và gửi số đo
+//              {t:'cmd', id, op:'start'} | {t:'cmd', id, op:'stop'}   Kết nối / Ngắt (mở / khóa điều khiển; Kết nối xong CHƯA đo)
+//              {t:'cmd', id, op:'measure', on}                      bắt đầu / dừng đo (nút trên web; nút BOOT trên ESP làm tương tự)
 //              {t:'cmd', id, op:'reboot'} | {t:'cmd', id, op:'rescan'}  (rescan: ESP quét lại I2C rồi gửi hello mới)
 //              {t:'cmd', id, op:'rec', mode, thr, dur, wait}        ghi trình tự nguồn (mode 0 ngay, 1 chờ nguồn lên, 2 chờ tắt)
 //              {t:'cmd', id, op:'reccancel'}
@@ -130,6 +133,7 @@ const live = new Map();    // `${dev}:${addr}` -> { pts: [[ms, v]], last: {v, ok
 const viewAt = new Map();  // devId -> lần cuối trang web hỏi số đo (ms) — còn người xem thì giữ phiên đo
 const resumeRun = new Set(); // ESP rớt mạng giữa phiên đo -> nối lại thì tự đo tiếp nếu trang vẫn mở
 const lostAt = new Map();    // devId -> lúc mất kết nối giữa phiên đo (ms) — trang hiện khung báo đỏ
+const resumeMeas = new Set(); // mất kết nối lúc đang đo -> nối lại thì đo tiếp luôn
 const otaPending = new Map(); // devId -> { from, to, at } đang cập nhật firmware (ESP sẽ khởi động lại)
 const fwKeys = new Map();    // file firmware -> { key, exp } khóa tải dùng 1 lần (không để token lộ trong log URL)
 const recLast = new Map();   // devId -> { st:'done'|'timeout'|'cancel'|'lost', id?, at } kết quả lần ghi gần nhất
@@ -237,6 +241,7 @@ function onData(dev, m) {
   if (!c || !c.running) return; // không có phiên đo -> bỏ qua
   const now = Date.now();
   c.lastData = now;
+  if (!c.measuring) setMeasuring(dev, c, true); // ESP đang đo mà web chưa biết (VD lỡ tin meas)
   if (Number.isFinite(m.rssi)) c.rssi = m.rssi;
   if (Number.isFinite(m.up)) c.up = m.up;
   const cfg = chans(dev);
@@ -252,6 +257,46 @@ function onData(dev, m) {
     checkAlarm(dev, ch, v, ok);
     if (ok) checkSpike(dev, ch, v, mn, mx);
   }
+}
+
+function onBeat(dev, m) {
+  const c = conns.get(dev);
+  if (!c || !c.running) return;
+  c.lastData = Date.now();
+  if (Number.isFinite(m.rssi)) c.rssi = m.rssi;
+  if (Number.isFinite(m.up)) c.up = m.up;
+}
+
+// bấm nút BOOT trên ESP
+function onMeas(dev, m) {
+  const c = conns.get(dev);
+  if (!c || !c.running) return;
+  const on = !!m.on;
+  c.lastData = Date.now();
+  if (on === c.measuring) return;
+  setMeasuring(dev, c, on);
+  log(dev, 'session', on ? 'Bắt đầu đo (nút BOOT trên ESP)' : 'Dừng đo (nút BOOT trên ESP)');
+}
+
+function setMeasuring(dev, c, on) {
+  c.measuring = on;
+  c.measSince = on ? Date.now() : null;
+  if (!on) { // lưu nốt ô 10 s đang gộp; giữ điểm biểu đồ để xem lại
+    for (const [k, l] of live) if (k.startsWith(dev + ':')) { flushAcc(dev, Number(k.slice(dev.length + 1)), l.acc); l.acc = null; l.last = null; l.alarm = { state: 'ok', cnt: 0 }; }
+  }
+}
+
+async function measure(dev, on, user) {
+  requireRun(dev);
+  const c = conns.get(dev);
+  on = !!on;
+  if (on === !!c.measuring) return { ok: true };
+  const r = await command(dev, 'measure', { on });
+  if (!r.ok) throw httpErr('ESP báo lỗi: ' + (r.err || 'không rõ'), 502);
+  c.lastData = Date.now();
+  setMeasuring(dev, c, on);
+  log(dev, 'session', on ? 'Bắt đầu đo' : 'Dừng đo', user);
+  return { ok: true };
 }
 
 // ---------- Kết nối ESP ----------
@@ -323,10 +368,12 @@ function onHello(ws, ip, m) {
   const resume = resumeRun.delete(dev) && Date.now() - (viewAt.get(dev) || 0) < IDLE_STOP_MS;
   if (old && old.ws === ws && old.running) pushConfig(dev).catch(e => log(dev, 'config', 'Gửi cấu hình lỗi: ' + e.message)); // quét lại giữa phiên
   else if (resume) {
-    startRun(dev, null, 'Tự đo tiếp sau khi ESP kết nối lại')
-      .then(() => notify(`${q.device.get(dev).name}: đã kết nối lại, đang đo tiếp`))
+    const meas = resumeMeas.delete(dev);
+    startRun(dev, null, 'Tự kết nối lại sau khi ESP nối lại web')
+      .then(() => meas && measure(dev, true, null))
+      .then(() => notify(`${q.device.get(dev).name}: đã kết nối lại${meas ? ', đang đo tiếp' : ''}`))
       .catch(e => log(dev, 'session', 'Tự đo tiếp lỗi: ' + e.message));
-  } else lostAt.delete(dev);
+  } else { lostAt.delete(dev); resumeMeas.delete(dev); }
   return dev;
 }
 
@@ -363,6 +410,8 @@ function attach(server) {
       if (m.t === 'hello') { dev = onHello(ws, ip, m); return; }
       if (!dev || conns.get(dev)?.ws !== ws) return; // phải hello trước
       if (m.t === 'd') onData(dev, m);
+      else if (m.t === 'hb') onBeat(dev, m);
+      else if (m.t === 'meas') onMeas(dev, m);
       else if (m.t === 'ack') {
         const p = conns.get(dev).pending.get(m.id);
         if (p) { clearTimeout(p.timer); conns.get(dev).pending.delete(m.id); p.resolve({ ...m, ok: m.ok !== false, err: m.err }); }
@@ -381,9 +430,10 @@ function attach(server) {
       if (c.rec) { recLast.set(dev, { st: 'lost', at: Date.now() }); c.rec = null; }
       const ota = otaPending.get(dev);
       if (ota) { // đang cập nhật firmware: ESP tự ngắt để tải file rồi khởi động lại — không phải sự cố
-        if (c.running && Date.now() - (viewAt.get(dev) || 0) < IDLE_STOP_MS) resumeRun.add(dev);
+        if (c.running && Date.now() - (viewAt.get(dev) || 0) < IDLE_STOP_MS) { resumeRun.add(dev); if (c.measuring) resumeMeas.add(dev); }
       } else if (c.running) {
         prune(); resumeRun.add(dev); lostAt.set(dev, Date.now());
+        if (c.measuring) resumeMeas.add(dev);
         const d = q.device.get(dev);
         notify(`${d ? d.name : dev}: mất kết nối khi đang đo — ESP tắt nguồn hoặc rớt WiFi`);
       }
@@ -444,7 +494,7 @@ function syncRunTimer() {
         }
         if (otaPending.has(dev)) continue;
         const d = q.device.get(dev);
-        if (now - (c.lastData || c.runSince) > lostMs(d ? d.interval_ms : DEFAULT_IV)) {
+        if (now - (c.lastData || c.runSince) > (c.measuring ? lostMs(d ? d.interval_ms : DEFAULT_IV) : 4000)) {
           log(dev, 'esp', `Không nhận được số đo ${Math.round((now - (c.lastData || c.runSince)) / 1000)} s`);
           c.ws.terminate(); // -> sự kiện close: ghi nhật ký, báo, chờ đo tiếp
         }
@@ -472,15 +522,16 @@ async function startRun(dev, user, reason) {
   if (!cfg.ok) throw httpErr('ESP báo lỗi khi nhận cấu hình: ' + (cfg.err || 'không rõ'), 502);
   const r = await command(dev, 'start', {});
   if (!r.ok) throw httpErr('ESP báo lỗi: ' + (r.err || 'không rõ'), 502);
-  c.running = true; c.runSince = Date.now(); c.lastData = 0;
+  c.running = true; c.runSince = Date.now(); c.lastData = 0; c.measuring = false; c.measSince = null;
   lostAt.delete(dev);
   syncRunTimer();
-  log(dev, 'session', reason || 'Kết nối (bắt đầu đo)', user);
+  log(dev, 'session', reason || 'Kết nối (chưa đo)', user);
   return { ok: true };
 }
 
 async function stopRun(dev, user, reason) {
   const wasLost = resumeRun.delete(dev);
+  resumeMeas.delete(dev);
   lostAt.delete(dev);
   const c = conns.get(dev);
   if (!c || !c.running) {
@@ -488,11 +539,11 @@ async function stopRun(dev, user, reason) {
     return { ok: true };
   }
   if (c.rec) { recLast.set(dev, { st: 'cancel', at: Date.now() }); c.rec = null; } // ESP tự hủy ghi khi nhận stop
-  c.running = false; c.runSince = null;
+  c.running = false; c.runSince = null; c.measuring = false; c.measSince = null;
   syncRunTimer();
   endLive(dev);
   prune();
-  log(dev, 'session', reason || 'Ngắt kết nối (dừng đo)', user);
+  log(dev, 'session', reason || 'Ngắt kết nối', user);
   await command(dev, 'stop', {}).catch(() => {}); // ESP mất kết nối giữa chừng thì thôi
   return { ok: true };
 }
@@ -503,6 +554,7 @@ function deviceInfo(d) {
   return {
     id: d.id, name: d.name, fw: d.fw, ip: c ? c.ip : d.ip, interval_ms: d.interval_ms, last_seen: d.last_seen,
     online: !!c, running: !!(c && c.running), run_since: c ? c.runSince : null, since: c ? c.since : null,
+    measuring: !!(c && c.measuring), meas_since: c ? c.measSince : null,
     lost_at: resumeRun.has(d.id) ? lostAt.get(d.id) || null : null,
     ota: otaPending.get(d.id) || null,
     rec: c && c.rec ? { st: c.rec.st, at: c.rec.at, mode: c.rec.mode, wait: c.rec.wait, dur: c.rec.dur, trig_at: c.rec.trigAt || null } : null,
@@ -639,7 +691,7 @@ async function calibrate(dev, addr, refV, user) {
   const ref = num(refV, { min: 0.1, max: 36 });
   const l = live.get(key(dev, addr));
   requireRun(dev);
-  if (!l || !l.last || !l.last.ok || Date.now() - l.last.ms > 5000) throw httpErr('Chưa có số đo mới của kênh này');
+  if (!l || !l.last || !l.last.ok || Date.now() - l.last.ms > 5000) throw httpErr('Chưa có số đo mới của kênh này — bấm Bắt đầu đo trước');
   // trung bình 5 mẫu gần nhất cho đỡ nhiễu
   const recent = l.pts.slice(-5).map(p => p[1]);
   const v = recent.reduce((s, x) => s + x, 0) / recent.length;
@@ -852,5 +904,5 @@ function fwHandler(req, res) {
 module.exports = {
   attach, token, rotateToken, state, liveData, history, historyCsv, logs,
   updateChannel, calibrate, forgetChannel, updateDevice, simpleCmd, startRun, stopRun, RANGES,
-  startRec, cancelRec, listRecords, getRecord, noteRecord, deleteRecord, updateFirmware, fwHandler, FW_MAX,
+  measure, startRec, cancelRec, listRecords, getRecord, noteRecord, deleteRecord, updateFirmware, fwHandler, FW_MAX,
 };

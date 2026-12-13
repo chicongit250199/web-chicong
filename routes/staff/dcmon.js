@@ -51,6 +51,7 @@ api.post('/dcmon/:dev/channel/:addr/forget', managerOnly, h(req => dcmon.forgetC
 api.post('/dcmon/:dev/device', h(req => dcmon.updateDevice(req.params.dev, req.body || {}, req.user.full_name)));
 api.post('/dcmon/:dev/start', h(req => dcmon.startRun(req.params.dev, req.user.full_name)));
 api.post('/dcmon/:dev/stop', h(req => dcmon.stopRun(req.params.dev, req.user.full_name)));
+api.post('/dcmon/:dev/measure', h(req => dcmon.measure(req.params.dev, (req.body || {}).on, req.user.full_name)));
 api.post('/dcmon/:dev/cmd/:op', h(req => dcmon.simpleCmd(req.params.dev, req.params.op, req.user.full_name)));
 // ghi trình tự nguồn
 api.post('/dcmon/:dev/rec', h(req => dcmon.startRec(req.params.dev, req.body || {}, req.user.full_name)));
