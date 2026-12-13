@@ -1,0 +1,230 @@
+<%- include('../app/_top') %>
+<%# DC Monitor: ESP32 + nhiều INA226 đo áp DC — số đo trực tiếp, lịch sử, cấu hình kênh. JS: public/js/dcmon.js %>
+<div x-data="dcmon(<%= JSON.stringify({ isManager, ranges }) %>)" x-init="init()" class="space-y-4">
+  <div class="page-title flex flex-wrap items-center justify-between gap-2">
+    <h1><%- icon('zap', 'h-6 w-6 text-brand-600') %>DC Monitor</h1>
+    <template x-if="dev">
+      <div class="flex items-center gap-2 text-sm">
+        <span class="inline-flex items-center gap-1.5 font-medium" :class="dev.online ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600'">
+          <span class="h-2.5 w-2.5 rounded-full" :class="dev.online ? 'bg-emerald-500 animate-pulse' : 'bg-red-500'"></span>
+          <span x-text="dev.online ? 'Online' : 'Offline'"></span>
+        </span>
+        <select x-show="devices.length > 1" x-model="devId" @change="pickDevice()" class="input w-auto py-1 text-sm">
+          <template x-for="d in devices" :key="d.id"><option :value="d.id" x-text="d.name"></option></template>
+        </select>
+      </div>
+    </template>
+  </div>
+
+  <p x-show="err" x-cloak class="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800 ring-1 ring-red-200 dark:bg-red-950 dark:text-red-200 dark:ring-red-900" x-text="err"></p>
+
+  <%# Chưa có thiết bị nào kết nối %>
+  <div x-show="loaded && !dev" x-cloak class="card space-y-2 text-sm">
+    <p class="font-semibold">Chưa có thiết bị nào kết nối.</p>
+    <p class="text-slate-600 dark:text-slate-300">Nạp firmware DC Monitor cho ESP32, cấu hình WiFi, rồi trỏ tới
+      <code class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs dark:bg-slate-800" x-text="wsUrl"></code>.
+      Thiết bị kết nối xong sẽ hiện ở đây.</p>
+    <% if (isManager) { %><p><button type="button" class="btn-secondary" @click="showToken()"><%- icon('key', 'h-4 w-4') %>Xem token thiết bị</button></p><% } %>
+  </div>
+
+  <template x-if="dev">
+    <div class="space-y-4">
+      <%# Thanh trạng thái thiết bị %>
+      <div class="card flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+        <span class="text-base font-semibold" x-text="dev.name"></span>
+        <span class="text-slate-500">IP <span class="font-mono text-slate-800 dark:text-slate-200" x-text="dev.ip || '—'"></span></span>
+        <span class="text-slate-500" x-show="dev.online">WiFi <span class="font-mono" :class="rssiClass(dev.rssi)" x-text="dev.rssi != null ? dev.rssi + ' dBm' : '—'"></span></span>
+        <span class="text-slate-500" x-show="dev.online && dev.up != null">Chạy <span class="font-mono text-slate-800 dark:text-slate-200" x-text="duration(dev.up)"></span></span>
+        <span class="text-slate-500" x-show="!dev.online">Lần cuối <span class="text-slate-800 dark:text-slate-200" x-text="dev.last_seen ? ago(dev.last_seen) : '—'"></span></span>
+        <span class="text-slate-500">FW <span class="font-mono" x-text="dev.fw || '?'"></span></span>
+        <span class="text-slate-500">Gửi mỗi <span class="font-mono" x-text="(dev.interval_ms / 1000) + ' s'"></span></span>
+        <span class="ml-auto flex flex-wrap gap-2">
+          <button type="button" class="btn-secondary py-1.5 text-sm" @click="openDevice()"><%- icon('settings', 'h-4 w-4') %>Thiết bị</button>
+        </span>
+      </div>
+
+      <nav class="tabs" aria-label="Chế độ xem">
+        <button type="button" class="tab" :class="tab === 'live' && 'tab-active'" @click="setTab('live')">Trực tiếp</button>
+        <button type="button" class="tab" :class="tab === 'history' && 'tab-active'" @click="setTab('history')">Lịch sử</button>
+        <button type="button" class="tab" :class="tab === 'log' && 'tab-active'" @click="setTab('log')">Nhật ký</button>
+      </nav>
+
+      <%# ---------- Trực tiếp ---------- %>
+      <div x-show="tab === 'live'" class="space-y-4">
+        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+          <template x-for="c in dev.channels" :key="c.addr">
+            <div class="card relative space-y-1 border-l-4 transition" :style="'border-left-color:' + (c.enabled ? color(c.addr) : 'transparent')"
+                 :class="[!c.enabled && 'opacity-60', alarmOf(c) !== 'ok' && 'ring-2 ring-red-500']">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="truncate font-mono text-base font-semibold" x-text="c.name || 'Chưa đặt tên'" :class="!c.name && 'text-slate-400 italic'"></div>
+                  <div class="text-xs text-slate-500"><span class="font-mono" x-text="c.hex"></span>
+                    <span x-show="!c.present" class="badge-gray ml-1">Đã tháo</span>
+                    <span x-show="c.present && !c.name" class="badge-blue ml-1">Mới phát hiện</span>
+                  </div>
+                </div>
+                <div class="flex shrink-0 items-center gap-1">
+                  <button type="button" role="switch" :aria-checked="c.enabled" :title="c.enabled ? 'Tắt kênh' : 'Bật kênh'" @click="toggle(c)" :disabled="busy"
+                          class="relative h-6 w-11 rounded-full transition" :class="c.enabled ? 'bg-brand-600' : 'bg-slate-300 dark:bg-slate-600'">
+                    <span class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all" :class="c.enabled ? 'left-[22px]' : 'left-0.5'"></span>
+                  </button>
+                  <button type="button" class="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" title="Cài đặt kênh" @click="openChannel(c)"><%- icon('edit', 'h-4 w-4') %></button>
+                </div>
+              </div>
+              <div class="flex items-baseline gap-1 font-mono tabular-nums">
+                <span class="text-4xl font-bold" :class="alarmOf(c) !== 'ok' ? 'text-red-600' : ''" x-text="valueText(c)"></span>
+                <span class="text-lg text-slate-500" x-show="c.enabled && liveOf(c).v != null">V</span>
+              </div>
+              <div class="flex flex-wrap gap-x-3 text-xs text-slate-500">
+                <span x-show="c.alarm_min != null || c.alarm_max != null">Ngưỡng <span class="font-mono" x-text="(c.alarm_min ?? '–') + ' … ' + (c.alarm_max ?? '–') + ' V'"></span></span>
+                <span x-show="alarmOf(c) === 'low'" class="font-semibold text-red-600">THẤP</span>
+                <span x-show="alarmOf(c) === 'high'" class="font-semibold text-red-600">CAO</span>
+                <span x-show="c.enabled && dev.online && liveOf(c).ok === false" class="font-semibold text-amber-600">Lỗi đọc module</span>
+              </div>
+            </div>
+          </template>
+        </div>
+        <p x-show="!dev.channels.length" class="card py-6 text-center text-sm text-slate-500">ESP chưa thấy module INA226 nào trên bus I2C.</p>
+
+        <div class="card space-y-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="font-semibold">Biểu đồ trực tiếp</span>
+            <span class="ml-auto flex gap-1">
+              <template x-for="w in [1, 2, 5, 10]" :key="w">
+                <button type="button" class="rounded-md px-2 py-0.5 text-xs" @click="liveWin = w; drawLive()"
+                        :class="liveWin === w ? 'bg-brand-600 text-white' : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700'" x-text="w + ' phút'"></button>
+              </template>
+            </span>
+          </div>
+          <div class="flex flex-wrap gap-1.5 text-xs">
+            <template x-for="c in dev.channels.filter(c => c.enabled)" :key="c.addr">
+              <button type="button" @click="hidden[c.addr] = !hidden[c.addr]; drawLive(); drawHistory()" class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 ring-1 ring-slate-200 dark:ring-slate-700"
+                      :class="hidden[c.addr] && 'opacity-40 line-through'">
+                <span class="h-2.5 w-2.5 rounded-full" :style="'background:' + color(c.addr)"></span><span class="font-mono" x-text="c.name || c.hex"></span>
+              </button>
+            </template>
+          </div>
+          <div class="relative h-72"><canvas x-ref="live" class="absolute inset-0 h-full w-full" @mousemove="hover($event, 'live')" @mouseleave="hoverX = null; drawLive()"></canvas></div>
+        </div>
+      </div>
+
+      <%# ---------- Lịch sử ---------- %>
+      <div x-show="tab === 'history'" x-cloak class="card space-y-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="font-semibold">Lịch sử</span>
+          <span class="flex gap-1">
+            <template x-for="r in cfg.ranges" :key="r">
+              <button type="button" class="rounded-md px-2 py-0.5 text-xs" @click="range = r; loadHistory()"
+                      :class="range === r ? 'bg-brand-600 text-white' : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700'" x-text="r"></button>
+            </template>
+          </span>
+          <span class="text-xs text-slate-500" x-show="hist" x-text="hist ? 'mỗi điểm = trung bình ' + duration(hist.step) : ''"></span>
+          <a class="btn-secondary ml-auto py-1 text-sm" :href="'/staff/dcmon/' + encodeURIComponent(dev.id) + '/history.csv?range=' + range"><%- icon('download', 'h-4 w-4') %>Xuất CSV</a>
+        </div>
+        <div class="flex flex-wrap gap-1.5 text-xs">
+          <template x-for="c in dev.channels" :key="c.addr">
+            <button type="button" @click="hidden[c.addr] = !hidden[c.addr]; drawLive(); drawHistory()" class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 ring-1 ring-slate-200 dark:ring-slate-700"
+                    :class="hidden[c.addr] && 'opacity-40 line-through'">
+              <span class="h-2.5 w-2.5 rounded-full" :style="'background:' + color(c.addr)"></span><span class="font-mono" x-text="c.name || c.hex"></span>
+            </button>
+          </template>
+        </div>
+        <div class="relative h-80"><canvas x-ref="hist" class="absolute inset-0 h-full w-full" @mousemove="hover($event, 'hist')" @mouseleave="hoverX = null; drawHistory()"></canvas></div>
+        <p class="text-xs text-slate-500">Vùng mờ quanh đường = min…max trong khoảng gộp. Dữ liệu giữ 30 ngày.</p>
+      </div>
+
+      <%# ---------- Nhật ký ---------- %>
+      <div x-show="tab === 'log'" x-cloak class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th class="w-40">Thời gian</th><th class="w-28">Loại</th><th>Nội dung</th><th class="w-40">Người thao tác</th></tr></thead>
+          <tbody>
+            <template x-for="r in logs" :key="r.id">
+              <tr><td class="whitespace-nowrap text-xs" x-text="dt(r.created_at)"></td>
+                <td><span :class="logBadge(r.kind)" x-text="logLabel(r.kind)"></span></td>
+                <td class="text-sm" x-text="r.message"></td><td class="text-sm" x-text="r.user_name || ''"></td></tr>
+            </template>
+            <tr x-show="!logs.length"><td colspan="4" class="py-6 text-center text-sm text-slate-500">Chưa có nhật ký.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </template>
+
+  <%# ---------- Popup cài đặt kênh ---------- %>
+  <template x-if="ed">
+    <div class="modal-backdrop" @click.self="ed = null" @keydown.escape.window="ed = null">
+      <form class="modal max-w-lg space-y-3" @submit.prevent="saveChannel()">
+        <div class="flex items-center justify-between"><h3 class="text-lg font-semibold">Kênh <span class="font-mono" x-text="ed.hex"></span></h3>
+          <span class="font-mono text-sm text-slate-500" x-text="valueText(ed) + (liveOf(ed).v != null ? ' V' : '')"></span></div>
+        <label class="block"><span class="label">Tên kênh</span>
+          <input x-model="ed.name" class="input font-mono uppercase" maxlength="24" placeholder="VD: 3V3ALW" autofocus>
+          <span class="mt-1 block text-xs text-slate-500">Chữ không dấu, số và _ . + - / — hiện trên web và màn OLED.</span></label>
+        <label class="flex items-center gap-2"><input type="checkbox" x-model="ed.enabled" class="h-4 w-4"> <span>Bật kênh (đo, gửi, hiện trên OLED)</span></label>
+        <div class="grid grid-cols-2 gap-3">
+          <label class="block"><span class="label">Cảnh báo dưới (V)</span><input x-model="ed.alarm_min" inputmode="decimal" class="input font-mono" placeholder="không đặt"></label>
+          <label class="block"><span class="label">Cảnh báo trên (V)</span><input x-model="ed.alarm_max" inputmode="decimal" class="input font-mono" placeholder="không đặt"></label>
+        </div>
+        <% if (isManager) { %>
+        <div class="space-y-3 rounded-lg bg-slate-50 p-3 dark:bg-slate-800/60">
+          <p class="text-sm font-semibold">Hiệu chuẩn <span class="font-normal text-slate-500">(quản lý)</span></p>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="block"><span class="label">Gain</span><input x-model="ed.gain" inputmode="decimal" class="input font-mono"></label>
+            <label class="block"><span class="label">Offset (V)</span><input x-model="ed.offset" inputmode="decimal" class="input font-mono"></label>
+          </div>
+          <div class="flex items-end gap-2">
+            <label class="block flex-1"><span class="label">Đồng hồ chuẩn đang đo được (V)</span><input x-model="calRef" inputmode="decimal" class="input font-mono" placeholder="VD: 12.000"></label>
+            <button type="button" class="btn-secondary" @click="calibrate()" :disabled="busy || !calRef">Tính gain</button>
+          </div>
+          <p class="text-xs text-slate-500">Cấp áp ổn định vào kênh, đo bằng đồng hồ chuẩn, nhập số đo rồi bấm Tính gain: gain mới = gain × chuẩn ÷ số web đang đo.</p>
+          <button type="button" x-show="!ed.present" class="btn-danger py-1 text-sm" @click="forget()">Xóa kênh đã tháo</button>
+        </div>
+        <% } %>
+        <p x-show="edErr" class="text-sm text-red-600" x-text="edErr"></p>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn-secondary" @click="ed = null">Đóng</button>
+          <button type="submit" class="btn-primary" :disabled="busy">Lưu</button>
+        </div>
+      </form>
+    </div>
+  </template>
+
+  <%# ---------- Popup thiết bị ---------- %>
+  <template x-if="edDev">
+    <div class="modal-backdrop" @click.self="edDev = null" @keydown.escape.window="edDev = null">
+      <form class="modal max-w-lg space-y-3" @submit.prevent="saveDevice()">
+        <h3 class="text-lg font-semibold">Thiết bị <span class="font-mono text-sm text-slate-500" x-text="edDev.id"></span></h3>
+        <label class="block"><span class="label">Tên thiết bị</span><input x-model="edDev.name" class="input" maxlength="40"></label>
+        <label class="block"><span class="label">Chu kỳ gửi số đo (giây)</span><input x-model="edDev.interval" inputmode="decimal" class="input font-mono">
+          <span class="mt-1 block text-xs text-slate-500">0.2 – 60 giây. ESP vẫn đo liên tục và lấy trung bình trong chu kỳ.</span></label>
+        <div class="flex flex-wrap gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+          <button type="button" class="btn-secondary py-1.5 text-sm" @click="cmd('rescan')" :disabled="busy || !dev.online"><%- icon('refresh', 'h-4 w-4') %>Quét lại module</button>
+          <button type="button" class="btn-secondary py-1.5 text-sm" @click="cmd('reboot')" :disabled="busy || !dev.online">Khởi động lại ESP</button>
+          <% if (isManager) { %><button type="button" class="btn-secondary py-1.5 text-sm" @click="showToken()"><%- icon('key', 'h-4 w-4') %>Token</button><% } %>
+        </div>
+        <% if (isManager) { %>
+        <div x-show="token" class="space-y-1 rounded-lg bg-slate-50 p-3 text-xs dark:bg-slate-800/60">
+          <div>Địa chỉ: <code class="font-mono" x-text="wsUrl"></code></div>
+          <div>Token: <code class="select-all font-mono" x-text="token"></code></div>
+          <button type="button" class="text-red-600 hover:underline" @click="rotateToken()">Đổi token mới (ESP phải nạp lại token)</button>
+        </div>
+        <% } %>
+        <p x-show="edErr" class="text-sm text-red-600" x-text="edErr"></p>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn-secondary" @click="edDev = null">Đóng</button>
+          <button type="submit" class="btn-primary" :disabled="busy">Lưu</button>
+        </div>
+      </form>
+    </div>
+  </template>
+
+  <%# Token khi chưa có thiết bị %>
+  <% if (isManager) { %>
+  <template x-if="token && !dev">
+    <div class="card space-y-1 text-xs">
+      <div>Địa chỉ: <code class="font-mono" x-text="wsUrl"></code></div>
+      <div>Token: <code class="select-all font-mono" x-text="token"></code></div>
+    </div>
+  </template>
+  <% } %>
+</div>
+<%- include('../app/_bottom') %>

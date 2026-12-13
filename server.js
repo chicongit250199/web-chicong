@@ -142,6 +142,8 @@ const server = app.listen(config.port, config.host, () => {
 });
 
 // Giữ kết nối lâu hơn để trình duyệt dùng lại (nhiều người dùng LAN)
+require('./services/dcmon').attach(server); // ESP32 DC Monitor: ws://…/dcmon/ws
+
 server.keepAliveTimeout = 65000;
 server.headersTimeout = 66000;
 

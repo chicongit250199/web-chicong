@@ -50,6 +50,7 @@ const GROUPS = [
     title: 'Công cụ',
     items: [
       { key: 'bios', href: '/staff/bios', icon: 'cpu', label: 'Fix BIOS', kw: 'bios dump me gbe mac chep vung donor so sanh flash descriptor rom bin', roles: ['staff', 'manager'] },
+      { key: 'dcmon', href: '/staff/dcmon', icon: 'zap', label: 'DC Monitor', kw: 'do ap dien ap nguon dc ina226 esp32 kenh 3v3 5v 12v', roles: ['staff', 'manager'] },
       { key: 'print', href: '/staff/print/contract', icon: 'printer', label: 'Hợp đồng - In', kw: 'in tai lieu phieu gui hang in file may in hop dong bang ke', roles: ['staff', 'manager'] },
       { key: 'm-system', also: ['m-users', 'm-zalo', 'm-import'], href: '/manager/system', icon: 'cpu', label: 'Hệ thống', kw: 'cai dat quan tri', roles: ['manager'] },
     ],

@@ -7,6 +7,7 @@ const router = express.Router();
 router.use(requireRole('staff')); // manager cũng dùng được
 // Thông báo (SSE / JSON) không cần dữ liệu khung trang
 router.use(require('./notifications'));
+router.use(require('./dcmon').api); // DC Monitor: JSON hỏi mỗi giây, không cần khung trang
 router.use(appShell);
 
 router.use(require('./tasks'));
@@ -24,5 +25,6 @@ router.use(require('./print'));
 router.use(require('./training'));
 router.use(require('./techStats')); // chỉ quản lý (kiểm tra trong route)
 router.use(require('./bios'));
+router.use(require('./dcmon').page);
 
 module.exports = router;

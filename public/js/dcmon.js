@@ -1,0 +1,326 @@
+// Trang DC Monitor (/staff/dcmon): hỏi số đo mỗi giây (live.json), vẽ biểu đồ canvas, sửa cấu hình kênh / thiết bị.
+// Dùng hỏi định kỳ thay vì SSE: trình duyệt chỉ có 6 kết nối / máy chủ, SSE thông báo đã chiếm 1.
+'use strict';
+(function () {
+  var PALETTE = ['#2563eb', '#dc2626', '#059669', '#d97706', '#7c3aed', '#db2777', '#0891b2', '#65a30d',
+    '#ea580c', '#4f46e5', '#0d9488', '#be123c', '#a16207', '#9333ea', '#0284c7', '#16a34a'];
+  var POLL_MS = 1000;
+
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function hms(ms) { var d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); }
+  function dmhm(ms) { var d = new Date(ms); return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  function numOrNull(v) { v = String(v == null ? '' : v).trim().replace(',', '.'); return v === '' ? null : Number(v); }
+
+  // "Bước đẹp" cho trục Y
+  function niceStep(span, n) {
+    var raw = span / n, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
+    return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag;
+  }
+
+  // series: [{ color, pts: [[t, v, min?, max?]] }] ; opt: { tMin, tMax, fmt, hoverX }
+  function drawChart(cv, series, opt) {
+    if (!cv) return;
+    var dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+    if (!W || !H) return;
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    var g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, W, H);
+    var dark = document.documentElement.classList.contains('dark');
+    var gridC = dark ? 'rgba(148,163,184,.18)' : 'rgba(100,116,139,.18)', textC = dark ? '#94a3b8' : '#64748b';
+    var L = 56, R = 12, T = 10, B = 24, pw = W - L - R, ph = H - T - B;
+
+    var lo = Infinity, hi = -Infinity;
+    series.forEach(function (s) { s.pts.forEach(function (p) {
+      if (p[0] < opt.tMin) return;
+      var a = p.length > 2 ? p[2] : p[1], b = p.length > 3 ? p[3] : p[1];
+      if (a < lo) lo = a; if (b > hi) hi = b;
+    }); });
+    g.font = '11px ui-monospace, "JetBrains Mono", monospace';
+    if (lo === Infinity) {
+      g.fillStyle = textC; g.textAlign = 'center'; g.fillText('Chưa có dữ liệu', W / 2, H / 2);
+      return;
+    }
+    var span = hi - lo, padV = Math.max(span * 0.1, Math.abs(hi) * 0.005, 0.005);
+    lo -= padV; hi += padV;
+    var step = niceStep(hi - lo, 5);
+    lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+    var dec = Math.max(0, Math.min(4, -Math.floor(Math.log10(step))));
+    var x = function (t) { return L + (t - opt.tMin) / (opt.tMax - opt.tMin) * pw; };
+    var y = function (v) { return T + (hi - v) / (hi - lo) * ph; };
+
+    // lưới + nhãn
+    g.strokeStyle = gridC; g.lineWidth = 1; g.fillStyle = textC; g.textAlign = 'right'; g.textBaseline = 'middle';
+    for (var v = lo; v <= hi + step / 2; v += step) {
+      var yy = Math.round(y(v)) + 0.5;
+      g.beginPath(); g.moveTo(L, yy); g.lineTo(W - R, yy); g.stroke();
+      g.fillText(v.toFixed(dec), L - 6, yy);
+    }
+    g.textAlign = 'center'; g.textBaseline = 'top';
+    var nx = Math.max(2, Math.floor(pw / 110));
+    for (var i = 0; i <= nx; i++) {
+      var t = opt.tMin + (opt.tMax - opt.tMin) * i / nx, xx = Math.round(x(t)) + 0.5;
+      g.beginPath(); g.moveTo(xx, T); g.lineTo(xx, T + ph); g.stroke();
+      g.fillText(opt.fmt(t), Math.min(Math.max(xx, L + 24), W - R - 24), T + ph + 6);
+    }
+
+    g.save();
+    g.beginPath(); g.rect(L, T, pw, ph); g.clip();
+    // gap: hở quá 3 lần khoảng cách thường -> ngắt đường (mất kết nối)
+    series.forEach(function (s) {
+      var pts = s.pts.filter(function (p) { return p[0] >= opt.tMin - (opt.gap || 0); });
+      if (!pts.length) return;
+      if (pts[0].length > 3) { // dải min..max
+        g.fillStyle = s.color; g.globalAlpha = 0.12;
+        segments(pts, opt.gap).forEach(function (seg) {
+          g.beginPath();
+          seg.forEach(function (p, k) { k ? g.lineTo(x(p[0]), y(p[3])) : g.moveTo(x(p[0]), y(p[3])); });
+          for (var k = seg.length - 1; k >= 0; k--) g.lineTo(x(seg[k][0]), y(seg[k][2]));
+          g.closePath(); g.fill();
+        });
+        g.globalAlpha = 1;
+      }
+      g.strokeStyle = s.color; g.lineWidth = 1.75; g.lineJoin = 'round';
+      segments(pts, opt.gap).forEach(function (seg) {
+        g.beginPath();
+        seg.forEach(function (p, k) { k ? g.lineTo(x(p[0]), y(p[1])) : g.moveTo(x(p[0]), y(p[1])); });
+        if (seg.length === 1) g.arc(x(seg[0][0]), y(seg[0][1]), 1.5, 0, 7);
+        g.stroke();
+      });
+    });
+    g.restore();
+
+    // con trỏ: đường dọc + giá trị gần nhất mỗi kênh
+    if (opt.hoverX != null && opt.hoverX >= L && opt.hoverX <= W - R) {
+      var th = opt.tMin + (opt.hoverX - L) / pw * (opt.tMax - opt.tMin);
+      g.strokeStyle = textC; g.setLineDash([3, 3]);
+      g.beginPath(); g.moveTo(opt.hoverX + 0.5, T); g.lineTo(opt.hoverX + 0.5, T + ph); g.stroke(); g.setLineDash([]);
+      var rows = [];
+      series.forEach(function (s) {
+        var best = null, bd = Infinity;
+        s.pts.forEach(function (p) { var d = Math.abs(p[0] - th); if (d < bd) { bd = d; best = p; } });
+        if (best && bd <= (opt.gap || 5000)) rows.push({ c: s.color, n: s.name, v: best[1] });
+      });
+      if (rows.length) {
+        var lines = [opt.fmt(th)].concat(rows.map(function (r) { return r.n + '  ' + r.v.toFixed(3) + ' V'; }));
+        var bw = 12 + Math.max.apply(null, lines.map(function (l) { return g.measureText(l).width; })) + 14, bh = 8 + lines.length * 16;
+        var bx = opt.hoverX + 12 + bw > W ? opt.hoverX - 12 - bw : opt.hoverX + 12;
+        g.fillStyle = dark ? 'rgba(15,23,42,.92)' : 'rgba(255,255,255,.95)'; g.strokeStyle = gridC;
+        g.fillRect(bx, T + 4, bw, bh); g.strokeRect(bx + 0.5, T + 4.5, bw, bh);
+        g.textAlign = 'left'; g.textBaseline = 'top';
+        lines.forEach(function (l, k) {
+          if (k) { g.fillStyle = rows[k - 1].c; g.fillRect(bx + 6, T + 10 + k * 16, 8, 8); }
+          g.fillStyle = dark ? '#e2e8f0' : '#0f172a';
+          g.fillText(l, bx + (k ? 20 : 6), T + 8 + k * 16);
+        });
+      }
+    }
+  }
+  function segments(pts, gap) {
+    var out = [], cur = [];
+    pts.forEach(function (p, k) {
+      if (k && gap && p[0] - pts[k - 1][0] > gap) { out.push(cur); cur = []; }
+      cur.push(p);
+    });
+    if (cur.length) out.push(cur);
+    return out;
+  }
+
+  window.dcmon = function (cfg) {
+    var store = { pts: {} }; // điểm biểu đồ để ngoài Alpine (không bọc proxy, đỡ tốn CPU)
+    return {
+      cfg: cfg, loaded: false, err: '', busy: false,
+      devices: [], devId: '', cfgVer: 0, tab: 'live',
+      lv: {}, since: 0, liveWin: 5, hidden: {}, hoverX: null, hoverOn: null,
+      range: '6h', hist: null, logs: [],
+      ed: null, edDev: null, edErr: '', calRef: '', token: '',
+      get dev() { var id = this.devId; return this.devices.find(function (d) { return d.id === id; }) || null; },
+      get wsUrl() { return 'ws://' + location.host + '/dcmon/ws?token=<token>'; },
+
+      init: function () {
+        var self = this;
+        var t = (location.hash || '').slice(1);
+        if (['live', 'history', 'log'].indexOf(t) >= 0) this.tab = t;
+        this.loadState().then(function () { self.poll(); if (self.tab !== 'live') self.setTab(self.tab); });
+        window.addEventListener('resize', function () { self.drawLive(); self.drawHistory(); });
+        document.addEventListener('visibilitychange', function () { if (!document.hidden) self.poll(); });
+      },
+      loadState: function () {
+        var self = this;
+        return api('/staff/dcmon/state.json').then(function (s) {
+          self.cfgVer = s.cfgVer;
+          // giữ trạng thái online/rssi đang có, chỉ thay cấu hình
+          s.devices.forEach(function (d) { var o = self.devices.find(function (x) { return x.id === d.id; }); if (o) { d.online = o.online; d.rssi = o.rssi; d.up = o.up; } });
+          self.devices = s.devices;
+          if (!self.dev && s.devices.length) self.devId = s.devices[0].id;
+          self.loaded = true; self.err = '';
+        }).catch(function (e) { self.err = e.message; self.loaded = true; });
+      },
+      poll: function () {
+        var self = this;
+        clearTimeout(this._t);
+        if (document.hidden) return; // tab ẩn: ngừng hỏi, hiện lại thì hỏi tiếp
+        api('/staff/dcmon/live.json?since=' + this.since).then(function (r) {
+          self.err = '';
+          if (r.cfgVer !== self.cfgVer) self.loadState();
+          r.devices.forEach(function (d) {
+            var o = self.devices.find(function (x) { return x.id === d.id; });
+            if (!o) return;
+            ['online', 'ip', 'rssi', 'up', 'last_seen', 'fw', 'since'].forEach(function (k) { o[k] = d[k]; });
+            d.ch.forEach(function (c) { self.lv[d.id + ':' + c.addr] = c; });
+          });
+          var cut = r.now - 10 * 60 * 1000;
+          Object.keys(r.pts).forEach(function (k) {
+            var a = (store.pts[k] || []).concat(r.pts[k]);
+            while (a.length && a[0][0] < cut) a.shift();
+            store.pts[k] = a;
+          });
+          self.since = r.now;
+          self.lv = Object.assign({}, self.lv);
+          if (self.tab === 'live') self.drawLive();
+        }).catch(function (e) { self.err = 'Mất kết nối máy chủ: ' + e.message; })
+          .finally(function () { self._t = setTimeout(function () { self.poll(); }, POLL_MS); });
+      },
+      pickDevice: function () { this.hist = null; this.setTab(this.tab); this.drawLive(); },
+      setTab: function (t) {
+        this.tab = t;
+        history.replaceState(null, '', '#' + t);
+        var self = this;
+        if (t === 'history') this.loadHistory();
+        if (t === 'log') this.loadLog();
+        if (t === 'live') this.$nextTick(function () { self.drawLive(); });
+      },
+
+      color: function (addr) { return PALETTE[(addr - 0x40) % PALETTE.length]; },
+      liveOf: function (c) { return (this.dev && this.lv[this.dev.id + ':' + c.addr]) || {}; },
+      alarmOf: function (c) { return c.enabled ? (this.liveOf(c).alarm || 'ok') : 'ok'; },
+      valueText: function (c) {
+        if (!c.enabled) return 'TẮT';
+        var l = this.liveOf(c);
+        if (!this.dev.online) return '—';
+        if (l.ok === false) return 'ERR';
+        return l.v == null ? '—' : l.v.toFixed(3);
+      },
+      rssiClass: function (r) { return r == null ? '' : r > -65 ? 'text-emerald-600' : r > -78 ? 'text-amber-600' : 'text-red-600'; },
+      duration: function (s) {
+        s = Math.round(s);
+        if (s < 60) return s + ' s';
+        if (s < 3600) return Math.floor(s / 60) + ' phút';
+        if (s < 86400) return Math.floor(s / 3600) + ' giờ ' + Math.floor(s % 3600 / 60) + ' phút';
+        return Math.floor(s / 86400) + ' ngày ' + Math.floor(s % 86400 / 3600) + ' giờ';
+      },
+      ago: function (iso) { return window.timeAgo ? timeAgo(iso) : new Date(iso).toLocaleString('vi-VN'); },
+      dt: function (iso) { return new Date(iso).toLocaleString('vi-VN'); },
+      logLabel: function (k) { return { connect: 'Kết nối', disconnect: 'Mất kết nối', config: 'Cấu hình', alarm: 'Cảnh báo', cmd: 'Lệnh', esp: 'ESP' }[k] || k; },
+      logBadge: function (k) { return { connect: 'badge-green', disconnect: 'badge-red', alarm: 'badge-amber', config: 'badge-blue', cmd: 'badge-violet' }[k] || 'badge-gray'; },
+
+      seriesFor: function (src) {
+        var self = this, d = this.dev;
+        if (!d) return [];
+        return d.channels.filter(function (c) { return c.enabled && !self.hidden[c.addr]; }).map(function (c) {
+          return { name: c.name || c.hex, color: self.color(c.addr), pts: src(c) || [] };
+        });
+      },
+      drawLive: function () {
+        if (this.tab !== 'live' || !this.dev) return;
+        var self = this, now = this.since || Date.now(), d = this.dev;
+        drawChart(this.$refs.live, this.seriesFor(function (c) { return store.pts[d.id + ':' + c.addr]; }),
+          { tMin: now - this.liveWin * 60000, tMax: now, fmt: hms, gap: Math.max(5000, d.interval_ms * 3), hoverX: this.hoverOn === 'live' ? this.hoverX : null });
+      },
+      loadHistory: function () {
+        var self = this;
+        if (!this.dev) return;
+        api('/staff/dcmon/' + encodeURIComponent(this.dev.id) + '/history.json?range=' + this.range)
+          .then(function (h) { self.hist = h; self.$nextTick(function () { self.drawHistory(); }); })
+          .catch(function (e) { self.err = e.message; });
+      },
+      drawHistory: function () {
+        if (this.tab !== 'history' || !this.hist || !this.dev) return;
+        var h = this.hist, short = h.to - h.from <= 86400000;
+        drawChart(this.$refs.hist, this.seriesFor(function (c) { return h.series[c.addr]; }),
+          { tMin: h.from, tMax: h.to, fmt: short ? function (t) { return hms(t).slice(0, 5); } : dmhm, gap: h.step * 3000, hoverX: this.hoverOn === 'hist' ? this.hoverX : null });
+      },
+      hover: function (e, which) {
+        var r = e.target.getBoundingClientRect();
+        this.hoverX = e.clientX - r.left; this.hoverOn = which;
+        which === 'live' ? this.drawLive() : this.drawHistory();
+      },
+      loadLog: function () {
+        var self = this;
+        if (!this.dev) return;
+        api('/staff/dcmon/' + encodeURIComponent(this.dev.id) + '/log.json?limit=200').then(function (r) { self.logs = r.items; }).catch(function (e) { self.err = e.message; });
+      },
+
+      // ---------- sửa cấu hình ----------
+      post: function (url, body) {
+        var self = this;
+        this.busy = true; this.edErr = '';
+        return api(url, { method: 'POST', body: body || {} }).then(function (r) {
+          if (r && r.ok === false) throw new Error('ESP báo lỗi: ' + (r.err || 'không rõ'));
+          return self.loadState().then(function () { return r; });
+        }).catch(function (e) { self.edErr = e.message; self.err = self.ed || self.edDev ? '' : e.message; throw e; })
+          .finally(function () { self.busy = false; });
+      },
+      chUrl: function (c, tail) { return '/staff/dcmon/' + encodeURIComponent(this.dev.id) + '/channel/' + c.addr + (tail || ''); },
+      toggle: function (c) {
+        var self = this;
+        c.enabled = !c.enabled; // đổi ngay trên giao diện; lỗi thì loadState trả lại
+        this.post(this.chUrl(c), { enabled: c.enabled }).catch(function () { self.loadState(); });
+      },
+      openChannel: function (c) {
+        this.edErr = ''; this.calRef = '';
+        this.ed = { addr: c.addr, hex: c.hex, present: c.present, name: c.name, enabled: c.enabled,
+          alarm_min: c.alarm_min == null ? '' : String(c.alarm_min), alarm_max: c.alarm_max == null ? '' : String(c.alarm_max),
+          gain: String(c.gain), offset: String(c.offset) };
+      },
+      saveChannel: function () {
+        var self = this, e = this.ed;
+        var body = { name: e.name, enabled: e.enabled, alarm_min: numOrNull(e.alarm_min), alarm_max: numOrNull(e.alarm_max) };
+        if (this.cfg.isManager) { body.gain = numOrNull(e.gain); body.offset = numOrNull(e.offset) || 0; }
+        this.post(this.chUrl(e), body).then(function (r) {
+          self.ed = null;
+          if (r && r.queued) self.err = 'Đã lưu. Thiết bị đang offline — sẽ nhận cấu hình khi kết nối lại.';
+        }).catch(function () {});
+      },
+      calibrate: function () {
+        var self = this;
+        this.post(this.chUrl(this.ed, '/calibrate'), { ref: numOrNull(this.calRef) }).then(function (r) {
+          self.ed.gain = String(r.gain); self.calRef = '';
+          self.edErr = 'Đã đặt gain ' + r.gain + ' (web đo ' + r.measured + ' V, chuẩn ' + r.ref + ' V).';
+        }).catch(function () {});
+      },
+      forget: function () {
+        var self = this;
+        uiConfirm('Xóa kênh ' + (this.ed.name || this.ed.hex) + '? Lịch sử số đo vẫn giữ.', { tone: 'danger', ok: 'Xóa' }).then(function (yes) {
+          if (yes) self.post(self.chUrl(self.ed, '/forget')).then(function () { self.ed = null; }).catch(function () {});
+        });
+      },
+      openDevice: function () {
+        this.edErr = '';
+        this.edDev = { id: this.dev.id, name: this.dev.name, interval: String(this.dev.interval_ms / 1000) };
+      },
+      saveDevice: function () {
+        var self = this;
+        this.post('/staff/dcmon/' + encodeURIComponent(this.dev.id) + '/device',
+          { name: this.edDev.name, interval_ms: Math.round((numOrNull(this.edDev.interval) || 1) * 1000) })
+          .then(function () { self.edDev = null; }).catch(function () {});
+      },
+      cmd: function (op) {
+        var self = this, msg = op === 'reboot' ? 'Khởi động lại ESP? Mất số đo khoảng 10 giây.' : 'Quét lại các module INA226 trên bus I2C?';
+        uiConfirm(msg, { ok: 'Thực hiện' }).then(function (yes) {
+          if (yes) self.post('/staff/dcmon/' + encodeURIComponent(self.dev.id) + '/cmd/' + op).then(function () { self.edErr = 'ESP đã nhận lệnh.'; }).catch(function () {});
+        });
+      },
+      showToken: function () {
+        var self = this;
+        api('/staff/dcmon-token.json').then(function (r) { self.token = r.token; }).catch(function (e) { self.err = e.message; });
+      },
+      rotateToken: function () {
+        var self = this;
+        uiConfirm('Đổi token? ESP đang chạy sẽ bị ngắt cho tới khi nạp token mới.', { tone: 'danger', ok: 'Đổi token' }).then(function (yes) {
+          if (yes) self.post('/staff/dcmon-token/rotate').then(function (r) { self.token = r.token; }).catch(function () {});
+        });
+      },
+    };
+  };
+})();
