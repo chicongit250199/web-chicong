@@ -131,6 +131,7 @@ const viewAt = new Map();  // devId -> lần cuối trang web hỏi số đo (ms
 const resumeRun = new Set(); // ESP rớt mạng giữa phiên đo -> nối lại thì tự đo tiếp nếu trang vẫn mở
 const lostAt = new Map();    // devId -> lúc mất kết nối giữa phiên đo (ms) — trang hiện khung báo đỏ
 const otaPending = new Map(); // devId -> { from, to, at } đang cập nhật firmware (ESP sẽ khởi động lại)
+const fwKeys = new Map();    // file firmware -> { key, exp } khóa tải dùng 1 lần (không để token lộ trong log URL)
 const recLast = new Map();   // devId -> { st:'done'|'timeout'|'cancel'|'lost', id?, at } kết quả lần ghi gần nhất
 let cfgVer = 1;            // đổi mỗi lần cấu hình đổi -> trang web tải lại cấu hình
 let cmdSeq = 0;
@@ -819,7 +820,9 @@ async function updateFirmware(dev, buf, user) {
   for (const x of files.slice(3)) fs.rmSync(path.join(FW_DIR, x.f), { force: true });
   const d = q.device.get(dev);
   const from = d ? d.fw : null;
-  const r = await command(dev, 'ota', { path: `/dcmon/fw/${file}?token=${encodeURIComponent(token())}` });
+  const key = crypto.randomBytes(12).toString('hex');
+  fwKeys.set(file, { key, exp: Date.now() + 5 * 60 * 1000 });
+  const r = await command(dev, 'ota', { path: `/dcmon/fw/${file}?k=${key}` });
   if (!r.ok) throw httpErr('ESP báo lỗi: ' + (r.err || 'không rõ'), 502);
   otaPending.set(dev, { from, to: info.version, at: Date.now(), user });
   setTimeout(() => { // quá 3 phút chưa thấy ESP quay lại
@@ -830,10 +833,14 @@ async function updateFirmware(dev, buf, user) {
   return { ok: true, version: info.version, from };
 }
 
-// GET /dcmon/fw/:file?token= — ESP tải firmware (không qua đăng nhập, cần token thiết bị)
+// GET /dcmon/fw/:file?k= — ESP tải firmware (không qua đăng nhập): khóa ngẫu nhiên web tạo cho đúng lần cập nhật này,
+// dùng 1 lần, hết hạn sau 5 phút — URL có bị ghi vào log cũng vô hại
 function fwHandler(req, res) {
-  if (!tokenOk(req.query.token)) return res.status(401).end();
   const f = String(req.params.file || '');
+  const k = fwKeys.get(f);
+  const sent = Buffer.from(String(req.query.k || ''));
+  if (!k || Date.now() > k.exp || sent.length !== k.key.length || !crypto.timingSafeEqual(sent, Buffer.from(k.key))) return res.status(401).end();
+  fwKeys.delete(f);
   if (!/^fw-[\w.-]+\.bin$/.test(f)) return res.status(404).end();
   const p = path.join(FW_DIR, f);
   let buf;
