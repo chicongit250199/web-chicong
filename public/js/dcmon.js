@@ -279,7 +279,7 @@
           r.devices.forEach(function (d) {
             var o = self.devices.find(function (x) { return x.id === d.id; });
             if (!o) return;
-            ['online', 'running', 'measuring', 'meas_since', 'run_since', 'ip', 'rssi', 'up', 'last_seen', 'fw', 'since', 'lost_at', 'ota', 'rec', 'rec_last'].forEach(function (k) { o[k] = d[k]; });
+            ['online', 'running', 'measuring', 'meas_since', 'run_since', 'ip', 'rssi', 'bat', 'batp', 'up', 'last_seen', 'fw', 'since', 'lost_at', 'ota', 'rec', 'rec_last'].forEach(function (k) { o[k] = d[k]; });
             d.ch.forEach(function (c) { self.lv[d.id + ':' + c.addr] = c; });
           });
           var cut = r.now - 10 * 60 * 1000;
@@ -379,6 +379,7 @@
         if (l.ok === false) return 'ERR';
         return l.v == null ? '—' : l.v.toFixed(3);
       },
+      batClass: function (p) { return p == null ? '' : p >= 40 ? 'text-emerald-600' : p >= 15 ? 'text-amber-600' : 'text-red-600'; },
       rssiClass: function (r) { return r == null ? '' : r > -65 ? 'text-emerald-600' : r > -78 ? 'text-amber-600' : 'text-red-600'; },
       duration: function (s) {
         s = Math.round(s);

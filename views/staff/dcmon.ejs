@@ -49,6 +49,7 @@
       <div class="card flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
         <span class="text-base font-semibold" x-text="dev.name"></span>
         <span class="text-slate-500">IP <span class="font-mono text-slate-800 dark:text-slate-200" x-text="dev.ip || '—'"></span></span>
+        <span class="text-slate-500" x-show="dev.online && dev.batp != null" x-cloak :title="dev.bat ? (dev.bat / 1000).toFixed(2) + ' V' : ''">Pin <span class="font-mono" :class="batClass(dev.batp)" x-text="dev.batp + '%'"></span></span>
         <span class="text-slate-500" x-show="dev.online">WiFi <span class="font-mono" :class="rssiClass(dev.rssi)" x-text="dev.rssi != null ? dev.rssi + ' dBm' : '—'"></span></span>
         <span class="text-slate-500" x-show="dev.online && dev.up != null">Chạy <span class="font-mono text-slate-800 dark:text-slate-200" x-text="duration(dev.up)"></span></span>
         <span class="text-slate-500" x-show="!dev.online">Lần cuối <span class="text-slate-800 dark:text-slate-200" x-text="dev.last_seen ? ago(dev.last_seen) : '—'"></span></span>

@@ -11,6 +11,11 @@ const WebSocket = require('ws');
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf('--' + name); return i >= 0 ? args[i + 1] : def; };
 const url = args[0], token = args[1];
+// --bat MV: giả lập pin (mV), --batdrop MV: tụt mỗi giây (thử cảnh báo pin yếu)
+let batMv = Number(opt('bat', 0)); const batDrop = Number(opt('batdrop', 0));
+const batPct = mv => Math.max(0, Math.min(100, Math.round((mv - 3300) / 9)));
+const bat = () => batMv ? { bat: batMv, batp: batPct(batMv) } : {};
+setInterval(() => { if (batMv && batDrop) batMv = Math.max(3300, batMv - batDrop); }, 1000);
 if (!url || !token) { console.log('Cách dùng: node scripts/dcmon-sim.js <ws-url> <token> [--id sim-01] [--ch 40,41,44] [--add 45@60]'); process.exit(1); }
 const id = opt('id', 'sim-01');
 const BASE = { 0x40: 12.0, 0x41: 5.0, 0x42: 1.05, 0x43: 19.5, 0x44: 3.3, 0x45: 1.8, 0x46: 24.0, 0x47: 0.9 };
@@ -24,7 +29,7 @@ const http = require('http');
 const t0 = Date.now();
 
 function chCfg(a) { if (!nvs.has(a)) nvs.set(a, { n: '', en: 1, g: 1, o: 0 }); return nvs.get(a); }
-function hello() { ws.send(JSON.stringify({ t: 'hello', id, fw, iv, ch: present.map(a => ({ a, ...chCfg(a) })) })); }
+function hello() { ws.send(JSON.stringify({ t: 'hello', id, fw, iv, ch: present.map(a => ({ a, ...chCfg(a) })), ...bat() })); }
 
 // bản ghi trình tự nguồn giả: kênh thứ k lên sau 20 + 15k ms, mỗi kênh lên trong 3 ms
 function recFrame(mode, dur) {
@@ -60,7 +65,7 @@ function start() {
   timer = setInterval(() => {
     if (ws.readyState !== 1 || !running) return;
     const ch = present.filter(a => chCfg(a).en).map(a => { const v = sample(a); return [a, v, true, Math.round((v - 0.012) * 1000) / 1000, Math.round((v + 0.009) * 1000) / 1000]; });
-    ws.send(JSON.stringify({ t: 'd', rssi: -55 - Math.round(Math.random() * 8), up: Math.round((Date.now() - t0) / 1000), ch }));
+    ws.send(JSON.stringify({ t: 'd', rssi: -55 - Math.round(Math.random() * 8), up: Math.round((Date.now() - t0) / 1000), ch, ...bat() }));
   }, iv);
 }
 
@@ -129,7 +134,8 @@ if (add) {
   setTimeout(() => { present.push(parseInt(h, 16)); console.log('[sim] cắm thêm 0x' + h); if (ws && ws.readyState === 1) hello(); }, (Number(sec) || 60) * 1000);
 }
 // nhịp 1 s khi đã Kết nối mà chưa đo
-beat = setInterval(() => { if (ws && ws.readyState === 1 && session && !running) ws.send(JSON.stringify({ t: 'hb', rssi: -58, up: Math.round((Date.now() - t0) / 1000) })); }, 1000);
+beat = setInterval(() => { if (ws && ws.readyState === 1 && session && !running) ws.send(JSON.stringify({ t: 'hb', rssi: -58, up: Math.round((Date.now() - t0) / 1000), ...bat() })); }, 1000);
+setInterval(() => { if (ws && ws.readyState === 1 && !session && batMv) ws.send(JSON.stringify({ t: 'bat', ...bat() })); }, 3000);
 const boot = Number(opt('boot', 0));
 if (boot) setInterval(() => {
   if (!ws || ws.readyState !== 1 || !session) return;

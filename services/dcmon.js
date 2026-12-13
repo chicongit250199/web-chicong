@@ -6,6 +6,8 @@
 //   ESP → web  {t:'hello', id, fw, iv, ch:[{a, n, en, g, o}]}   khi vừa kết nối (a = địa chỉ I2C, các module đang thấy)
 //              {t:'d', rssi, up, ch:[[a, v, ok, min, max], ...]}   số đo trung bình + thấp/cao nhất trong chu kỳ (đã nhân gain + offset)
 //              {t:'hb', rssi, up}                                  nhịp 1 s khi đã Kết nối mà chưa đo
+//              {t:'bat', bat, batp}                                pin 18650 (mV, %) mỗi 30 s khi chưa Kết nối; hello/d/hb cũng kèm bat, batp
+//                                                                  (không có = chưa hàn dây đo pin)
 //              {t:'meas', on}                                       bắt đầu / dừng đo bằng nút BOOT trên ESP
 //              {t:'rec', st:'rec'|'timeout'|'cancel'}             ghi trình tự nguồn: đã kích / hết giờ chờ / đã hủy
 //              <khung nhị phân 'DR'>                                kết quả ghi trình tự nguồn (decodeRecord)
@@ -281,6 +283,21 @@ function onData(dev, m) {
   }
 }
 
+// Pin của tool: cảnh báo 1 lần khi xuống dưới 15%, báo lại sau khi đã sạc lên trên 25%
+const BAT_LOW = 15, BAT_REARM = 25;
+function onBat(dev, m) {
+  const c = conns.get(dev);
+  const mv = Number(m.bat), p = Number(m.batp);
+  if (!c || !(mv > 2500 && mv < 4700) || !(p >= 0 && p <= 100)) return;
+  c.bat = Math.round(mv); c.batp = Math.round(p);
+  if (p < BAT_LOW && !c.batWarned) {
+    c.batWarned = true;
+    const d = q.device.get(dev);
+    log(dev, 'alarm', `Pin yếu: ${c.batp}% (${(mv / 1000).toFixed(2)} V) — cắm sạc cho tool`);
+    notify(`${d ? d.name : dev}: pin yếu ${c.batp}% — cắm sạc cho tool`);
+  } else if (p > BAT_REARM) c.batWarned = false;
+}
+
 function onBeat(dev, m) {
   const c = conns.get(dev);
   if (!c || !c.running) return;
@@ -430,8 +447,9 @@ function attach(server) {
       try { m = JSON.parse(buf.toString()); } catch { return; }
       if (!m || typeof m !== 'object') return;
       ws.alive = true;
-      if (m.t === 'hello') { dev = onHello(ws, ip, m); return; }
+      if (m.t === 'hello') { dev = onHello(ws, ip, m); if (m.bat != null) onBat(dev, m); return; }
       if (!dev || conns.get(dev)?.ws !== ws) return; // phải hello trước
+      if (m.bat != null) onBat(dev, m);
       if (m.t === 'd') onData(dev, m);
       else if (m.t === 'hb') onBeat(dev, m);
       else if (m.t === 'meas') onMeas(dev, m);
@@ -583,6 +601,7 @@ function deviceInfo(d) {
     rec: c && c.rec ? { st: c.rec.st, at: c.rec.at, mode: c.rec.mode, wait: c.rec.wait, dur: c.rec.dur, trig_at: c.rec.trigAt || null } : null,
     rec_last: recLast.get(d.id) || null,
     rssi: c ? c.rssi : null, up: c ? c.up : null,
+    bat: c && c.bat ? c.bat : null, batp: c && c.bat ? c.batp : null,
     last_data: c && c.lastData ? c.lastData : null,
   };
 }
