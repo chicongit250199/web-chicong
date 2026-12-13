@@ -48,6 +48,15 @@
         </span>
       </div>
 
+      <%# Mất kết nối giữa phiên đo (ESP tắt nguồn / rớt WiFi) %>
+      <div x-show="dev.lost_at && !dev.running" x-cloak role="alert"
+           class="flex flex-wrap items-center gap-3 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800 ring-2 ring-red-500 dark:bg-red-950 dark:text-red-200">
+        <%- icon('alert', 'h-5 w-5 shrink-0') %>
+        <span class="flex-1"><strong>Mất kết nối với ESP khi đang đo</strong> lúc <span class="font-mono" x-text="dev.lost_at ? hmsOf(dev.lost_at) : ''"></span>
+          (<span x-text="dev.lost_at ? duration((now - dev.lost_at) / 1000) : ''"></span> trước) — ESP tắt nguồn hoặc rớt WiFi. Bật lại ESP là tự đo tiếp.</span>
+        <button type="button" class="btn-secondary py-1 text-sm" @click="disconnect()" :disabled="busy">Bỏ theo dõi</button>
+      </div>
+
       <nav class="tabs" aria-label="Chế độ xem">
         <button type="button" class="tab" :class="tab === 'live' && 'tab-active'" @click="setTab('live')">Trực tiếp</button>
         <button type="button" class="tab" :class="tab === 'history' && 'tab-active'" @click="setTab('history')">Lịch sử</button>

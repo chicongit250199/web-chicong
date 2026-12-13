@@ -17,6 +17,8 @@
 // trên trang -> lệnh start -> ESP đo và gửi; bấm "Ngắt" hoặc không còn ai mở trang (IDLE_STOP_MS) -> lệnh stop.
 // Chưa bấm Kết nối = không giao tiếp: web không gửi lệnh / cấu hình nào xuống ESP, mọi thao tác sửa bị chặn
 // (requireRun); cấu hình được đẩy xuống lúc bắt đầu phiên đo. Kết nối nhàn rỗi chỉ để biết ESP đang bật và nhận lệnh start.
+// Đang đo mà ESP tắt nguồn / rớt WiFi: quá LOST_MS không có số đo -> cắt kết nối, báo trên chuông thông báo
+// (và trang hiện khung đỏ); ESP bật lại trong lúc trang còn mở thì tự đo tiếp.
 // Khi không có phiên đo: không ghi DB, không giữ số đo trong RAM; khi không có ESP nào nối: không chạy bộ đếm giờ nào.
 // Số đo: RAM giữ 10 phút gần nhất (biểu đồ trực tiếp); data/dcmon.db giữ trung bình/min/max mỗi 10 s trong 30 ngày.
 const fs = require('fs');
@@ -32,7 +34,8 @@ const BUCKET = 10;                // giây / điểm lưu DB
 const KEEP_DAYS = 30;
 const ALARM_COUNT = 3;            // số mẫu liên tiếp vượt ngưỡng mới báo / hết báo
 const IDLE_STOP_MS = 45 * 1000;   // đang đo mà không trang nào hỏi số đo quá 45 s -> tự ngắt
-const DEFAULT_IV = 500;           // chu kỳ gửi mặc định (ms)
+const DEFAULT_IV = 500;
+const lostMs = iv => Math.max(3000, iv * 4); // đang đo mà quá chừng này không có số đo -> coi là mất kết nối           // chu kỳ gửi mặc định (ms)
 const COLOR_RE = /^#[0-9a-f]{6}$/i;
 const ADDR_MIN = 0x40, ADDR_MAX = 0x4f;
 
@@ -106,6 +109,7 @@ const conns = new Map();   // devId -> { ws, ip, since, rssi, up, lastData, runn
 const live = new Map();    // `${dev}:${addr}` -> { pts: [[ms, v]], last: {v, ok, ms}, acc: {b, sum, n, min, max}, alarm: {state, cnt} }
 const viewAt = new Map();  // devId -> lần cuối trang web hỏi số đo (ms) — còn người xem thì giữ phiên đo
 const resumeRun = new Set(); // ESP rớt mạng giữa phiên đo -> nối lại thì tự đo tiếp nếu trang vẫn mở
+const lostAt = new Map();    // devId -> lúc mất kết nối giữa phiên đo (ms) — trang hiện khung báo đỏ
 let cfgVer = 1;            // đổi mỗi lần cấu hình đổi -> trang web tải lại cấu hình
 let cmdSeq = 0;
 
@@ -267,7 +271,11 @@ function onHello(ws, ip, m) {
   log(dev, 'connect', `Kết nối từ ${ip} (fw ${m.fw || '?'}), module: ${found}`);
   const resume = resumeRun.delete(dev) && Date.now() - (viewAt.get(dev) || 0) < IDLE_STOP_MS;
   if (old && old.ws === ws && old.running) pushConfig(dev).catch(e => log(dev, 'config', 'Gửi cấu hình lỗi: ' + e.message)); // quét lại giữa phiên
-  else if (resume) startRun(dev, null, 'Tự đo tiếp sau khi ESP kết nối lại').catch(e => log(dev, 'session', 'Tự đo tiếp lỗi: ' + e.message));
+  else if (resume) {
+    startRun(dev, null, 'Tự đo tiếp sau khi ESP kết nối lại')
+      .then(() => notify(`${q.device.get(dev).name}: đã kết nối lại, đang đo tiếp`))
+      .catch(e => log(dev, 'session', 'Tự đo tiếp lỗi: ' + e.message));
+  } else lostAt.delete(dev);
   return dev;
 }
 
@@ -313,10 +321,15 @@ function attach(server) {
       for (const p of c.pending.values()) { clearTimeout(p.timer); p.reject(httpErr('Thiết bị mất kết nối', 409)); }
       conns.delete(dev);
       endLive(dev);
-      if (c.running) { prune(); resumeRun.add(dev); }
       q.seen.run(new Date().toISOString(), dev);
       log(dev, 'disconnect', `Mất kết nối (mã ${code})`);
+      if (c.running) {
+        prune(); resumeRun.add(dev); lostAt.set(dev, Date.now());
+        const d = q.device.get(dev);
+        notify(`${d ? d.name : dev}: mất kết nối khi đang đo — ESP tắt nguồn hoặc rớt WiFi`);
+      }
       if (!conns.size) stopBeat();
+      syncRunTimer();
     });
     ws.on('error', () => {});
   }
@@ -354,6 +367,27 @@ function startBeat() {
 }
 function stopBeat() { clearInterval(beatTimer); beatTimer = null; }
 
+// Theo dõi phiên đo mỗi giây (chỉ chạy khi có phiên đo): mất số đo quá lostMs -> cắt kết nối ngay,
+// không chờ ping 15-30 s (ESP tắt nguồn thì không kịp đóng kết nối TCP)
+let runTimer = null;
+function syncRunTimer() {
+  const any = [...conns.values()].some(c => c.running);
+  if (any && !runTimer) {
+    runTimer = setInterval(() => {
+      const now = Date.now();
+      for (const [dev, c] of conns) {
+        if (!c.running) continue;
+        const d = q.device.get(dev);
+        if (now - (c.lastData || c.runSince) > lostMs(d ? d.interval_ms : DEFAULT_IV)) {
+          log(dev, 'esp', `Không nhận được số đo ${Math.round((now - (c.lastData || c.runSince)) / 1000)} s`);
+          c.ws.terminate(); // -> sự kiện close: ghi nhật ký, báo, chờ đo tiếp
+        }
+      }
+    }, 1000);
+    runTimer.unref();
+  } else if (!any && runTimer) { clearInterval(runTimer); runTimer = null; }
+}
+
 function prune() {
   try {
     sq.prune.run(Math.floor(Date.now() / 1000) - KEEP_DAYS * 86400);
@@ -372,16 +406,23 @@ async function startRun(dev, user, reason) {
   if (!cfg.ok) throw httpErr('ESP báo lỗi khi nhận cấu hình: ' + (cfg.err || 'không rõ'), 502);
   const r = await command(dev, 'start', {});
   if (!r.ok) throw httpErr('ESP báo lỗi: ' + (r.err || 'không rõ'), 502);
-  c.running = true; c.runSince = Date.now();
+  c.running = true; c.runSince = Date.now(); c.lastData = 0;
+  lostAt.delete(dev);
+  syncRunTimer();
   log(dev, 'session', reason || 'Kết nối (bắt đầu đo)', user);
   return { ok: true };
 }
 
 async function stopRun(dev, user, reason) {
-  resumeRun.delete(dev);
+  const wasLost = resumeRun.delete(dev);
+  lostAt.delete(dev);
   const c = conns.get(dev);
-  if (!c || !c.running) return { ok: true };
+  if (!c || !c.running) {
+    if (wasLost) log(dev, 'session', 'Bỏ chờ đo tiếp', user);
+    return { ok: true };
+  }
   c.running = false; c.runSince = null;
+  syncRunTimer();
   endLive(dev);
   prune();
   log(dev, 'session', reason || 'Ngắt kết nối (dừng đo)', user);
@@ -395,6 +436,7 @@ function deviceInfo(d) {
   return {
     id: d.id, name: d.name, fw: d.fw, ip: c ? c.ip : d.ip, interval_ms: d.interval_ms, last_seen: d.last_seen,
     online: !!c, running: !!(c && c.running), run_since: c ? c.runSince : null, since: c ? c.since : null,
+    lost_at: resumeRun.has(d.id) ? lostAt.get(d.id) || null : null,
     rssi: c ? c.rssi : null, up: c ? c.up : null,
     last_data: c && c.lastData ? c.lastData : null,
   };

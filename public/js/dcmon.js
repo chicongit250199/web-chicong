@@ -146,7 +146,7 @@
     return {
       cfg: cfg, loaded: false, err: '', busy: false,
       devices: [], devId: '', cfgVer: 0, tab: 'live',
-      lv: {}, since: 0, liveWin: 5, wantRun: false, probe: PROBE, hidden: {}, hoverX: null, hoverOn: null,
+      lv: {}, since: 0, liveWin: 5, wantRun: false, probe: PROBE, now: Date.now(), hidden: {}, hoverX: null, hoverOn: null,
       range: '6h', hist: null, logs: [],
       ed: null, edDev: null, edErr: '', calRef: '', token: '',
       get dev() { var id = this.devId; return this.devices.find(function (d) { return d.id === id; }) || null; },
@@ -169,7 +169,7 @@
       loadState: function () {
         var self = this;
         return api('/staff/dcmon/state.json').then(function (s) {
-          self.cfgVer = s.cfgVer;
+          self.cfgVer = s.cfgVer; self.now = Date.now();
           self.devices = s.devices;
           if (!self.dev && s.devices.length) self.devId = s.devices[0].id;
           self.loaded = true; self.err = '';
@@ -202,7 +202,7 @@
             while (a.length && a[0][0] < cut) a.shift();
             store.pts[k] = a;
           });
-          self.since = r.now;
+          self.since = r.now; self.now = r.now;
           // ESP vẫn nối mà phiên đo đã dừng (người khác bấm Ngắt / tự ngắt) -> về chế độ chờ
           if (self.dev && self.dev.online && !self.dev.running && !self.busy) self.wantRun = false;
           self.lv = Object.assign({}, self.lv);
@@ -253,6 +253,7 @@
         return Math.floor(s / 86400) + ' ngày ' + Math.floor(s % 86400 / 3600) + ' giờ';
       },
       ago: function (iso) { return window.timeAgo ? timeAgo(iso) : new Date(iso).toLocaleString('vi-VN'); },
+      hmsOf: function (ms) { return hms(ms); },
       dt: function (iso) { return new Date(iso).toLocaleString('vi-VN'); },
       logLabel: function (k) { return { connect: 'Kết nối', disconnect: 'Mất kết nối', config: 'Cấu hình', alarm: 'Cảnh báo', cmd: 'Lệnh', esp: 'ESP' }[k] || k; },
       logBadge: function (k) { return { connect: 'badge-green', disconnect: 'badge-red', alarm: 'badge-amber', config: 'badge-blue', cmd: 'badge-violet' }[k] || 'badge-gray'; },
