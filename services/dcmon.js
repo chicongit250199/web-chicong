@@ -15,6 +15,8 @@
 // Thiết bị chỉ bật khi cần dùng -> tắt/mất kết nối là bình thường: chỉ ghi nhật ký, không thông báo.
 // Chế độ chờ: ESP bật lên tự vào WiFi và giữ 1 kết nối nhàn rỗi tới web, KHÔNG đo / gửi gì. Người dùng bấm "Kết nối"
 // trên trang -> lệnh start -> ESP đo và gửi; bấm "Ngắt" hoặc không còn ai mở trang (IDLE_STOP_MS) -> lệnh stop.
+// Chưa bấm Kết nối = không giao tiếp: web không gửi lệnh / cấu hình nào xuống ESP, mọi thao tác sửa bị chặn
+// (requireRun); cấu hình được đẩy xuống lúc bắt đầu phiên đo. Kết nối nhàn rỗi chỉ để biết ESP đang bật và nhận lệnh start.
 // Khi không có phiên đo: không ghi DB, không giữ số đo trong RAM; khi không có ESP nào nối: không chạy bộ đếm giờ nào.
 // Số đo: RAM giữ 10 phút gần nhất (biểu đồ trực tiếp); data/dcmon.db giữ trung bình/min/max mỗi 10 s trong 30 ngày.
 const fs = require('fs');
@@ -264,9 +266,8 @@ function onHello(ws, ip, m) {
   const found = (m.ch || []).map(c => hex(c.a)).join(', ') || 'không có';
   log(dev, 'connect', `Kết nối từ ${ip} (fw ${m.fw || '?'}), module: ${found}`);
   const resume = resumeRun.delete(dev) && Date.now() - (viewAt.get(dev) || 0) < IDLE_STOP_MS;
-  pushConfig(dev).catch(e => log(dev, 'config', 'Gửi cấu hình lỗi: ' + e.message))
-    .then(() => resume && startRun(dev, null, 'Tự đo tiếp sau khi ESP kết nối lại'))
-    .catch(e => log(dev, 'session', 'Tự đo tiếp lỗi: ' + e.message));
+  if (old && old.ws === ws && old.running) pushConfig(dev).catch(e => log(dev, 'config', 'Gửi cấu hình lỗi: ' + e.message)); // quét lại giữa phiên
+  else if (resume) startRun(dev, null, 'Tự đo tiếp sau khi ESP kết nối lại').catch(e => log(dev, 'session', 'Tự đo tiếp lỗi: ' + e.message));
   return dev;
 }
 
@@ -367,6 +368,8 @@ async function startRun(dev, user, reason) {
   viewAt.set(dev, Date.now());
   if (c.running) return { ok: true };
   endLive(dev);
+  const cfg = await pushConfig(dev); // cấu hình mới nhất (tên, bật tắt, gain, chu kỳ) trước khi đo
+  if (!cfg.ok) throw httpErr('ESP báo lỗi khi nhận cấu hình: ' + (cfg.err || 'không rõ'), 502);
   const r = await command(dev, 'start', {});
   if (!r.ok) throw httpErr('ESP báo lỗi: ' + (r.err || 'không rõ'), 502);
   c.running = true; c.runSince = Date.now();
@@ -461,7 +464,11 @@ function historyCsv(dev, range) {
 
 const logs = (dev, limit = 100) => q.logs.all(dev, Math.min(Number(limit) || 100, 500));
 
-// ---------- Sửa cấu hình ----------
+// ---------- Sửa cấu hình (chỉ khi đang Kết nối) ----------
+function requireRun(dev) {
+  if (!conns.get(dev)?.running) throw httpErr('Bấm Kết nối trước khi điều khiển thiết bị', 409);
+}
+
 function num(v, { min, max, allowNull } = {}) {
   if (allowNull && (v === '' || v == null)) return null;
   const n = Number(String(v).replace(',', '.'));
@@ -471,6 +478,7 @@ function num(v, { min, max, allowNull } = {}) {
 
 // patch: { name, enabled, alarm_min, alarm_max, gain?, offset? } — gain/offset chỉ quản lý (route kiểm tra)
 async function updateChannel(dev, addr, patch, user) {
+  requireRun(dev);
   const c = q.channel.get(dev, addr);
   if (!c) throw httpErr('Không tìm thấy kênh', 404);
   const n = { ...c };
@@ -515,7 +523,7 @@ async function calibrate(dev, addr, refV, user) {
   if (!c) throw httpErr('Không tìm thấy kênh', 404);
   const ref = num(refV, { min: 0.1, max: 36 });
   const l = live.get(key(dev, addr));
-  if (!conns.get(dev)?.running) throw httpErr('Bấm Kết nối để đo trước khi hiệu chuẩn');
+  requireRun(dev);
   if (!l || !l.last || !l.last.ok || Date.now() - l.last.ms > 5000) throw httpErr('Chưa có số đo mới của kênh này');
   // trung bình 5 mẫu gần nhất cho đỡ nhiễu
   const recent = l.pts.slice(-5).map(p => p[1]);
@@ -528,6 +536,7 @@ async function calibrate(dev, addr, refV, user) {
 }
 
 function forgetChannel(dev, addr, user) {
+  requireRun(dev);
   const c = q.channel.get(dev, addr);
   if (!c) throw httpErr('Không tìm thấy kênh', 404);
   if (c.present) throw httpErr('Module vẫn đang cắm — chỉ xóa được kênh đã tháo');
@@ -539,6 +548,7 @@ function forgetChannel(dev, addr, user) {
 }
 
 async function updateDevice(dev, patch, user) {
+  requireRun(dev);
   const d = q.device.get(dev);
   if (!d) throw httpErr('Không tìm thấy thiết bị', 404);
   const name = patch.name !== undefined ? String(patch.name || '').trim().slice(0, 40) || 'DC Monitor' : d.name;
@@ -552,6 +562,7 @@ async function updateDevice(dev, patch, user) {
 
 async function simpleCmd(dev, op, user) {
   if (!['reboot', 'rescan'].includes(op)) throw httpErr('Lệnh không hợp lệ');
+  requireRun(dev);
   log(dev, 'cmd', op === 'reboot' ? 'Khởi động lại ESP' : 'Quét lại module I2C', user);
   return command(dev, op, {});
 }

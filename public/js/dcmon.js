@@ -150,6 +150,8 @@
       range: '6h', hist: null, logs: [],
       ed: null, edDev: null, edErr: '', calRef: '', token: '',
       get dev() { var id = this.devId; return this.devices.find(function (d) { return d.id === id; }) || null; },
+      // chưa bấm Kết nối = không điều khiển gì được (server cũng chặn)
+      get canCtl() { return !!(this.dev && this.dev.running); },
       get wsUrl() { return 'ws://' + location.host + '/dcmon/ws?token=<token>'; },
 
       init: function () {
@@ -305,10 +307,12 @@
       chUrl: function (c, tail) { return '/staff/dcmon/' + encodeURIComponent(this.dev.id) + '/channel/' + c.addr + (tail || ''); },
       toggle: function (c) {
         var self = this;
+        if (!this.canCtl) return;
         c.enabled = !c.enabled; // đổi ngay trên giao diện; lỗi thì loadState trả lại
         this.post(this.chUrl(c), { enabled: c.enabled }).catch(function () { self.loadState(); });
       },
       openChannel: function (c) {
+        if (!this.canCtl) return;
         this.edErr = ''; this.calRef = '';
         this.ed = { addr: c.addr, hex: c.hex, present: c.present, name: c.name, label: c.label, enabled: c.enabled,
           alarm_min: c.alarm_min == null ? '' : String(c.alarm_min), alarm_max: c.alarm_max == null ? '' : String(c.alarm_max),

@@ -41,6 +41,7 @@
         <span class="text-slate-500">Gửi mỗi <span class="font-mono" x-text="(dev.interval_ms / 1000) + ' s'"></span></span>
         <span class="ml-auto flex flex-wrap items-center gap-2">
           <span x-show="!dev.online" class="text-xs text-slate-500">Bật ESP — tự vào WiFi rồi hiện Sẵn sàng</span>
+          <span x-show="dev.online && !dev.running" class="text-xs text-slate-500">Chưa kết nối: không đo, không điều khiển được</span>
           <button type="button" x-show="dev.online && !dev.running" class="btn-primary py-1.5 text-sm" @click="connect()" :disabled="busy"><%- icon('zap', 'h-4 w-4') %>Kết nối</button>
           <button type="button" x-show="dev.running" class="btn-danger py-1.5 text-sm" @click="disconnect()" :disabled="busy">Ngắt kết nối</button>
           <button type="button" class="btn-secondary py-1.5 text-sm" @click="openDevice()"><%- icon('settings', 'h-4 w-4') %>Thiết bị</button>
@@ -68,11 +69,11 @@
                   </div>
                 </div>
                 <div class="flex shrink-0 items-center gap-1">
-                  <button type="button" role="switch" :aria-checked="c.enabled" :title="c.enabled ? 'Tắt kênh' : 'Bật kênh'" @click="toggle(c)" :disabled="busy"
-                          class="relative h-6 w-11 rounded-full transition" :class="c.enabled ? 'bg-brand-600' : 'bg-slate-300 dark:bg-slate-600'">
+                  <button type="button" role="switch" :aria-checked="c.enabled" :title="!canCtl ? 'Bấm Kết nối để điều khiển' : c.enabled ? 'Tắt kênh' : 'Bật kênh'" @click="toggle(c)" :disabled="busy || !canCtl"
+                          class="relative h-6 w-11 rounded-full transition disabled:cursor-not-allowed disabled:opacity-40" :class="c.enabled ? 'bg-brand-600' : 'bg-slate-300 dark:bg-slate-600'">
                     <span class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all" :class="c.enabled ? 'left-[22px]' : 'left-0.5'"></span>
                   </button>
-                  <button type="button" class="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" title="Cài đặt kênh" @click="openChannel(c)"><%- icon('edit', 'h-4 w-4') %></button>
+                  <button type="button" class="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-slate-800" :title="canCtl ? 'Cài đặt kênh' : 'Bấm Kết nối để điều khiển'" @click="openChannel(c)" :disabled="!canCtl"><%- icon('edit', 'h-4 w-4') %></button>
                 </div>
               </div>
               <div class="flex items-baseline gap-1 font-mono tabular-nums">
@@ -210,12 +211,17 @@
     <div class="modal-backdrop" @click.self="edDev = null" @keydown.escape.window="edDev = null">
       <form class="modal max-w-lg space-y-3" @submit.prevent="saveDevice()">
         <h3 class="text-lg font-semibold">Thiết bị <span class="font-mono text-sm text-slate-500" x-text="edDev.id"></span></h3>
+        <p x-show="!canCtl" class="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200">Chưa kết nối — bấm Kết nối rồi mới sửa được.</p>
+        <fieldset :disabled="!canCtl" class="space-y-3 disabled:opacity-50">
         <label class="block"><span class="label">Tên thiết bị</span><input x-model="edDev.name" class="input" maxlength="40"></label>
         <label class="block"><span class="label">Chu kỳ gửi số đo (giây)</span><input x-model="edDev.interval" inputmode="decimal" class="input font-mono">
           <span class="mt-1 block text-xs text-slate-500">0.2 – 60 giây, mặc định 0.5. Trong chu kỳ ESP đọc mỗi 0.1 giây rồi gửi trung bình.</span></label>
         <div class="flex flex-wrap gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-          <button type="button" class="btn-secondary py-1.5 text-sm" @click="cmd('rescan')" :disabled="busy || !dev.online"><%- icon('refresh', 'h-4 w-4') %>Quét lại module</button>
-          <button type="button" class="btn-secondary py-1.5 text-sm" @click="cmd('reboot')" :disabled="busy || !dev.online">Khởi động lại ESP</button>
+          <button type="button" class="btn-secondary py-1.5 text-sm" @click="cmd('rescan')" :disabled="busy || !canCtl"><%- icon('refresh', 'h-4 w-4') %>Quét lại module</button>
+          <button type="button" class="btn-secondary py-1.5 text-sm" @click="cmd('reboot')" :disabled="busy || !canCtl">Khởi động lại ESP</button>
+        </div>
+        </fieldset>
+        <div class="flex flex-wrap gap-2">
           <% if (isManager) { %><button type="button" class="btn-secondary py-1.5 text-sm" @click="showToken()"><%- icon('key', 'h-4 w-4') %>Token</button><% } %>
         </div>
         <% if (isManager) { %>
@@ -228,7 +234,7 @@
         <p x-show="edErr" class="text-sm text-red-600" x-text="edErr"></p>
         <div class="flex justify-end gap-2">
           <button type="button" class="btn-secondary" @click="edDev = null">Đóng</button>
-          <button type="submit" class="btn-primary" :disabled="busy">Lưu</button>
+          <button type="submit" class="btn-primary" :disabled="busy || !canCtl">Lưu</button>
         </div>
       </form>
     </div>
