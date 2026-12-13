@@ -370,6 +370,12 @@
       drawLive: function () {
         if (this.tab !== 'live' || !this.dev) return;
         var self = this, now = this.since || Date.now(), d = this.dev;
+        // dừng đo: đứng yên biểu đồ ở điểm cuối cùng (không trôi theo giờ)
+        if (!d.measuring) {
+          var last = 0;
+          d.channels.forEach(function (c) { var a = store.pts[d.id + ':' + c.addr]; if (a && a.length && a[a.length - 1][0] > last) last = a[a.length - 1][0]; });
+          if (last) now = last + 1000;
+        }
         drawChart(this.$refs.live, this.seriesFor(function (c) { return store.pts[d.id + ':' + c.addr]; }),
           { empty: d.measuring ? 'Đang chờ số đo…' : d.running ? 'Bấm Bắt đầu đo (hoặc nút BOOT trên ESP)' : d.online ? 'Bấm Kết nối rồi Bắt đầu đo' : 'ESP chưa bật', tMin: now - this.liveWin * 60000, tMax: now, fmt: hms, gap: Math.max(5000, d.interval_ms * 3), hoverX: this.hoverOn === 'live' ? this.hoverX : null });
       },
