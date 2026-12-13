@@ -286,7 +286,7 @@ function setMeasuring(dev, c, on) {
   }
 }
 
-async function measure(dev, on, user) {
+async function measure(dev, on, user, reason) {
   requireRun(dev);
   const c = conns.get(dev);
   on = !!on;
@@ -295,7 +295,7 @@ async function measure(dev, on, user) {
   if (!r.ok) throw httpErr('ESP báo lỗi: ' + (r.err || 'không rõ'), 502);
   c.lastData = Date.now();
   setMeasuring(dev, c, on);
-  log(dev, 'session', on ? 'Bắt đầu đo' : 'Dừng đo', user);
+  log(dev, 'session', reason || (on ? 'Bắt đầu đo' : 'Dừng đo'), user);
   return { ok: true };
 }
 
@@ -370,7 +370,7 @@ function onHello(ws, ip, m) {
   else if (resume) {
     const meas = resumeMeas.delete(dev);
     startRun(dev, null, 'Tự kết nối lại sau khi ESP nối lại web')
-      .then(() => meas && measure(dev, true, null))
+      .then(() => meas && measure(dev, true, null, 'Tự đo tiếp (lúc mất kết nối đang đo)'))
       .then(() => notify(`${q.device.get(dev).name}: đã kết nối lại${meas ? ', đang đo tiếp' : ''}`))
       .catch(e => log(dev, 'session', 'Tự đo tiếp lỗi: ' + e.message));
   } else { lostAt.delete(dev); resumeMeas.delete(dev); }
