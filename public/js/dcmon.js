@@ -233,7 +233,7 @@
       mm: {},                                   // thấp / cao nhất mỗi kênh từ lúc kết nối (hoặc bấm Đặt lại)
       seq: { mode: 1, thr: '0.5', dur: 2000 },  // cài đặt ghi trình tự nguồn
       recs: [], recInfo: null, recRows: [], recNote: '', seenRec: null,
-      fw: null, fwErr: '',
+      fw: null, fwErr: '', notice: '', scanning: false,
       get dev() { var id = this.devId; return this.devices.find(function (d) { return d.id === id; }) || null; },
       // chưa bấm Kết nối = không điều khiển gì được (server cũng chặn)
       get canCtl() { return !!(this.dev && this.dev.running); },
@@ -320,6 +320,26 @@
         this.post('/staff/dcmon/' + encodeURIComponent(this.dev.id) + '/start').then(function () {
           store.pts = {}; store.mm = {}; self.mm = {}; self.since = 0; self.wantRun = true; self.poll();
         }).catch(function () {});
+      },
+      // Quét lại bus I2C: ESP dò 0x40–0x4F rồi gửi danh sách module mới -> báo module mới cắm / đã tháo
+      rescan: function () {
+        var self = this, id = this.dev.id;
+        var before = {};
+        this.dev.channels.forEach(function (c) { before[c.addr] = c.present; });
+        this.scanning = true; this.notice = '';
+        this.post('/staff/dcmon/' + encodeURIComponent(id) + '/cmd/rescan').then(function () {
+          return new Promise(function (r) { setTimeout(r, 1500); }); // chờ ESP quét xong + gửi danh sách
+        }).then(function () { return self.loadState(); }).then(function () {
+          var d = self.dev, added = [], gone = [], n = 0;
+          d.channels.forEach(function (c) {
+            if (c.present) n++;
+            if (c.present && !before[c.addr]) added.push(c.hex);
+            if (!c.present && before[c.addr]) gone.push(c.label + ' (' + c.hex + ')');
+          });
+          self.notice = 'Tìm thấy ' + n + ' module.' + (added.length ? ' Mới: ' + added.join(', ') + '.' : '') +
+            (gone.length ? ' Đã tháo / không trả lời: ' + gone.join(', ') + '.' : '') + (!added.length && !gone.length ? ' Không có gì thay đổi.' : '');
+          clearTimeout(self._nt); self._nt = setTimeout(function () { self.notice = ''; }, 10000);
+        }).catch(function () {}).finally(function () { self.scanning = false; });
       },
       // 1 nút bắt đầu / dừng đo (nút BOOT trên ESP làm tương tự)
       toggleMeasure: function () {

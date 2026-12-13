@@ -17,6 +17,7 @@
     </template>
   </div>
 
+  <p x-show="notice" x-cloak class="rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-900" x-text="notice"></p>
   <p x-show="err" x-cloak class="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800 ring-1 ring-red-200 dark:bg-red-950 dark:text-red-200 dark:ring-red-900" x-text="err"></p>
 
   <%# Chưa có thiết bị nào kết nối %>
@@ -51,6 +52,8 @@
             <span x-show="dev.measuring" class="h-2.5 w-2.5 bg-white"></span>
             <span x-text="dev.measuring ? 'Dừng đo' : 'Bắt đầu đo'"></span>
           </button>
+          <button type="button" x-show="dev.running" class="btn-secondary py-1.5 text-sm" @click="rescan()" :disabled="busy || !!dev.rec" title="Dò lại các module INA226 trên bus I2C (sau khi cắm thêm / tháo module)">
+            <span :class="scanning && 'animate-spin'"><%- icon('refresh', 'h-4 w-4') %></span><span x-text="scanning ? 'Đang quét…' : 'Quét module'"></span></button>
           <button type="button" x-show="dev.running" class="btn-secondary py-1.5 text-sm" @click="disconnect()" :disabled="busy">Ngắt kết nối</button>
           <button type="button" class="btn-secondary py-1.5 text-sm" @click="openDevice()"><%- icon('settings', 'h-4 w-4') %>Thiết bị</button>
         </span>
