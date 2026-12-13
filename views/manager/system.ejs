@@ -105,30 +105,6 @@
       </div>
 
       <div class="grid gap-4 lg:grid-cols-2">
-        <%# ---- Lượt truy cập (request) ---- %>
-        <section class="card">
-          <h2 class="mb-3 flex items-center justify-between font-semibold">Lượt truy cập web <span class="text-xs font-normal text-slate-500" x-text="'đếm từ ' + time(d.requests.since)"></span></h2>
-          <div class="grid grid-cols-3 gap-3">
-            <div><p class="text-xs text-slate-500">Hôm nay</p><p class="text-2xl font-bold tabular-nums text-brand-600" x-text="num(d.requests.today)"></p></div>
-            <div><p class="text-xs text-slate-500">Tổng cộng</p><p class="text-2xl font-bold tabular-nums" x-text="num(d.requests.total)"></p></div>
-            <div><p class="text-xs text-slate-500">Phản hồi TB</p><p class="text-2xl font-bold tabular-nums" :class="d.requests.avgMs > 500 ? 'text-amber-600' : 'text-emerald-600'" x-text="d.requests.avgMs != null ? d.requests.avgMs + ' ms' : '—'"></p></div>
-          </div>
-          <figure class="mt-4">
-            <div class="flex h-16 items-end gap-px" role="img" aria-label="Request mỗi phút, 60 phút gần nhất">
-              <template x-for="(v, i) in d.requests.minutes" :key="i">
-                <div class="flex-1 rounded-t-sm bg-brand-500/70" :style="'height:' + (reqMax ? Math.max(v ? 3 : 0, v / reqMax * 100) : 0) + '%'" :title="v + ' request · ' + (59 - i) + ' phút trước'"></div>
-              </template>
-            </div>
-            <figcaption class="mt-1 flex justify-between text-xs text-slate-500">
-              <span x-text="'Request mỗi phút · 60 phút gần nhất (' + num(d.requests.perHour) + ')'"></span>
-              <span x-text="'TB 5 phút: ' + d.requests.perMin5 + '/phút'"></span>
-            </figcaption>
-          </figure>
-          <p class="mt-2 text-xs text-slate-400" x-text="'Từ lần khởi động: ' + num(d.requests.boot) + ' request (' + num(d.requests.staticBoot) + ' file tĩnh)' + (d.requests.errors ? ' · ' + d.requests.errors + ' lỗi máy chủ' : ' · không có lỗi máy chủ')"></p>
-        </section>
-      </div>
-
-      <div class="grid gap-4 lg:grid-cols-2">
         <%# ---- Nhiệt độ chi tiết ---- %>
         <section class="card">
           <h2 class="mb-3 flex items-center justify-between font-semibold"><span x-text="fans.length ? 'Nhiệt độ & quạt' : 'Nhiệt độ'"></span> <span class="text-xs font-normal text-slate-500">10 phút gần nhất</span></h2>
@@ -247,7 +223,30 @@
         </div>
       </section>
 
-      <div class="grid gap-4 lg:grid-cols-2">
+      <%# Lượt truy cập · Máy chủ · Ứng dụng web: 3 cột trên màn rộng, 2 cột (lượt truy cập trải ngang) trên màn vừa %>
+      <div class="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+        <%# ---- Lượt truy cập (request) ---- %>
+        <section class="card lg:col-span-2 2xl:col-span-1">
+          <h2 class="mb-3 flex items-center justify-between font-semibold">Lượt truy cập web <span class="text-xs font-normal text-slate-500" x-text="'đếm từ ' + time(d.requests.since)"></span></h2>
+          <div class="grid grid-cols-3 gap-3">
+            <div><p class="text-xs text-slate-500">Hôm nay</p><p class="text-2xl font-bold tabular-nums text-brand-600" x-text="num(d.requests.today)"></p></div>
+            <div><p class="text-xs text-slate-500">Tổng cộng</p><p class="text-2xl font-bold tabular-nums" x-text="num(d.requests.total)"></p></div>
+            <div><p class="text-xs text-slate-500">Phản hồi TB</p><p class="text-2xl font-bold tabular-nums" :class="d.requests.avgMs > 500 ? 'text-amber-600' : 'text-emerald-600'" x-text="d.requests.avgMs != null ? d.requests.avgMs + ' ms' : '—'"></p></div>
+          </div>
+          <figure class="mt-4">
+            <div class="flex h-16 items-end gap-px" role="img" aria-label="Request mỗi phút, 60 phút gần nhất">
+              <template x-for="(v, i) in d.requests.minutes" :key="i">
+                <div class="flex-1 rounded-t-sm bg-brand-500/70" :style="'height:' + (reqMax ? Math.max(v ? 3 : 0, v / reqMax * 100) : 0) + '%'" :title="v + ' request · ' + (59 - i) + ' phút trước'"></div>
+              </template>
+            </div>
+            <figcaption class="mt-1 flex justify-between text-xs text-slate-500">
+              <span x-text="'Request mỗi phút · 60 phút gần nhất (' + num(d.requests.perHour) + ')'"></span>
+              <span x-text="'TB 5 phút: ' + d.requests.perMin5 + '/phút'"></span>
+            </figcaption>
+          </figure>
+          <p class="mt-2 text-xs text-slate-400" x-text="'Từ lần khởi động: ' + num(d.requests.boot) + ' request (' + num(d.requests.staticBoot) + ' file tĩnh)' + (d.requests.errors ? ' · ' + d.requests.errors + ' lỗi máy chủ' : ' · không có lỗi máy chủ')"></p>
+        </section>
+
         <%# ---- Máy chủ ---- %>
         <section class="card">
           <h2 class="mb-3 font-semibold">Máy chủ</h2>
