@@ -32,6 +32,35 @@
     return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag;
   }
 
+  // Gộp điểm theo cột điểm ảnh: mỗi cột giữ điểm thấp + cao nhất (đúng thứ tự thời gian) và dải min..max của cả cột
+  // -> vẽ tối đa ~2 điểm / px dù bản ghi có 10.000 điểm, vẫn không mất gai / sụt
+  function decimate(pts, x0, pxPerT, tMin) {
+    if (pts.length < 2) return pts;
+    var out = [], col = null, lo = null, hi = null, bmin = 0, bmax = 0, band = pts[0].length > 3;
+    function flush() {
+      if (!lo) return;
+      var a = lo[0] <= hi[0] ? lo : hi, b = a === lo ? hi : lo;
+      out.push(band ? [a[0], a[1], bmin, bmax] : a);
+      if (b !== a) out.push(band ? [b[0], b[1], bmin, bmax] : b);
+    }
+    for (var i = 0; i < pts.length; i++) {
+      var p = pts[i], c = Math.floor((p[0] - tMin) * pxPerT);
+      if (c !== col) { flush(); col = c; lo = hi = p; bmin = band ? p[2] : 0; bmax = band ? p[3] : 0; continue; }
+      if (p[1] < lo[1]) lo = p;
+      if (p[1] > hi[1]) hi = p;
+      if (band) { if (p[2] < bmin) bmin = p[2]; if (p[3] > bmax) bmax = p[3]; }
+    }
+    flush();
+    return out;
+  }
+  // điểm gần thời điểm t nhất (pts đã sắp theo thời gian) — tìm nhị phân
+  function nearest(pts, t) {
+    var a = 0, b = pts.length - 1;
+    if (b < 0) return null;
+    while (b - a > 1) { var m = (a + b) >> 1; if (pts[m][0] < t) a = m; else b = m; }
+    return Math.abs(pts[a][0] - t) <= Math.abs(pts[b][0] - t) ? pts[a] : pts[b];
+  }
+
   // series: [{ color, pts: [[t, v, min?, max?]] }] ; opt: { tMin, tMax, fmt, hoverX }
   function drawChart(cv, series, opt) {
     if (!cv) return;
@@ -44,6 +73,12 @@
     var dark = document.documentElement.classList.contains('dark');
     var gridC = dark ? 'rgba(148,163,184,.18)' : 'rgba(100,116,139,.18)', textC = dark ? '#94a3b8' : '#64748b';
     var L = 56, R = 12, T = 10, B = 24, pw = W - L - R, ph = H - T - B;
+    var full = series;
+    series = series.map(function (s) {
+      var a = 0, n = s.pts.length, t0 = opt.tMin - (opt.gap || 0);
+      while (a < n && s.pts[a][0] < t0) a++; // bỏ phần ngoài khung (cũng nhị phân được, nhưng chỉ chạy 1 lần / lần vẽ)
+      return { name: s.name, color: s.color, pts: decimate(a ? s.pts.slice(a) : s.pts, L, pw / (opt.tMax - opt.tMin), opt.tMin) };
+    });
 
     var lo = Infinity, hi = -Infinity;
     series.forEach(function (s) { s.pts.forEach(function (p) {
@@ -83,7 +118,7 @@
     g.beginPath(); g.rect(L, T, pw, ph); g.clip();
     // gap: hở quá 3 lần khoảng cách thường -> ngắt đường (mất kết nối)
     series.forEach(function (s) {
-      var pts = s.pts.filter(function (p) { return p[0] >= opt.tMin - (opt.gap || 0); });
+      var pts = s.pts;
       if (!pts.length) return;
       if (pts[0].length > 3) { // dải min..max
         g.fillStyle = s.color; g.globalAlpha = 0.12;
@@ -111,10 +146,9 @@
       g.strokeStyle = textC; g.setLineDash([3, 3]);
       g.beginPath(); g.moveTo(opt.hoverX + 0.5, T); g.lineTo(opt.hoverX + 0.5, T + ph); g.stroke(); g.setLineDash([]);
       var rows = [];
-      series.forEach(function (s) {
-        var best = null, bd = Infinity;
-        s.pts.forEach(function (p) { var d = Math.abs(p[0] - th); if (d < bd) { bd = d; best = p; } });
-        if (best && bd <= (opt.gap || 5000)) rows.push({ c: s.color, n: s.name, v: best[1] });
+      full.forEach(function (s) {
+        var best = nearest(s.pts, th);
+        if (best && Math.abs(best[0] - th) <= (opt.gap || 5000)) rows.push({ c: s.color, n: s.name, v: best[1] });
       });
       if (rows.length) {
         var lines = [opt.fmt(th)].concat(rows.map(function (r) { return r.n + '  ' + r.v.toFixed(3) + ' V'; }));
@@ -252,9 +286,11 @@
             var m = store.mm[k] || (store.mm[k] = { mn: Infinity, mx: -Infinity });
             r.pts[k].forEach(function (p) { if (p[2] < m.mn) m.mn = p[2]; if (p[3] > m.mx) m.mx = p[3]; });
             self.mm[k] = { mn: m.mn, mx: m.mx };
-            var a = (store.pts[k] || []).concat(r.pts[k]);
-            while (a.length && a[0][0] < cut) a.shift();
-            store.pts[k] = a;
+            var a = store.pts[k] || (store.pts[k] = []);
+            Array.prototype.push.apply(a, r.pts[k]);
+            var drop = 0;
+            while (drop < a.length && a[drop][0] < cut) drop++;
+            if (drop) a.splice(0, drop);
           });
           self.since = r.now; self.now = r.now;
           // ESP vẫn nối mà phiên đo đã dừng (người khác bấm Ngắt / tự ngắt) -> về chế độ chờ
@@ -342,10 +378,16 @@
         drawChart(this.$refs.hist, this.seriesFor(function (c) { return h.series[c.addr]; }),
           { tMin: h.from, tMax: h.to, fmt: short ? function (t) { return hms(t).slice(0, 5); } : dmhm, gap: h.step * 3000, hoverX: this.hoverOn === 'hist' ? this.hoverX : null });
       },
+      // rê chuột: gộp các lần di chuột trong 1 khung hình thành 1 lần vẽ
       hover: function (e, which) {
-        var r = e.target.getBoundingClientRect();
-        this.hoverX = e.clientX - r.left; this.hoverOn = which;
-        which === 'live' ? this.drawLive() : which === 'rec' ? this.drawRec() : this.drawHistory();
+        var self = this, r = e.target.getBoundingClientRect();
+        this._hx = e.clientX - r.left; this._ho = which;
+        if (this._hraf) return;
+        this._hraf = requestAnimationFrame(function () {
+          self._hraf = null;
+          self.hoverX = self._hx; self.hoverOn = self._ho;
+          self._ho === 'live' ? self.drawLive() : self._ho === 'rec' ? self.drawRec() : self.drawHistory();
+        });
       },
       loadLog: function () {
         var self = this;
@@ -399,11 +441,13 @@
       drawRec: function () {
         var r = store.rec, self = this;
         if (this.tab !== 'seq' || !r || !this.$refs.rec) return;
-        var series = r.ch.filter(function (c) { return !self.hidden[c.addr]; }).map(function (c) {
+        if (!r._pts) r._pts = r.ch.map(function (c) {
           var pts = [];
           c.v.forEach(function (v, k) { if (v != null) pts.push([r.t[k], v]); });
-          return { name: c.name, color: self.recColor(c), pts: pts };
+          return pts;
         });
+        var series = [];
+        r.ch.forEach(function (c, j) { if (!self.hidden[c.addr]) series.push({ name: c.name, color: self.recColor(c), pts: r._pts[j] }); });
         drawChart(this.$refs.rec, series, { tMin: r.t[0], tMax: r.t[r.t.length - 1], fmt: msText, gap: r.period_ms * 20,
           hoverX: this.hoverOn === 'rec' ? this.hoverX : null });
       },
