@@ -4,7 +4,22 @@
 (function () {
   var PALETTE = ['#2563eb', '#dc2626', '#059669', '#d97706', '#7c3aed', '#db2777', '#0891b2', '#65a30d',
     '#ea580c', '#4f46e5', '#0d9488', '#be123c', '#a16207', '#9333ea', '#0284c7', '#16a34a'];
-  var POLL_MS = 1000;
+  var POLL_MS = 1000;      // đang đo: hỏi số đo mỗi giây
+  var IDLE_POLL_MS = 5000; // chưa đo: chỉ hỏi trạng thái thiết bị mỗi 5 giây
+  // màu que đo thường gặp (chọn trong cài đặt kênh)
+  var PROBE = [['Đỏ', '#dc2626'], ['Đen', '#111827'], ['Vàng', '#eab308'], ['Xanh dương', '#2563eb'], ['Xanh lá', '#16a34a'],
+    ['Trắng', '#f8fafc'], ['Cam', '#ea580c'], ['Tím', '#9333ea'], ['Xám', '#6b7280'], ['Nâu', '#92400e']];
+  function lum(hex) {
+    var n = parseInt(hex.slice(1), 16);
+    return (0.2126 * (n >> 16 & 255) + 0.7152 * (n >> 8 & 255) + 0.0722 * (n & 255)) / 255;
+  }
+  // que đen trên nền tối / que trắng trên nền sáng: đổi sang xám để vẫn nhìn thấy
+  function visible(hex) {
+    var dark = document.documentElement.classList.contains('dark'), l = lum(hex);
+    if (dark && l < 0.15) return '#d1d5db';
+    if (!dark && l > 0.9) return '#94a3b8';
+    return hex;
+  }
 
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function hms(ms) { var d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); }
@@ -38,7 +53,7 @@
     }); });
     g.font = '11px ui-monospace, "JetBrains Mono", monospace';
     if (lo === Infinity) {
-      g.fillStyle = textC; g.textAlign = 'center'; g.fillText('Chưa có dữ liệu', W / 2, H / 2);
+      g.fillStyle = textC; g.textAlign = 'center'; g.fillText(opt.empty || 'Chưa có dữ liệu', W / 2, H / 2);
       return;
     }
     var span = hi - lo, padV = Math.max(span * 0.1, Math.abs(hi) * 0.005, 0.005);
@@ -131,7 +146,7 @@
     return {
       cfg: cfg, loaded: false, err: '', busy: false,
       devices: [], devId: '', cfgVer: 0, tab: 'live',
-      lv: {}, since: 0, liveWin: 5, hidden: {}, hoverX: null, hoverOn: null,
+      lv: {}, since: 0, liveWin: 5, wantRun: false, probe: PROBE, hidden: {}, hoverX: null, hoverOn: null,
       range: '6h', hist: null, logs: [],
       ed: null, edDev: null, edErr: '', calRef: '', token: '',
       get dev() { var id = this.devId; return this.devices.find(function (d) { return d.id === id; }) || null; },
@@ -141,7 +156,11 @@
         var self = this;
         var t = (location.hash || '').slice(1);
         if (['live', 'history', 'log'].indexOf(t) >= 0) this.tab = t;
-        this.loadState().then(function () { self.poll(); if (self.tab !== 'live') self.setTab(self.tab); });
+        this.loadState().then(function () {
+          if (self.dev && self.dev.running) self.wantRun = true; // người khác đang đo: xem chung
+          self.poll();
+          if (self.tab !== 'live') self.setTab(self.tab);
+        });
         window.addEventListener('resize', function () { self.drawLive(); self.drawHistory(); });
         document.addEventListener('visibilitychange', function () { if (!document.hidden) self.poll(); });
       },
@@ -149,8 +168,6 @@
         var self = this;
         return api('/staff/dcmon/state.json').then(function (s) {
           self.cfgVer = s.cfgVer;
-          // giữ trạng thái online/rssi đang có, chỉ thay cấu hình
-          s.devices.forEach(function (d) { var o = self.devices.find(function (x) { return x.id === d.id; }); if (o) { d.online = o.online; d.rssi = o.rssi; d.up = o.up; } });
           self.devices = s.devices;
           if (!self.dev && s.devices.length) self.devId = s.devices[0].id;
           self.loaded = true; self.err = '';
@@ -160,13 +177,21 @@
         var self = this;
         clearTimeout(this._t);
         if (document.hidden) return; // tab ẩn: ngừng hỏi, hiện lại thì hỏi tiếp
+        if (!this.wantRun) { // chưa đo: chỉ xem ESP có bật không, thưa hơn
+          this.loadState().finally(function () {
+            if (self.dev && self.dev.running) self.wantRun = true;
+            self.drawLive();
+            self._t = setTimeout(function () { self.poll(); }, self.wantRun ? 0 : IDLE_POLL_MS);
+          });
+          return;
+        }
         api('/staff/dcmon/live.json?since=' + this.since).then(function (r) {
           self.err = '';
           if (r.cfgVer !== self.cfgVer) self.loadState();
           r.devices.forEach(function (d) {
             var o = self.devices.find(function (x) { return x.id === d.id; });
             if (!o) return;
-            ['online', 'ip', 'rssi', 'up', 'last_seen', 'fw', 'since'].forEach(function (k) { o[k] = d[k]; });
+            ['online', 'running', 'run_since', 'ip', 'rssi', 'up', 'last_seen', 'fw', 'since'].forEach(function (k) { o[k] = d[k]; });
             d.ch.forEach(function (c) { self.lv[d.id + ':' + c.addr] = c; });
           });
           var cut = r.now - 10 * 60 * 1000;
@@ -176,6 +201,8 @@
             store.pts[k] = a;
           });
           self.since = r.now;
+          // ESP vẫn nối mà phiên đo đã dừng (người khác bấm Ngắt / tự ngắt) -> về chế độ chờ
+          if (self.dev && self.dev.online && !self.dev.running && !self.busy) self.wantRun = false;
           self.lv = Object.assign({}, self.lv);
           if (self.tab === 'live') self.drawLive();
         }).catch(function (e) { self.err = 'Mất kết nối máy chủ: ' + e.message; })
@@ -191,13 +218,27 @@
         if (t === 'live') this.$nextTick(function () { self.drawLive(); });
       },
 
-      color: function (addr) { return PALETTE[(addr - 0x40) % PALETTE.length]; },
+      rawColor: function (c) { return c.color || PALETTE[(c.addr - 0x40) % PALETTE.length]; },
+      color: function (c) { return visible(this.rawColor(c)); },
+      probeName: function (hex) { var p = PROBE.find(function (x) { return x[1] === hex; }); return p ? p[0] : hex; },
+      connect: function () {
+        var self = this;
+        this.post('/staff/dcmon/' + encodeURIComponent(this.dev.id) + '/start').then(function () {
+          store.pts = {}; self.since = 0; self.wantRun = true; self.poll();
+        }).catch(function () {});
+      },
+      disconnect: function () {
+        var self = this;
+        this.post('/staff/dcmon/' + encodeURIComponent(this.dev.id) + '/stop').then(function () {
+          self.wantRun = false; self.lv = {}; self.drawLive();
+        }).catch(function () {});
+      },
       liveOf: function (c) { return (this.dev && this.lv[this.dev.id + ':' + c.addr]) || {}; },
       alarmOf: function (c) { return c.enabled ? (this.liveOf(c).alarm || 'ok') : 'ok'; },
       valueText: function (c) {
         if (!c.enabled) return 'TẮT';
         var l = this.liveOf(c);
-        if (!this.dev.online) return '—';
+        if (!this.dev.online || !this.dev.running) return '—';
         if (l.ok === false) return 'ERR';
         return l.v == null ? '—' : l.v.toFixed(3);
       },
@@ -218,14 +259,14 @@
         var self = this, d = this.dev;
         if (!d) return [];
         return d.channels.filter(function (c) { return c.enabled && !self.hidden[c.addr]; }).map(function (c) {
-          return { name: c.label, color: self.color(c.addr), pts: src(c) || [] };
+          return { name: c.label, color: self.color(c), pts: src(c) || [] };
         });
       },
       drawLive: function () {
         if (this.tab !== 'live' || !this.dev) return;
         var self = this, now = this.since || Date.now(), d = this.dev;
         drawChart(this.$refs.live, this.seriesFor(function (c) { return store.pts[d.id + ':' + c.addr]; }),
-          { tMin: now - this.liveWin * 60000, tMax: now, fmt: hms, gap: Math.max(5000, d.interval_ms * 3), hoverX: this.hoverOn === 'live' ? this.hoverX : null });
+          { empty: d.running ? 'Đang chờ số đo…' : d.online ? 'Bấm Kết nối để bắt đầu đo' : 'ESP chưa bật', tMin: now - this.liveWin * 60000, tMax: now, fmt: hms, gap: Math.max(5000, d.interval_ms * 3), hoverX: this.hoverOn === 'live' ? this.hoverX : null });
       },
       loadHistory: function () {
         var self = this;
@@ -271,11 +312,11 @@
         this.edErr = ''; this.calRef = '';
         this.ed = { addr: c.addr, hex: c.hex, present: c.present, name: c.name, label: c.label, enabled: c.enabled,
           alarm_min: c.alarm_min == null ? '' : String(c.alarm_min), alarm_max: c.alarm_max == null ? '' : String(c.alarm_max),
-          gain: String(c.gain), offset: String(c.offset) };
+          gain: String(c.gain), offset: String(c.offset), color: this.rawColor(c) };
       },
       saveChannel: function () {
         var self = this, e = this.ed;
-        var body = { name: e.name, enabled: e.enabled, alarm_min: numOrNull(e.alarm_min), alarm_max: numOrNull(e.alarm_max) };
+        var body = { name: e.name, enabled: e.enabled, alarm_min: numOrNull(e.alarm_min), alarm_max: numOrNull(e.alarm_max), color: e.color };
         if (this.cfg.isManager) { body.gain = numOrNull(e.gain); body.offset = numOrNull(e.offset) || 0; }
         this.post(this.chUrl(e), body).then(function (r) {
           self.ed = null;

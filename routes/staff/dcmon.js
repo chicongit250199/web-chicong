@@ -1,6 +1,6 @@
 'use strict';
 // DC Monitor — /staff/dcmon (nhân viên + quản lý). ESP32 kết nối qua WebSocket (services/dcmon.js).
-// Nhân viên: xem, đặt tên / bật tắt kênh, ngưỡng cảnh báo, chu kỳ gửi. Quản lý thêm: gain/offset, hiệu chuẩn, xóa kênh, token.
+// Nhân viên: xem, Kết nối / Ngắt (bắt đầu / dừng đo), đặt tên / màu / bật tắt kênh, ngưỡng cảnh báo, chu kỳ gửi. Quản lý thêm: gain/offset, hiệu chuẩn, xóa kênh, token.
 // `api` (JSON, gọi mỗi giây) đặt TRƯỚC appShell để không tốn query khung trang; `page` đặt sau.
 const express = require('express');
 const dcmon = require('../../services/dcmon');
@@ -37,7 +37,7 @@ api.get('/dcmon/:dev/history.csv', (req, res) => {
 api.post('/dcmon/:dev/channel/:addr', h(req => {
   const b = req.body || {};
   const patch = {};
-  for (const k of ['name', 'enabled', 'alarm_min', 'alarm_max']) if (b[k] !== undefined) patch[k] = b[k];
+  for (const k of ['name', 'enabled', 'alarm_min', 'alarm_max', 'color']) if (b[k] !== undefined) patch[k] = b[k];
   if (b.gain !== undefined || b.offset !== undefined) {
     if (!isManager(req)) throw Object.assign(new Error('Chỉ quản lý được sửa gain / offset'), { status: 403 });
     if (b.gain !== undefined) patch.gain = b.gain;
@@ -48,6 +48,8 @@ api.post('/dcmon/:dev/channel/:addr', h(req => {
 api.post('/dcmon/:dev/channel/:addr/calibrate', managerOnly, h(req => dcmon.calibrate(req.params.dev, addr(req), (req.body || {}).ref, req.user.full_name)));
 api.post('/dcmon/:dev/channel/:addr/forget', managerOnly, h(req => dcmon.forgetChannel(req.params.dev, addr(req), req.user.full_name)));
 api.post('/dcmon/:dev/device', h(req => dcmon.updateDevice(req.params.dev, req.body || {}, req.user.full_name)));
+api.post('/dcmon/:dev/start', h(req => dcmon.startRun(req.params.dev, req.user.full_name)));
+api.post('/dcmon/:dev/stop', h(req => dcmon.stopRun(req.params.dev, req.user.full_name)));
 api.post('/dcmon/:dev/cmd/:op', h(req => dcmon.simpleCmd(req.params.dev, req.params.op, req.user.full_name)));
 api.get('/dcmon-token.json', managerOnly, h(() => ({ token: dcmon.token() })));
 api.post('/dcmon-token/rotate', managerOnly, h(() => ({ token: dcmon.rotateToken() })));

@@ -16,7 +16,7 @@ let present = opt('ch', '40,41,44').split(',').map(h => parseInt(h, 16));
 const add = opt('add', '');
 // cấu hình ESP đang nhớ (NVS): gain cũ của 3 kênh như firmware cũ
 const nvs = new Map([[0x40, { n: '', en: 1, g: 0.983, o: 0 }], [0x41, { n: '', en: 1, g: 0.9494, o: 0 }], [0x44, { n: '', en: 1, g: 0.948, o: 0 }]]);
-let iv = 1000, timer = null, ws = null;
+let iv = 500, timer = null, ws = null, running = false; // chế độ chờ: chỉ gửi số đo sau lệnh start
 const t0 = Date.now();
 
 function chCfg(a) { if (!nvs.has(a)) nvs.set(a, { n: '', en: 1, g: 1, o: 0 }); return nvs.get(a); }
@@ -32,7 +32,7 @@ function sample(a) {
 function start() {
   clearInterval(timer);
   timer = setInterval(() => {
-    if (ws.readyState !== 1) return;
+    if (ws.readyState !== 1 || !running) return;
     const ch = present.filter(a => chCfg(a).en).map(a => [a, sample(a), true]);
     ws.send(JSON.stringify({ t: 'd', rssi: -55 - Math.round(Math.random() * 8), up: Math.round((Date.now() - t0) / 1000), ch }));
   }, iv);
@@ -40,7 +40,7 @@ function start() {
 
 function connect() {
   ws = new WebSocket(url + (url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(token));
-  ws.on('open', () => { console.log('[sim] đã kết nối', url); hello(); start(); });
+  ws.on('open', () => { running = false; console.log('[sim] đã kết nối (chờ lệnh start)', url); hello(); start(); });
   ws.on('message', buf => {
     const m = JSON.parse(buf.toString());
     if (m.t !== 'cmd') return;
@@ -50,6 +50,9 @@ function connect() {
       for (const c of m.ch || []) nvs.set(c.a, { n: c.n, en: c.en, g: c.g, o: c.o });
       ws.send(JSON.stringify({ t: 'ack', id: m.id, ok: true }));
       start();
+    } else if (m.op === 'start' || m.op === 'stop') {
+      running = m.op === 'start';
+      ws.send(JSON.stringify({ t: 'ack', id: m.id, ok: true }));
     } else if (m.op === 'rescan') {
       ws.send(JSON.stringify({ t: 'ack', id: m.id, ok: true }));
       hello();

@@ -4,14 +4,18 @@
 // ESP kết nối WebSocket:  ws://<web>:3000/dcmon/ws?token=<token>   (token: settings dcmon_token, hoặc .env DCMON_TOKEN)
 // Mỗi tin là 1 chuỗi JSON:
 //   ESP → web  {t:'hello', id, fw, iv, ch:[{a, n, en, g, o}]}   khi vừa kết nối (a = địa chỉ I2C, các module đang thấy)
-//              {t:'d', ts?, rssi, up, ch:[[a, v, ok], ...]}        số đo (v đã nhân gain + offset); ts (giây) chỉ khi gửi bù
+//              {t:'d', rssi, up, ch:[[a, v, ok], ...]}             số đo (v đã nhân gain + offset), chỉ gửi khi đang đo
 //              {t:'ack', id, ok, err?}                             trả lời lệnh
 //              {t:'log', msg}                                      ghi nhật ký
 //   web → ESP  {t:'cmd', id, op:'config', iv, ch:[{a, n, en, g, o}]}   cấu hình đầy đủ (gửi sau hello và mỗi lần sửa)
+//              {t:'cmd', id, op:'start'} | {t:'cmd', id, op:'stop'}   bắt đầu / dừng đo và gửi số đo
 //              {t:'cmd', id, op:'reboot'} | {t:'cmd', id, op:'rescan'}  (rescan: ESP quét lại I2C rồi gửi hello mới)
 // Kênh lần đầu thấy: lấy gain/offset/tên ESP đang lưu; từ đó cấu hình trên web là chuẩn.
 //
 // Thiết bị chỉ bật khi cần dùng -> tắt/mất kết nối là bình thường: chỉ ghi nhật ký, không thông báo.
+// Chế độ chờ: ESP bật lên tự vào WiFi và giữ 1 kết nối nhàn rỗi tới web, KHÔNG đo / gửi gì. Người dùng bấm "Kết nối"
+// trên trang -> lệnh start -> ESP đo và gửi; bấm "Ngắt" hoặc không còn ai mở trang (IDLE_STOP_MS) -> lệnh stop.
+// Khi không có phiên đo: không ghi DB, không giữ số đo trong RAM; khi không có ESP nào nối: không chạy bộ đếm giờ nào.
 // Số đo: RAM giữ 10 phút gần nhất (biểu đồ trực tiếp); data/dcmon.db giữ trung bình/min/max mỗi 10 s trong 30 ngày.
 const fs = require('fs');
 const path = require('path');
@@ -25,6 +29,9 @@ const LIVE_MS = 10 * 60 * 1000;   // giữ trong RAM
 const BUCKET = 10;                // giây / điểm lưu DB
 const KEEP_DAYS = 30;
 const ALARM_COUNT = 3;            // số mẫu liên tiếp vượt ngưỡng mới báo / hết báo
+const IDLE_STOP_MS = 45 * 1000;   // đang đo mà không trang nào hỏi số đo quá 45 s -> tự ngắt
+const DEFAULT_IV = 500;           // chu kỳ gửi mặc định (ms)
+const COLOR_RE = /^#[0-9a-f]{6}$/i;
 const ADDR_MIN = 0x40, ADDR_MAX = 0x4f;
 
 // ---------- DB số đo (file riêng) ----------
@@ -49,7 +56,7 @@ const sq = {
 const q = {
   devices: db.prepare('SELECT * FROM dcmon_devices ORDER BY created_at'),
   device: db.prepare('SELECT * FROM dcmon_devices WHERE id = ?'),
-  upsertDevice: db.prepare(`INSERT INTO dcmon_devices (id, fw, ip, last_seen) VALUES (?, ?, ?, ?)
+  upsertDevice: db.prepare(`INSERT INTO dcmon_devices (id, fw, ip, last_seen, interval_ms) VALUES (?, ?, ?, ?, ${DEFAULT_IV})
     ON CONFLICT(id) DO UPDATE SET fw = excluded.fw, ip = excluded.ip, last_seen = excluded.last_seen`),
   seen: db.prepare('UPDATE dcmon_devices SET last_seen = ? WHERE id = ?'),
   setDevice: db.prepare('UPDATE dcmon_devices SET name = ?, interval_ms = ? WHERE id = ?'),
@@ -58,7 +65,7 @@ const q = {
   insChannel: db.prepare(`INSERT INTO dcmon_channels (device_id, addr, name, enabled, gain, offset) VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT(device_id, addr) DO UPDATE SET present = 1`),
   notPresent: db.prepare('UPDATE dcmon_channels SET present = 0 WHERE device_id = ?'),
-  setChannel: db.prepare(`UPDATE dcmon_channels SET name = ?, enabled = ?, gain = ?, offset = ?, alarm_min = ?, alarm_max = ?
+  setChannel: db.prepare(`UPDATE dcmon_channels SET name = ?, enabled = ?, gain = ?, offset = ?, alarm_min = ?, alarm_max = ?, color = ?
     WHERE device_id = ? AND addr = ?`),
   delChannel: db.prepare('DELETE FROM dcmon_channels WHERE device_id = ? AND addr = ? AND present = 0'),
   log: db.prepare('INSERT INTO dcmon_log (device_id, kind, message, user_name) VALUES (?, ?, ?, ?)'),
@@ -93,8 +100,10 @@ function tokenOk(t) {
 }
 
 // ---------- Trạng thái trong RAM ----------
-const conns = new Map();   // devId -> { ws, ip, since, rssi, up, lastData, pending: Map(cmdId -> {resolve, timer}) }
+const conns = new Map();   // devId -> { ws, ip, since, rssi, up, lastData, running, runSince, pending: Map(cmdId -> {resolve, timer}) }
 const live = new Map();    // `${dev}:${addr}` -> { pts: [[ms, v]], last: {v, ok, ms}, acc: {b, sum, n, min, max}, alarm: {state, cnt} }
+const viewAt = new Map();  // devId -> lần cuối trang web hỏi số đo (ms) — còn người xem thì giữ phiên đo
+const resumeRun = new Set(); // ESP rớt mạng giữa phiên đo -> nối lại thì tự đo tiếp nếu trang vẫn mở
 let cfgVer = 1;            // đổi mỗi lần cấu hình đổi -> trang web tải lại cấu hình
 let cmdSeq = 0;
 
@@ -134,23 +143,24 @@ function flushAcc(dev, a, acc) {
   try { sq.put.run(dev, a, acc.b, round(acc.sum / acc.n), round(acc.min), round(acc.max), acc.n); } catch (e) { console.error('[dcmon] save', e.message); }
 }
 
-function addSample(dev, a, v, ok, ms, isLive) {
+function addSample(dev, a, v, ok, ms) {
   const l = liveOf(dev, a);
-  if (isLive) {
-    l.last = { v, ok, ms };
-    if (ok) {
-      l.pts.push([ms, v]);
-      while (l.pts.length && l.pts[0][0] < ms - LIVE_MS) l.pts.shift();
-    }
-  }
+  l.last = { v, ok, ms };
   if (!ok) return;
+  l.pts.push([ms, v]);
+  while (l.pts.length && l.pts[0][0] < ms - LIVE_MS) l.pts.shift();
   const b = Math.floor(ms / 1000 / BUCKET) * BUCKET;
-  if (isLive) {
-    if (l.acc && l.acc.b !== b) { flushAcc(dev, a, l.acc); l.acc = null; }
-    if (!l.acc) l.acc = { b, sum: 0, n: 0, min: v, max: v };
-    l.acc.sum += v; l.acc.n++; l.acc.min = Math.min(l.acc.min, v); l.acc.max = Math.max(l.acc.max, v);
-  } else {
-    flushAcc(dev, a, { b, sum: v, n: 1, min: v, max: v }); // số đo gửi bù sau khi mất mạng
+  if (l.acc && l.acc.b !== b) { flushAcc(dev, a, l.acc); l.acc = null; }
+  if (!l.acc) l.acc = { b, sum: 0, n: 0, min: v, max: v };
+  l.acc.sum += v; l.acc.n++; l.acc.min = Math.min(l.acc.min, v); l.acc.max = Math.max(l.acc.max, v);
+}
+
+// kết thúc phiên đo của 1 thiết bị: lưu nốt ô 10 s đang gộp, bỏ số đo trong RAM, xóa trạng thái cảnh báo
+function endLive(dev) {
+  for (const [k, l] of live) {
+    if (!k.startsWith(dev + ':')) continue;
+    flushAcc(dev, Number(k.slice(dev.length + 1)), l.acc);
+    live.delete(k);
   }
 }
 
@@ -176,15 +186,11 @@ function checkAlarm(dev, c, v, ok) {
 
 function onData(dev, m) {
   const c = conns.get(dev);
+  if (!c || !c.running) return; // không có phiên đo -> bỏ qua
   const now = Date.now();
-  // ts (giây) chỉ có khi ESP gửi bù số đo cũ (lúc mất mạng)
-  const backfill = Number.isFinite(m.ts) && m.ts > 1.7e9 && Math.abs(m.ts * 1000 - now) > 5000;
-  const ms = backfill ? Math.min(m.ts * 1000, now) : now;
-  if (!backfill && c) {
-    c.lastData = now;
-    if (Number.isFinite(m.rssi)) c.rssi = m.rssi;
-    if (Number.isFinite(m.up)) c.up = m.up;
-  }
+  c.lastData = now;
+  if (Number.isFinite(m.rssi)) c.rssi = m.rssi;
+  if (Number.isFinite(m.up)) c.up = m.up;
   const cfg = chans(dev);
   for (const row of Array.isArray(m.ch) ? m.ch : []) {
     if (!Array.isArray(row)) continue;
@@ -192,8 +198,8 @@ function onData(dev, m) {
     if (!(a >= ADDR_MIN && a <= ADDR_MAX)) continue;
     const ch = cfg.get(a);
     if (!ch || !ch.enabled) continue;
-    addSample(dev, a, ok ? round(v) : 0, ok, ms, !backfill);
-    if (!backfill) checkAlarm(dev, ch, v, ok);
+    addSample(dev, a, ok ? round(v) : 0, ok, now);
+    checkAlarm(dev, ch, v, ok);
   }
 }
 
@@ -219,7 +225,7 @@ function command(dev, op, extra, timeoutMs = 5000) {
 function configMsg(dev) {
   const d = q.device.get(dev);
   return {
-    iv: d ? d.interval_ms : 1000,
+    iv: d ? d.interval_ms : DEFAULT_IV,
     name: d ? d.name : '',
     ch: [...chans(dev).values()].map(c => ({ a: c.addr, n: c.name, en: c.enabled ? 1 : 0, g: c.gain, o: c.offset })),
   };
@@ -248,10 +254,19 @@ function onHello(ws, ip, m) {
     }
   })();
   cfgChanged(dev);
-  conns.set(dev, { ws, ip, since: Date.now(), rssi: null, up: null, lastData: 0, pending: new Map() });
+  if (old && old.ws === ws) { // hello lại sau lệnh rescan: giữ phiên đo
+    old.ip = ip;
+  } else {
+    conns.set(dev, { ws, ip, since: Date.now(), rssi: null, up: null, lastData: 0, running: false, runSince: null, pending: new Map() });
+    endLive(dev);
+  }
+  startBeat();
   const found = (m.ch || []).map(c => hex(c.a)).join(', ') || 'không có';
   log(dev, 'connect', `Kết nối từ ${ip} (fw ${m.fw || '?'}), module: ${found}`);
-  pushConfig(dev).catch(e => log(dev, 'config', 'Gửi cấu hình lỗi: ' + e.message));
+  const resume = resumeRun.delete(dev) && Date.now() - (viewAt.get(dev) || 0) < IDLE_STOP_MS;
+  pushConfig(dev).catch(e => log(dev, 'config', 'Gửi cấu hình lỗi: ' + e.message))
+    .then(() => resume && startRun(dev, null, 'Tự đo tiếp sau khi ESP kết nối lại'))
+    .catch(e => log(dev, 'session', 'Tự đo tiếp lỗi: ' + e.message));
   return dev;
 }
 
@@ -296,32 +311,17 @@ function attach(server) {
       if (!c || c.ws !== ws) return; // đã có kết nối mới thay thế
       for (const p of c.pending.values()) { clearTimeout(p.timer); p.reject(httpErr('Thiết bị mất kết nối', 409)); }
       conns.delete(dev);
-      for (const [k, l] of live) if (k.startsWith(dev + ':')) { flushAcc(dev, Number(k.split(':').pop()), l.acc); l.acc = null; l.alarm = { state: 'ok', cnt: 0 }; }
+      endLive(dev);
+      if (c.running) { prune(); resumeRun.add(dev); }
       q.seen.run(new Date().toISOString(), dev);
       log(dev, 'disconnect', `Mất kết nối (mã ${code})`);
+      if (!conns.size) stopBeat();
     });
     ws.on('error', () => {});
   }
 
-  // ping giữ kết nối, phát hiện ESP chết im lặng (mất điện, rớt WiFi)
-  const beat = setInterval(() => {
-    for (const ws of wss.clients) {
-      if (!ws.alive) { ws.terminate(); continue; }
-      ws.alive = false;
-      try { ws.ping(); } catch { /* đã đóng */ }
-    }
-    for (const [dev, c] of conns) if (c.lastData) q.seen.run(new Date(c.lastData).toISOString(), dev);
-  }, 15000);
-  beat.unref();
-
-  const prune = () => {
-    try {
-      sq.prune.run(Math.floor(Date.now() / 1000) - KEEP_DAYS * 86400);
-      q.pruneLog.run();
-    } catch (e) { console.error('[dcmon] prune', e.message); }
-  };
-  setTimeout(prune, 60000).unref();
-  setInterval(prune, 3600 * 1000).unref();
+  wssRef = wss;
+  setTimeout(prune, 60000).unref(); // dọn dữ liệu cũ 1 lần sau khi khởi động; sau đó mỗi lần kết thúc phiên đo
 
   const close = () => {
     for (const [k, l] of live) { const i = k.lastIndexOf(':'); flushAcc(k.slice(0, i), Number(k.slice(i + 1)), l.acc); l.acc = null; }
@@ -332,12 +332,67 @@ function attach(server) {
   return wss;
 }
 
+// ---------- Bộ đếm giờ: chỉ chạy khi có ESP đang nối ----------
+let wssRef = null, beatTimer = null;
+function startBeat() {
+  if (beatTimer || !wssRef) return;
+  // ping giữ kết nối, phát hiện ESP chết im lặng (mất điện, rớt WiFi); tự ngắt phiên đo khi không còn ai xem
+  beatTimer = setInterval(() => {
+    for (const ws of wssRef.clients) {
+      if (!ws.alive) { ws.terminate(); continue; }
+      ws.alive = false;
+      try { ws.ping(); } catch { /* đã đóng */ }
+    }
+    const now = Date.now();
+    for (const [dev, c] of conns) {
+      if (c.lastData) q.seen.run(new Date(c.lastData).toISOString(), dev);
+      if (c.running && now - (viewAt.get(dev) || 0) > IDLE_STOP_MS) stopRun(dev, null, 'Tự ngắt: không còn ai mở trang DC Monitor').catch(() => {});
+    }
+  }, 15000);
+  beatTimer.unref();
+}
+function stopBeat() { clearInterval(beatTimer); beatTimer = null; }
+
+function prune() {
+  try {
+    sq.prune.run(Math.floor(Date.now() / 1000) - KEEP_DAYS * 86400);
+    q.pruneLog.run();
+  } catch (e) { console.error('[dcmon] prune', e.message); }
+}
+
+// ---------- Phiên đo ----------
+async function startRun(dev, user, reason) {
+  const c = conns.get(dev);
+  if (!c) throw httpErr('ESP chưa bật hoặc chưa vào được WiFi', 409);
+  viewAt.set(dev, Date.now());
+  if (c.running) return { ok: true };
+  endLive(dev);
+  const r = await command(dev, 'start', {});
+  if (!r.ok) throw httpErr('ESP báo lỗi: ' + (r.err || 'không rõ'), 502);
+  c.running = true; c.runSince = Date.now();
+  log(dev, 'session', reason || 'Kết nối (bắt đầu đo)', user);
+  return { ok: true };
+}
+
+async function stopRun(dev, user, reason) {
+  resumeRun.delete(dev);
+  const c = conns.get(dev);
+  if (!c || !c.running) return { ok: true };
+  c.running = false; c.runSince = null;
+  endLive(dev);
+  prune();
+  log(dev, 'session', reason || 'Ngắt kết nối (dừng đo)', user);
+  await command(dev, 'stop', {}).catch(() => {}); // ESP mất kết nối giữa chừng thì thôi
+  return { ok: true };
+}
+
 // ---------- Dữ liệu cho trang web ----------
 function deviceInfo(d) {
   const c = conns.get(d.id);
   return {
     id: d.id, name: d.name, fw: d.fw, ip: c ? c.ip : d.ip, interval_ms: d.interval_ms, last_seen: d.last_seen,
-    online: !!c, since: c ? c.since : null, rssi: c ? c.rssi : null, up: c ? c.up : null,
+    online: !!c, running: !!(c && c.running), run_since: c ? c.runSince : null, since: c ? c.since : null,
+    rssi: c ? c.rssi : null, up: c ? c.up : null,
     last_data: c && c.lastData ? c.lastData : null,
   };
 }
@@ -349,7 +404,7 @@ function state() {
       ...deviceInfo(d),
       channels: [...chans(d.id).values()].map(c => ({
         addr: c.addr, hex: hex(c.addr), name: c.name, label: chName(c), enabled: !!c.enabled, gain: c.gain, offset: c.offset,
-        alarm_min: c.alarm_min, alarm_max: c.alarm_max, present: !!c.present,
+        alarm_min: c.alarm_min, alarm_max: c.alarm_max, present: !!c.present, color: c.color || null,
       })),
     })),
   };
@@ -360,6 +415,7 @@ function liveData(since) {
   since = Number(since) || 0;
   const now = Date.now();
   const devices = q.devices.all().map(d => {
+    viewAt.set(d.id, now); // còn trang đang xem -> giữ phiên đo
     const info = deviceInfo(d);
     info.ch = [...chans(d.id).values()].map(c => {
       const l = live.get(key(d.id, c.addr));
@@ -428,6 +484,10 @@ async function updateChannel(dev, addr, patch, user) {
   if (n.alarm_min != null && n.alarm_max != null && n.alarm_min >= n.alarm_max) throw httpErr('Ngưỡng thấp phải nhỏ hơn ngưỡng cao');
   if (patch.gain !== undefined) n.gain = num(patch.gain, { min: 0.5, max: 2 });
   if (patch.offset !== undefined) n.offset = num(patch.offset, { min: -5, max: 5 });
+  if (patch.color !== undefined) {
+    n.color = patch.color ? String(patch.color).toLowerCase() : null;
+    if (n.color && !COLOR_RE.test(n.color)) throw httpErr('Màu không hợp lệ');
+  }
 
   const changes = [];
   if (n.name !== c.name) changes.push(`tên "${chName(c)}" → "${chName(n)}"`);
@@ -435,9 +495,10 @@ async function updateChannel(dev, addr, patch, user) {
   if (n.alarm_min !== c.alarm_min || n.alarm_max !== c.alarm_max) changes.push(`ngưỡng ${n.alarm_min ?? '–'} … ${n.alarm_max ?? '–'} V`);
   if (n.gain !== c.gain) changes.push(`gain ${c.gain} → ${n.gain}`);
   if (n.offset !== c.offset) changes.push(`offset ${c.offset} → ${n.offset}`);
+  if ((n.color || null) !== (c.color || null)) changes.push(`màu ${n.color || 'mặc định'}`);
   if (!changes.length) return { ok: true, unchanged: true };
 
-  q.setChannel.run(n.name, n.enabled, n.gain, n.offset, n.alarm_min, n.alarm_max, dev, addr);
+  q.setChannel.run(n.name, n.enabled, n.gain, n.offset, n.alarm_min, n.alarm_max, n.color || null, dev, addr);
   cfgChanged(dev);
   const l = live.get(key(dev, addr));
   if (l && (n.alarm_min !== c.alarm_min || n.alarm_max !== c.alarm_max || !n.enabled)) l.alarm = { state: 'ok', cnt: 0 };
@@ -454,7 +515,8 @@ async function calibrate(dev, addr, refV, user) {
   if (!c) throw httpErr('Không tìm thấy kênh', 404);
   const ref = num(refV, { min: 0.1, max: 36 });
   const l = live.get(key(dev, addr));
-  if (!conns.has(dev) || !l || !l.last || !l.last.ok || Date.now() - l.last.ms > 5000) throw httpErr('Chưa có số đo mới của kênh này');
+  if (!conns.get(dev)?.running) throw httpErr('Bấm Kết nối để đo trước khi hiệu chuẩn');
+  if (!l || !l.last || !l.last.ok || Date.now() - l.last.ms > 5000) throw httpErr('Chưa có số đo mới của kênh này');
   // trung bình 5 mẫu gần nhất cho đỡ nhiễu
   const recent = l.pts.slice(-5).map(p => p[1]);
   const v = recent.reduce((s, x) => s + x, 0) / recent.length;
@@ -496,5 +558,5 @@ async function simpleCmd(dev, op, user) {
 
 module.exports = {
   attach, token, rotateToken, state, liveData, history, historyCsv, logs,
-  updateChannel, calibrate, forgetChannel, updateDevice, simpleCmd, RANGES,
+  updateChannel, calibrate, forgetChannel, updateDevice, simpleCmd, startRun, stopRun, RANGES,
 };
