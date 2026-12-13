@@ -218,7 +218,7 @@
         var self = this, d = this.dev;
         if (!d) return [];
         return d.channels.filter(function (c) { return c.enabled && !self.hidden[c.addr]; }).map(function (c) {
-          return { name: c.name || c.hex, color: self.color(c.addr), pts: src(c) || [] };
+          return { name: c.label, color: self.color(c.addr), pts: src(c) || [] };
         });
       },
       drawLive: function () {
@@ -269,7 +269,7 @@
       },
       openChannel: function (c) {
         this.edErr = ''; this.calRef = '';
-        this.ed = { addr: c.addr, hex: c.hex, present: c.present, name: c.name, enabled: c.enabled,
+        this.ed = { addr: c.addr, hex: c.hex, present: c.present, name: c.name, label: c.label, enabled: c.enabled,
           alarm_min: c.alarm_min == null ? '' : String(c.alarm_min), alarm_max: c.alarm_max == null ? '' : String(c.alarm_max),
           gain: String(c.gain), offset: String(c.offset) };
       },

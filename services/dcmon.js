@@ -102,7 +102,15 @@ const key = (dev, a) => `${dev}:${a}`;
 const httpErr = (msg, status) => Object.assign(new Error(msg), { status: status || 400 });
 const round = (v, n = 4) => Math.round(v * 10 ** n) / 10 ** n;
 const hex = a => '0x' + Number(a).toString(16).toUpperCase().padStart(2, '0');
-const chName = c => c.name || hex(c.addr);
+// tên hiện: tên đã đặt, chưa đặt thì CH1, CH2... theo thứ tự địa chỉ các module đang cắm (giống màn OLED);
+// kênh đã tháo chưa đặt tên thì hiện địa chỉ
+function chName(c) {
+  if (c.name) return c.name;
+  if (!c.present) return hex(c.addr);
+  const list = [...chans(c.device_id).values()].filter(x => x.present);
+  const i = list.findIndex(x => x.addr === c.addr);
+  return i >= 0 ? `CH${i + 1}` : hex(c.addr);
+}
 
 function liveOf(dev, a) {
   const k = key(dev, a);
@@ -340,7 +348,7 @@ function state() {
     devices: q.devices.all().map(d => ({
       ...deviceInfo(d),
       channels: [...chans(d.id).values()].map(c => ({
-        addr: c.addr, hex: hex(c.addr), name: c.name, enabled: !!c.enabled, gain: c.gain, offset: c.offset,
+        addr: c.addr, hex: hex(c.addr), name: c.name, label: chName(c), enabled: !!c.enabled, gain: c.gain, offset: c.offset,
         alarm_min: c.alarm_min, alarm_max: c.alarm_max, present: !!c.present,
       })),
     })),
@@ -422,7 +430,7 @@ async function updateChannel(dev, addr, patch, user) {
   if (patch.offset !== undefined) n.offset = num(patch.offset, { min: -5, max: 5 });
 
   const changes = [];
-  if (n.name !== c.name) changes.push(`tên "${c.name || hex(addr)}" → "${n.name || hex(addr)}"`);
+  if (n.name !== c.name) changes.push(`tên "${chName(c)}" → "${chName(n)}"`);
   if (n.enabled !== c.enabled) changes.push(n.enabled ? 'bật' : 'tắt');
   if (n.alarm_min !== c.alarm_min || n.alarm_max !== c.alarm_max) changes.push(`ngưỡng ${n.alarm_min ?? '–'} … ${n.alarm_max ?? '–'} V`);
   if (n.gain !== c.gain) changes.push(`gain ${c.gain} → ${n.gain}`);

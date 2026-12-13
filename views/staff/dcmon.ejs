@@ -57,7 +57,7 @@
                  :class="[!c.enabled && 'opacity-60', alarmOf(c) !== 'ok' && 'ring-2 ring-red-500']">
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
-                  <div class="truncate font-mono text-base font-semibold" x-text="c.name || 'Chưa đặt tên'" :class="!c.name && 'text-slate-400 italic'"></div>
+                  <div class="truncate font-mono text-base font-semibold" x-text="c.label" :class="!c.name && 'text-slate-400 italic'"></div>
                   <div class="text-xs text-slate-500"><span class="font-mono" x-text="c.hex"></span>
                     <span x-show="!c.present" class="badge-gray ml-1">Đã tháo</span>
                     <span x-show="c.present && !c.name" class="badge-blue ml-1">Mới phát hiện</span>
@@ -100,7 +100,7 @@
             <template x-for="c in dev.channels.filter(c => c.enabled)" :key="c.addr">
               <button type="button" @click="hidden[c.addr] = !hidden[c.addr]; drawLive(); drawHistory()" class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 ring-1 ring-slate-200 dark:ring-slate-700"
                       :class="hidden[c.addr] && 'opacity-40 line-through'">
-                <span class="h-2.5 w-2.5 rounded-full" :style="'background:' + color(c.addr)"></span><span class="font-mono" x-text="c.name || c.hex"></span>
+                <span class="h-2.5 w-2.5 rounded-full" :style="'background:' + color(c.addr)"></span><span class="font-mono" x-text="c.label"></span>
               </button>
             </template>
           </div>
@@ -125,7 +125,7 @@
           <template x-for="c in dev.channels" :key="c.addr">
             <button type="button" @click="hidden[c.addr] = !hidden[c.addr]; drawLive(); drawHistory()" class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 ring-1 ring-slate-200 dark:ring-slate-700"
                     :class="hidden[c.addr] && 'opacity-40 line-through'">
-              <span class="h-2.5 w-2.5 rounded-full" :style="'background:' + color(c.addr)"></span><span class="font-mono" x-text="c.name || c.hex"></span>
+              <span class="h-2.5 w-2.5 rounded-full" :style="'background:' + color(c.addr)"></span><span class="font-mono" x-text="c.label"></span>
             </button>
           </template>
         </div>
@@ -157,7 +157,7 @@
         <div class="flex items-center justify-between"><h3 class="text-lg font-semibold">Kênh <span class="font-mono" x-text="ed.hex"></span></h3>
           <span class="font-mono text-sm text-slate-500" x-text="valueText(ed) + (liveOf(ed).v != null ? ' V' : '')"></span></div>
         <label class="block"><span class="label">Tên kênh</span>
-          <input x-model="ed.name" class="input font-mono uppercase" maxlength="24" placeholder="VD: 3V3ALW" autofocus>
+          <input x-model="ed.name" class="input font-mono uppercase" maxlength="24" :placeholder="'Để trống = ' + ed.label + ' (VD: 3V3ALW)'" autofocus>
           <span class="mt-1 block text-xs text-slate-500">Chữ không dấu, số và _ . + - / — hiện trên web và màn OLED.</span></label>
         <label class="flex items-center gap-2"><input type="checkbox" x-model="ed.enabled" class="h-4 w-4"> <span>Bật kênh (đo, gửi, hiện trên OLED)</span></label>
         <div class="grid grid-cols-2 gap-3">
