@@ -225,7 +225,7 @@
   window.dcmon = function (cfg) {
     var store = { pts: {}, mm: {}, rec: null }; // điểm biểu đồ, min/max, bản ghi: để ngoài Alpine (không bọc proxy, đỡ tốn CPU)
     return {
-      cfg: cfg, loaded: false, err: '', busy: false,
+      cfg: cfg, loaded: false, err: '', busy: false, enabled: true,
       devices: [], devId: '', cfgVer: 0, tab: 'live',
       lv: {}, since: 0, liveWin: 5, wantRun: false, probe: PROBE, now: Date.now(), hidden: {}, hoverX: null, hoverOn: null,
       range: '6h', hist: null, logs: [],
@@ -254,7 +254,7 @@
       loadState: function () {
         var self = this;
         return api('/staff/dcmon/state.json').then(function (s) {
-          self.cfgVer = s.cfgVer; self.now = Date.now();
+          self.cfgVer = s.cfgVer; self.now = Date.now(); self.enabled = s.enabled !== false;
           self.devices = s.devices;
           if (!self.dev && s.devices.length) self.devId = s.devices[0].id;
           self.loaded = true; self.err = '';
@@ -274,6 +274,7 @@
         }
         api('/staff/dcmon/live.json?since=' + this.since).then(function (r) {
           self.err = '';
+          if (r.enabled === false) { self.enabled = false; self.wantRun = false; self.devices = []; return; }
           if (r.cfgVer !== self.cfgVer) self.loadState();
           r.devices.forEach(function (d) {
             var o = self.devices.find(function (x) { return x.id === d.id; });
@@ -341,6 +342,18 @@
           clearTimeout(self._nt); self._nt = setTimeout(function () { self.notice = ''; }, 10000);
         }).catch(function () {}).finally(function () { self.scanning = false; });
       },
+      // công tắc server DC Monitor
+      setServer: function (on) {
+        var self = this;
+        var go = function () {
+          self.post('/staff/dcmon-server', { on: on }).then(function () {
+            store.pts = {}; self.lv = {}; self.wantRun = false; self.poll();
+          }).catch(function () {});
+        };
+        if (on) return go();
+        uiConfirm('Tắt server DC Monitor? Đang đo sẽ bị ngắt, ESP không kết nối được cho tới khi bật lại.', { tone: 'danger', ok: 'Tắt' })
+          .then(function (yes) { if (yes) go(); });
+      },
       // 1 nút bắt đầu / dừng đo (nút BOOT trên ESP làm tương tự)
       toggleMeasure: function () {
         var self = this, on = !this.dev.measuring;
@@ -377,7 +390,7 @@
       ago: function (iso) { return window.timeAgo ? timeAgo(iso) : new Date(iso).toLocaleString('vi-VN'); },
       hmsOf: function (ms) { return hms(ms); },
       dt: function (iso) { return new Date(iso).toLocaleString('vi-VN'); },
-      logLabel: function (k) { return { connect: 'Kết nối', disconnect: 'Mất kết nối', config: 'Cấu hình', alarm: 'Cảnh báo', cmd: 'Lệnh', esp: 'ESP', session: 'Phiên đo', rec: 'Trình tự', ota: 'Firmware' }[k] || k; },
+      logLabel: function (k) { return { connect: 'Kết nối', disconnect: 'Mất kết nối', config: 'Cấu hình', alarm: 'Cảnh báo', cmd: 'Lệnh', esp: 'ESP', session: 'Phiên đo', rec: 'Trình tự', ota: 'Firmware', server: 'Server' }[k] || k; },
       logBadge: function (k) { return { connect: 'badge-green', disconnect: 'badge-red', alarm: 'badge-amber', config: 'badge-blue', cmd: 'badge-violet', rec: 'badge-blue', ota: 'badge-violet' }[k] || 'badge-gray'; },
 
       seriesFor: function (src) {

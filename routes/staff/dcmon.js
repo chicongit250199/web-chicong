@@ -63,6 +63,7 @@ api.post('/dcmon/record/:id/delete', managerOnly, h(req => dcmon.deleteRecord(re
 // cập nhật firmware: thân request = file .bin (application/octet-stream)
 api.post('/dcmon/:dev/firmware', managerOnly, express.raw({ type: 'application/octet-stream', limit: dcmon.FW_MAX + 1024 }),
   h(req => dcmon.updateFirmware(req.params.dev, req.body, req.user.full_name)));
+api.post('/dcmon-server', h(req => dcmon.setEnabled((req.body || {}).on, req.user.full_name)));
 api.get('/dcmon-token.json', managerOnly, h(() => ({ token: dcmon.token() })));
 api.post('/dcmon-token/rotate', managerOnly, h(() => ({ token: dcmon.rotateToken() })));
 

@@ -27,6 +27,8 @@
 // (requireRun); cấu hình được đẩy xuống lúc bắt đầu phiên đo. Kết nối nhàn rỗi chỉ để biết ESP đang bật và nhận lệnh start.
 // Đang đo mà ESP tắt nguồn / rớt WiFi: quá LOST_MS không có số đo -> cắt kết nối, báo trên chuông thông báo
 // (và trang hiện khung đỏ); ESP bật lại trong lúc trang còn mở thì tự đo tiếp.
+// Công tắc server (settings dcmon_enabled, mặc định bật): tắt = từ chối ESP kết nối (503), cắt các kết nối đang có,
+// không bộ đếm giờ nào chạy, API chỉ trả {enabled:false}. Dùng khi lâu không dùng tool.
 // Khi không có phiên đo: không ghi DB, không giữ số đo trong RAM; khi không có ESP nào nối: không chạy bộ đếm giờ nào.
 // Số đo: RAM giữ 10 phút gần nhất (biểu đồ trực tiếp); data/dcmon.db giữ trung bình/min/max mỗi 10 s trong 30 ngày.
 const fs = require('fs');
@@ -106,6 +108,26 @@ function log(dev, kind, message, user) {
 }
 function notify(message) {
   try { require('./events').notify('dcmon', message, '/staff/dcmon', 'DC Monitor', 'all'); } catch (e) { console.error('[dcmon] notify', e.message); }
+}
+
+// ---------- Công tắc server ----------
+const isEnabled = () => settings.get('dcmon_enabled') !== '0';
+
+async function setEnabled(on, user) {
+  on = !!on;
+  if (on === isEnabled()) return { ok: true, enabled: on };
+  settings.set({ dcmon_enabled: on ? '1' : '0' });
+  if (!on) {
+    for (const [dev, c] of [...conns]) {
+      if (c.running) await stopRun(dev, user, 'Ngắt kết nối (tắt server DC Monitor)').catch(() => {});
+      c.ws.close(4003, 'disabled');
+    }
+    resumeRun.clear(); resumeMeas.clear(); lostAt.clear();
+    stopBeat();
+    if (runTimer) { clearInterval(runTimer); runTimer = null; }
+  }
+  for (const d of q.devices.all()) log(d.id, 'server', on ? 'Bật server DC Monitor' : 'Tắt server DC Monitor', user); // nhật ký xem theo thiết bị
+  return { ok: true, enabled: on };
 }
 
 // ---------- Token ----------
@@ -385,6 +407,7 @@ function attach(server) {
     let u;
     try { u = new URL(req.url, 'http://x'); } catch { socket.destroy(); return; }
     if (u.pathname !== '/dcmon/ws') { socket.destroy(); return; }
+    if (!isEnabled()) { socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n'); return; }
     const t = u.searchParams.get('token') || String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     if (!tokenOk(t)) {
       socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
@@ -565,7 +588,9 @@ function deviceInfo(d) {
 }
 
 function state() {
+  if (!isEnabled()) return { enabled: false, cfgVer, devices: [] };
   return {
+    enabled: true,
     cfgVer,
     devices: q.devices.all().map(d => ({
       ...deviceInfo(d),
@@ -579,6 +604,7 @@ function state() {
 
 // số đo trực tiếp: điểm mới hơn `since` (ms) của mọi kênh
 function liveData(since) {
+  if (!isEnabled()) return { enabled: false, now: Date.now(), cfgVer, devices: [], pts: {} };
   since = Number(since) || 0;
   const now = Date.now();
   const devices = q.devices.all().map(d => {
@@ -902,7 +928,7 @@ function fwHandler(req, res) {
 }
 
 module.exports = {
-  attach, token, rotateToken, state, liveData, history, historyCsv, logs,
+  attach, token, rotateToken, isEnabled, setEnabled, state, liveData, history, historyCsv, logs,
   updateChannel, calibrate, forgetChannel, updateDevice, simpleCmd, startRun, stopRun, RANGES,
   measure, startRec, cancelRec, listRecords, getRecord, noteRecord, deleteRecord, updateFirmware, fwHandler, FW_MAX,
 };

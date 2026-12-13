@@ -2,7 +2,14 @@
 <%# DC Monitor: ESP32 + nhiều INA226 đo áp DC — số đo trực tiếp, lịch sử, cấu hình kênh. JS: public/js/dcmon.js %>
 <div x-data="dcmon(<%= JSON.stringify({ isManager, ranges }) %>)" x-init="init()" class="space-y-4">
   <div class="page-title flex flex-wrap items-center justify-between gap-2">
-    <h1><%- icon('zap', 'h-6 w-6 text-brand-600') %>DC Monitor</h1>
+    <h1 class="flex items-center gap-3"><%- icon('zap', 'h-6 w-6 text-brand-600') %>DC Monitor
+      <button type="button" role="switch" :aria-checked="enabled" @click="setServer(!enabled)" :disabled="busy" x-show="loaded" x-cloak
+              :title="enabled ? 'Tắt server DC Monitor (khi không dùng tool)' : 'Bật server DC Monitor'"
+              class="inline-flex items-center gap-2 rounded-full px-1 py-0.5 text-xs font-medium ring-1 ring-slate-200 dark:ring-slate-700">
+        <span class="relative h-5 w-9 rounded-full transition" :class="enabled ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'">
+          <span class="absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all" :class="enabled ? 'left-[18px]' : 'left-0.5'"></span></span>
+        <span class="pr-2" :class="enabled ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500'" x-text="enabled ? 'Server bật' : 'Server tắt'"></span>
+      </button></h1>
     <template x-if="dev">
       <div class="flex items-center gap-2 text-sm">
         <span class="inline-flex items-center gap-1.5 font-medium"
@@ -20,8 +27,15 @@
   <p x-show="notice" x-cloak class="rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-900" x-text="notice"></p>
   <p x-show="err" x-cloak class="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800 ring-1 ring-red-200 dark:bg-red-950 dark:text-red-200 dark:ring-red-900" x-text="err"></p>
 
+  <%# Server đang tắt %>
+  <div x-show="loaded && !enabled" x-cloak class="card space-y-3 py-8 text-center">
+    <p class="text-lg font-semibold">Server DC Monitor đang tắt</p>
+    <p class="text-sm text-slate-500">Web không nhận kết nối từ ESP và không chạy gì nền. Bật lại khi cần dùng tool đo áp.</p>
+    <button type="button" class="btn-primary" @click="setServer(true)" :disabled="busy"><%- icon('zap', 'h-4 w-4') %>Bật server DC Monitor</button>
+  </div>
+
   <%# Chưa có thiết bị nào kết nối %>
-  <div x-show="loaded && !dev" x-cloak class="card space-y-2 text-sm">
+  <div x-show="loaded && enabled && !dev" x-cloak class="card space-y-2 text-sm">
     <p class="font-semibold">Chưa có thiết bị nào kết nối.</p>
     <p class="text-slate-600 dark:text-slate-300">Nạp firmware DC Monitor cho ESP32, cấu hình WiFi, rồi trỏ tới
       <code class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs dark:bg-slate-800" x-text="wsUrl"></code>.
