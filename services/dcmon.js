@@ -4,12 +4,17 @@
 // ESP kết nối WebSocket:  ws://<web>:3000/dcmon/ws?token=<token>   (token: settings dcmon_token, hoặc .env DCMON_TOKEN)
 // Mỗi tin là 1 chuỗi JSON:
 //   ESP → web  {t:'hello', id, fw, iv, ch:[{a, n, en, g, o}]}   khi vừa kết nối (a = địa chỉ I2C, các module đang thấy)
-//              {t:'d', rssi, up, ch:[[a, v, ok], ...]}             số đo (v đã nhân gain + offset), chỉ gửi khi đang đo
+//              {t:'d', rssi, up, ch:[[a, v, ok, min, max], ...]}   số đo trung bình + thấp/cao nhất trong chu kỳ (đã nhân gain + offset)
+//              {t:'rec', st:'rec'|'timeout'|'cancel'}             ghi trình tự nguồn: đã kích / hết giờ chờ / đã hủy
+//              <khung nhị phân 'DR'>                                kết quả ghi trình tự nguồn (decodeRecord)
 //              {t:'ack', id, ok, err?}                             trả lời lệnh
 //              {t:'log', msg}                                      ghi nhật ký
 //   web → ESP  {t:'cmd', id, op:'config', iv, ch:[{a, n, en, g, o}]}   cấu hình đầy đủ (gửi sau hello và mỗi lần sửa)
 //              {t:'cmd', id, op:'start'} | {t:'cmd', id, op:'stop'}   bắt đầu / dừng đo và gửi số đo
 //              {t:'cmd', id, op:'reboot'} | {t:'cmd', id, op:'rescan'}  (rescan: ESP quét lại I2C rồi gửi hello mới)
+//              {t:'cmd', id, op:'rec', mode, thr, dur, wait}        ghi trình tự nguồn (mode 0 ngay, 1 chờ nguồn lên, 2 chờ tắt)
+//              {t:'cmd', id, op:'reccancel'}
+//              {t:'cmd', id, op:'ota', path}                         ESP tải firmware http://<web><path> rồi khởi động lại
 // Kênh lần đầu thấy: lấy gain/offset/tên ESP đang lưu; từ đó cấu hình trên web là chuẩn.
 //
 // Thiết bị chỉ bật khi cần dùng -> tắt/mất kết nối là bình thường: chỉ ghi nhật ký, không thông báo.
@@ -34,8 +39,14 @@ const BUCKET = 10;                // giây / điểm lưu DB
 const KEEP_DAYS = 30;
 const ALARM_COUNT = 3;            // số mẫu liên tiếp vượt ngưỡng mới báo / hết báo
 const IDLE_STOP_MS = 45 * 1000;   // đang đo mà không trang nào hỏi số đo quá 45 s -> tự ngắt
-const DEFAULT_IV = 500;
-const lostMs = iv => Math.max(3000, iv * 4); // đang đo mà quá chừng này không có số đo -> coi là mất kết nối           // chu kỳ gửi mặc định (ms)
+const DEFAULT_IV = 500;            // chu kỳ gửi mặc định (ms)
+const lostMs = iv => Math.max(3000, iv * 4); // đang đo mà quá chừng này không có số đo -> coi là mất kết nối
+const DIP_COOLDOWN_MS = 60 * 1000; // sụt áp chớp nhoáng: báo tối đa 1 lần / phút / kênh
+const REC_WAIT_MS = 30 * 1000;     // ghi trình tự nguồn: chờ bấm nút nguồn tối đa
+const REC_DURS = [1000, 2000, 5000, 10000];
+const FW_MAX = 0x1E0000;           // phân vùng app (min_spiffs.csv)
+const FW_DIR = path.join(path.dirname(config.dbPath), 'dcmon-fw');
+const FW_RE = /DCMON-FW:([0-9A-Za-z.\-]{1,20})/;
 const COLOR_RE = /^#[0-9a-f]{6}$/i;
 const ADDR_MIN = 0x40, ADDR_MAX = 0x4f;
 
@@ -49,12 +60,21 @@ sdb.exec(`CREATE TABLE IF NOT EXISTS samples (
   dev TEXT NOT NULL, addr INTEGER NOT NULL, ts INTEGER NOT NULL,
   avg REAL NOT NULL, min REAL NOT NULL, max REAL NOT NULL, n INTEGER NOT NULL,
   PRIMARY KEY (dev, addr, ts)) WITHOUT ROWID`);
+sdb.exec(`CREATE TABLE IF NOT EXISTS records (
+  id INTEGER PRIMARY KEY, dev TEXT NOT NULL, created_at INTEGER NOT NULL, user_name TEXT,
+  mode INTEGER NOT NULL, thr REAL, dur_ms INTEGER, chans TEXT NOT NULL, data BLOB NOT NULL, note TEXT)`);
 const sq = {
   // gửi bù có thể rơi vào ô 10 s đã có -> gộp
   put: sdb.prepare(`INSERT INTO samples (dev, addr, ts, avg, min, max, n) VALUES (?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(dev, addr, ts) DO UPDATE SET avg = (avg * n + excluded.avg * excluded.n) / (n + excluded.n),
     min = MIN(min, excluded.min), max = MAX(max, excluded.max), n = n + excluded.n`),
   prune: sdb.prepare('DELETE FROM samples WHERE ts < ?'),
+  addRec: sdb.prepare('INSERT INTO records (dev, created_at, user_name, mode, thr, dur_ms, chans, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
+  recs: sdb.prepare('SELECT id, dev, created_at, user_name, mode, thr, dur_ms, chans, note, length(data) AS size FROM records WHERE dev = ? ORDER BY id DESC LIMIT 50'),
+  rec: sdb.prepare('SELECT * FROM records WHERE id = ?'),
+  noteRec: sdb.prepare('UPDATE records SET note = ? WHERE id = ?'),
+  delRec: sdb.prepare('DELETE FROM records WHERE id = ?'),
+  pruneRec: sdb.prepare('DELETE FROM records WHERE id NOT IN (SELECT id FROM records ORDER BY id DESC LIMIT 500)'),
 };
 
 // ---------- DB chính: thiết bị, kênh, nhật ký ----------
@@ -110,6 +130,8 @@ const live = new Map();    // `${dev}:${addr}` -> { pts: [[ms, v]], last: {v, ok
 const viewAt = new Map();  // devId -> lần cuối trang web hỏi số đo (ms) — còn người xem thì giữ phiên đo
 const resumeRun = new Set(); // ESP rớt mạng giữa phiên đo -> nối lại thì tự đo tiếp nếu trang vẫn mở
 const lostAt = new Map();    // devId -> lúc mất kết nối giữa phiên đo (ms) — trang hiện khung báo đỏ
+const otaPending = new Map(); // devId -> { from, to, at } đang cập nhật firmware (ESP sẽ khởi động lại)
+const recLast = new Map();   // devId -> { st:'done'|'timeout'|'cancel'|'lost', id?, at } kết quả lần ghi gần nhất
 let cfgVer = 1;            // đổi mỗi lần cấu hình đổi -> trang web tải lại cấu hình
 let cmdSeq = 0;
 
@@ -149,16 +171,17 @@ function flushAcc(dev, a, acc) {
   try { sq.put.run(dev, a, acc.b, round(acc.sum / acc.n), round(acc.min), round(acc.max), acc.n); } catch (e) { console.error('[dcmon] save', e.message); }
 }
 
-function addSample(dev, a, v, ok, ms) {
+// mn/mx: thấp / cao nhất ESP đọc được trong chu kỳ (firmware cũ không có -> = v)
+function addSample(dev, a, v, ok, ms, mn = v, mx = v) {
   const l = liveOf(dev, a);
-  l.last = { v, ok, ms };
+  l.last = { v, ok, ms, mn, mx };
   if (!ok) return;
-  l.pts.push([ms, v]);
+  l.pts.push([ms, v, mn, mx]);
   while (l.pts.length && l.pts[0][0] < ms - LIVE_MS) l.pts.shift();
   const b = Math.floor(ms / 1000 / BUCKET) * BUCKET;
   if (l.acc && l.acc.b !== b) { flushAcc(dev, a, l.acc); l.acc = null; }
-  if (!l.acc) l.acc = { b, sum: 0, n: 0, min: v, max: v };
-  l.acc.sum += v; l.acc.n++; l.acc.min = Math.min(l.acc.min, v); l.acc.max = Math.max(l.acc.max, v);
+  if (!l.acc) l.acc = { b, sum: 0, n: 0, min: mn, max: mx };
+  l.acc.sum += v; l.acc.n++; l.acc.min = Math.min(l.acc.min, mn); l.acc.max = Math.max(l.acc.max, mx);
 }
 
 // kết thúc phiên đo của 1 thiết bị: lưu nốt ô 10 s đang gộp, bỏ số đo trong RAM, xóa trạng thái cảnh báo
@@ -168,6 +191,24 @@ function endLive(dev) {
     flushAcc(dev, Number(k.slice(dev.length + 1)), l.acc);
     live.delete(k);
   }
+}
+
+// sụt / vọt áp chớp nhoáng: trung bình vẫn trong ngưỡng nhưng min/max trong chu kỳ vượt ngưỡng
+function checkSpike(dev, c, v, mn, mx) {
+  const l = liveOf(dev, c.addr);
+  if (l.alarm.state !== 'ok') return;
+  let msg = null;
+  if (c.alarm_min != null && mn < c.alarm_min && v >= c.alarm_min) msg = `sụt chớp nhoáng xuống ${mn.toFixed(3)} V (ngưỡng ${c.alarm_min} V)`;
+  else if (c.alarm_max != null && mx > c.alarm_max && v <= c.alarm_max) msg = `vọt chớp nhoáng lên ${mx.toFixed(3)} V (ngưỡng ${c.alarm_max} V)`;
+  if (!msg) return;
+  l.spikes = (l.spikes || 0) + 1;
+  const now = Date.now();
+  if (now - (l.spikeAt || 0) < DIP_COOLDOWN_MS) return;
+  l.spikeAt = now;
+  const d = q.device.get(dev);
+  msg = `${d ? d.name + ' · ' : ''}${chName(c)} ${msg}`;
+  log(dev, 'alarm', msg);
+  notify(msg);
 }
 
 function checkAlarm(dev, c, v, ok) {
@@ -204,8 +245,11 @@ function onData(dev, m) {
     if (!(a >= ADDR_MIN && a <= ADDR_MAX)) continue;
     const ch = cfg.get(a);
     if (!ch || !ch.enabled) continue;
-    addSample(dev, a, ok ? round(v) : 0, ok, now);
+    let mn = Number(row[3]), mx = Number(row[4]);
+    if (!ok || !Number.isFinite(mn) || !Number.isFinite(mx)) { mn = v; mx = v; }
+    addSample(dev, a, ok ? round(v) : 0, ok, now, ok ? round(Math.min(mn, v)) : 0, ok ? round(Math.max(mx, v)) : 0);
     checkAlarm(dev, ch, v, ok);
+    if (ok) checkSpike(dev, ch, v, mn, mx);
   }
 }
 
@@ -269,6 +313,12 @@ function onHello(ws, ip, m) {
   startBeat();
   const found = (m.ch || []).map(c => hex(c.a)).join(', ') || 'không có';
   log(dev, 'connect', `Kết nối từ ${ip} (fw ${m.fw || '?'}), module: ${found}`);
+  const ota = otaPending.get(dev);
+  if (ota && !(old && old.ws === ws)) {
+    otaPending.delete(dev);
+    if (m.fw === ota.to) log(dev, 'ota', `Cập nhật firmware thành công: ${ota.from || '?'} → ${ota.to}`, ota.user);
+    else log(dev, 'ota', `Cập nhật firmware KHÔNG thành công — ESP vẫn chạy ${m.fw || '?'} (muốn ${ota.to})`, ota.user);
+  }
   const resume = resumeRun.delete(dev) && Date.now() - (viewAt.get(dev) || 0) < IDLE_STOP_MS;
   if (old && old.ws === ws && old.running) pushConfig(dev).catch(e => log(dev, 'config', 'Gửi cấu hình lỗi: ' + e.message)); // quét lại giữa phiên
   else if (resume) {
@@ -301,7 +351,10 @@ function attach(server) {
     ws.alive = true;
     ws.on('pong', () => { ws.alive = true; });
     ws.on('message', (buf, isBinary) => {
-      if (isBinary) return;
+      if (isBinary) {
+        if (dev && conns.get(dev)?.ws === ws) { ws.alive = true; onRecData(dev, buf); }
+        return;
+      }
       let m;
       try { m = JSON.parse(buf.toString()); } catch { return; }
       if (!m || typeof m !== 'object') return;
@@ -311,8 +364,9 @@ function attach(server) {
       if (m.t === 'd') onData(dev, m);
       else if (m.t === 'ack') {
         const p = conns.get(dev).pending.get(m.id);
-        if (p) { clearTimeout(p.timer); conns.get(dev).pending.delete(m.id); p.resolve({ ok: m.ok !== false, err: m.err }); }
+        if (p) { clearTimeout(p.timer); conns.get(dev).pending.delete(m.id); p.resolve({ ...m, ok: m.ok !== false, err: m.err }); }
       } else if (m.t === 'log') log(dev, 'esp', String(m.msg || ''));
+      else if (m.t === 'rec') onRecStatus(dev, m);
     });
     ws.on('close', (code) => {
       if (!dev) return;
@@ -323,7 +377,11 @@ function attach(server) {
       endLive(dev);
       q.seen.run(new Date().toISOString(), dev);
       log(dev, 'disconnect', `Mất kết nối (mã ${code})`);
-      if (c.running) {
+      if (c.rec) { recLast.set(dev, { st: 'lost', at: Date.now() }); c.rec = null; }
+      const ota = otaPending.get(dev);
+      if (ota) { // đang cập nhật firmware: ESP tự ngắt để tải file rồi khởi động lại — không phải sự cố
+        if (c.running && Date.now() - (viewAt.get(dev) || 0) < IDLE_STOP_MS) resumeRun.add(dev);
+      } else if (c.running) {
         prune(); resumeRun.add(dev); lostAt.set(dev, Date.now());
         const d = q.device.get(dev);
         notify(`${d ? d.name : dev}: mất kết nối khi đang đo — ESP tắt nguồn hoặc rớt WiFi`);
@@ -377,6 +435,13 @@ function syncRunTimer() {
       const now = Date.now();
       for (const [dev, c] of conns) {
         if (!c.running) continue;
+        if (c.rec) { // đang ghi trình tự nguồn: ESP không gửi số đo thường
+          if (now < c.rec.deadline) continue;
+          log(dev, 'rec', 'Ghi trình tự nguồn: ESP không gửi kết quả');
+          recLast.set(dev, { st: 'lost', at: now }); c.rec = null; c.lastData = now;
+          continue;
+        }
+        if (otaPending.has(dev)) continue;
         const d = q.device.get(dev);
         if (now - (c.lastData || c.runSince) > lostMs(d ? d.interval_ms : DEFAULT_IV)) {
           log(dev, 'esp', `Không nhận được số đo ${Math.round((now - (c.lastData || c.runSince)) / 1000)} s`);
@@ -421,6 +486,7 @@ async function stopRun(dev, user, reason) {
     if (wasLost) log(dev, 'session', 'Bỏ chờ đo tiếp', user);
     return { ok: true };
   }
+  if (c.rec) { recLast.set(dev, { st: 'cancel', at: Date.now() }); c.rec = null; } // ESP tự hủy ghi khi nhận stop
   c.running = false; c.runSince = null;
   syncRunTimer();
   endLive(dev);
@@ -437,6 +503,9 @@ function deviceInfo(d) {
     id: d.id, name: d.name, fw: d.fw, ip: c ? c.ip : d.ip, interval_ms: d.interval_ms, last_seen: d.last_seen,
     online: !!c, running: !!(c && c.running), run_since: c ? c.runSince : null, since: c ? c.since : null,
     lost_at: resumeRun.has(d.id) ? lostAt.get(d.id) || null : null,
+    ota: otaPending.get(d.id) || null,
+    rec: c && c.rec ? { st: c.rec.st, at: c.rec.at, mode: c.rec.mode, wait: c.rec.wait, dur: c.rec.dur, trig_at: c.rec.trigAt || null } : null,
+    rec_last: recLast.get(d.id) || null,
     rssi: c ? c.rssi : null, up: c ? c.up : null,
     last_data: c && c.lastData ? c.lastData : null,
   };
@@ -465,7 +534,7 @@ function liveData(since) {
     info.ch = [...chans(d.id).values()].map(c => {
       const l = live.get(key(d.id, c.addr));
       const fresh = l && l.last && info.online && now - l.last.ms < Math.max(5000, d.interval_ms * 3);
-      return { addr: c.addr, v: fresh ? l.last.v : null, ok: fresh ? l.last.ok : null, alarm: l ? l.alarm.state : 'ok' };
+      return { addr: c.addr, v: fresh ? l.last.v : null, ok: fresh ? l.last.ok : null, alarm: l ? l.alarm.state : 'ok', spikes: l ? l.spikes || 0 : 0 };
     });
     return info;
   });
@@ -508,7 +577,10 @@ const logs = (dev, limit = 100) => q.logs.all(dev, Math.min(Number(limit) || 100
 
 // ---------- Sửa cấu hình (chỉ khi đang Kết nối) ----------
 function requireRun(dev) {
-  if (!conns.get(dev)?.running) throw httpErr('Bấm Kết nối trước khi điều khiển thiết bị', 409);
+  const c = conns.get(dev);
+  if (!c || !c.running) throw httpErr('Bấm Kết nối trước khi điều khiển thiết bị', 409);
+  if (c.rec) throw httpErr('Đang ghi trình tự nguồn — chờ xong hoặc bấm Hủy', 409);
+  if (otaPending.has(dev)) throw httpErr('Đang cập nhật firmware', 409);
 }
 
 function num(v, { min, max, allowNull } = {}) {
@@ -609,7 +681,169 @@ async function simpleCmd(dev, op, user) {
   return command(dev, op, {});
 }
 
+// ---------- Ghi trình tự nguồn ----------
+// Khung nhị phân từ ESP (little-endian):
+//   'D' 'R' ver(1) n | u32 số mẫu | i32 mẫu kích (-1: không) | u32 chu kỳ µs
+//   n × { u8 addr, 3 byte trống, f32 gain, f32 offset }
+//   số mẫu × { u32 thời điểm µs, n × u16 giá trị thô thanh ghi bus (0xFFFF = đọc lỗi) }
+function decodeRecord(buf) {
+  if (buf.length < 16 || buf[0] !== 0x44 || buf[1] !== 0x52 || buf[2] !== 1) throw new Error('Khung ghi không hợp lệ');
+  const n = buf[3], count = buf.readUInt32LE(4), trig = buf.readInt32LE(8), periodUs = buf.readUInt32LE(12);
+  const hlen = 16 + 12 * n, stride = 4 + 2 * n;
+  if (!n || buf.length < hlen + count * stride) throw new Error('Khung ghi thiếu dữ liệu');
+  const chs = [];
+  for (let j = 0; j < n; j++) {
+    const o = 16 + 12 * j;
+    chs.push({ addr: buf[o], gain: buf.readFloatLE(o + 4), offset: buf.readFloatLE(o + 8) });
+  }
+  const t0 = count ? buf.readUInt32LE(hlen + (trig >= 0 ? trig : 0) * stride) : 0;
+  const t = new Array(count);
+  const v = chs.map(() => new Array(count));
+  for (let k = 0; k < count; k++) {
+    const o = hlen + k * stride;
+    t[k] = round(((buf.readUInt32LE(o) - t0) | 0) / 1000, 2); // ms so với lúc kích (âm = trước kích)
+    for (let j = 0; j < n; j++) {
+      const raw = buf.readUInt16LE(o + 4 + 2 * j);
+      if (raw === 0xffff) { v[j][k] = null; continue; }
+      let x = raw * 0.00125 * chs[j].gain + chs[j].offset;
+      if (Math.abs(x) < 0.02) x = 0;
+      v[j][k] = round(x, 3);
+    }
+  }
+  return { n, count, trig, periodUs, chs, t, v };
+}
+
+function onRecStatus(dev, m) {
+  const c = conns.get(dev);
+  if (!c || !c.rec) return;
+  if (m.st === 'rec') { c.rec.st = 'rec'; c.rec.trigAt = Date.now(); return; }
+  const st = m.st === 'timeout' ? 'timeout' : 'cancel';
+  recLast.set(dev, { st, at: Date.now() });
+  log(dev, 'rec', st === 'timeout' ? `Ghi trình tự nguồn: hết ${REC_WAIT_MS / 1000} s không thấy nguồn ${c.rec.mode === 2 ? 'tắt' : 'lên'}` : 'Ghi trình tự nguồn: đã hủy', c.rec.user);
+  c.rec = null; c.lastData = Date.now();
+}
+
+function onRecData(dev, buf) {
+  const c = conns.get(dev);
+  const r = c && c.rec;
+  if (c) { c.rec = null; c.lastData = Date.now(); }
+  let dec;
+  try { dec = decodeRecord(buf); } catch (e) { log(dev, 'rec', 'Ghi trình tự nguồn lỗi: ' + e.message); return; }
+  const cfg = chans(dev);
+  const meta = dec.chs.map(x => { const ch = cfg.get(x.addr); return { addr: x.addr, name: ch ? chName(ch) : hex(x.addr), color: ch ? ch.color : null }; });
+  const info = sq.addRec.run(dev, Date.now(), r ? r.user : null, r ? r.mode : 0, r ? r.thr : null, r ? r.dur : null, JSON.stringify(meta), buf);
+  try { sq.pruneRec.run(); } catch { /* bỏ qua */ }
+  const id = Number(info.lastInsertRowid);
+  recLast.set(dev, { st: 'done', id, at: Date.now() });
+  log(dev, 'rec', `Ghi trình tự nguồn #${id}: ${dec.count} mẫu, ${dec.n} kênh, mỗi ${dec.periodUs / 1000} ms`, r ? r.user : null);
+}
+
+async function startRec(dev, opt, user) {
+  requireRun(dev);
+  const c = conns.get(dev);
+  if (c.rec) throw httpErr('Đang ghi — chờ xong hoặc bấm Hủy', 409);
+  if (otaPending.has(dev)) throw httpErr('Đang cập nhật firmware', 409);
+  const mode = [0, 1, 2].includes(Number(opt.mode)) ? Number(opt.mode) : 1;
+  const thr = num(opt.thr ?? 0.5, { min: 0.05, max: 30 });
+  const dur = REC_DURS.includes(Number(opt.dur)) ? Number(opt.dur) : 2000;
+  const r = await command(dev, 'rec', { mode, thr, dur, wait: REC_WAIT_MS });
+  if (!r.ok) throw httpErr('ESP báo lỗi: ' + (r.err || 'không rõ'), 502);
+  const now = Date.now();
+  c.rec = { st: 'armed', at: now, mode, thr, dur, wait: REC_WAIT_MS, user, deadline: now + REC_WAIT_MS + dur + 20000 };
+  recLast.delete(dev);
+  const what = mode === 0 ? 'ghi ngay' : mode === 1 ? `chờ nguồn lên (> ${thr} V)` : `chờ nguồn tắt (< ${thr} V)`;
+  log(dev, 'rec', `Ghi trình tự nguồn: ${what}, ${dur / 1000} s, ${r.n} kênh, mỗi ${r.pms} ms`, user);
+  return { ok: true, cap: r.cap, pms: r.pms };
+}
+
+async function cancelRec(dev, user) {
+  const c = conns.get(dev);
+  if (!c || !c.rec) return { ok: true };
+  await command(dev, 'reccancel', {}).catch(() => {});
+  return { ok: true };
+}
+
+function listRecords(dev) {
+  return sq.recs.all(dev).map(r => ({ ...r, chans: JSON.parse(r.chans) }));
+}
+
+function getRecord(id) {
+  const r = sq.rec.get(Number(id));
+  if (!r) throw httpErr('Không tìm thấy bản ghi', 404);
+  const dec = decodeRecord(r.data);
+  const meta = JSON.parse(r.chans);
+  return {
+    id: r.id, dev: r.dev, created_at: r.created_at, user_name: r.user_name, mode: r.mode, thr: r.thr, dur_ms: r.dur_ms, note: r.note,
+    period_ms: dec.periodUs / 1000, trig: dec.trig, t: dec.t,
+    ch: dec.chs.map((x, j) => ({ addr: x.addr, hex: hex(x.addr), name: (meta[j] && meta[j].name) || hex(x.addr), color: (meta[j] && meta[j].color) || null, v: dec.v[j] })),
+  };
+}
+
+function noteRecord(id, note) {
+  if (!sq.rec.get(Number(id))) throw httpErr('Không tìm thấy bản ghi', 404);
+  sq.noteRec.run(String(note || '').trim().slice(0, 200) || null, Number(id));
+  return { ok: true };
+}
+
+function deleteRecord(id, user) {
+  const r = sq.rec.get(Number(id));
+  if (!r) throw httpErr('Không tìm thấy bản ghi', 404);
+  sq.delRec.run(r.id);
+  log(r.dev, 'rec', `Xóa bản ghi trình tự nguồn #${r.id}`, user);
+  return { ok: true };
+}
+
+// ---------- Cập nhật firmware qua WiFi ----------
+// Quản lý tải file .bin lên -> web lưu data/dcmon-fw/, gửi lệnh ota -> ESP tải về qua fwHandler (cần token) rồi khởi động lại.
+function fwInfo(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 1024) throw httpErr('Chưa chọn file firmware (.bin)');
+  if (buf[0] !== 0xe9) throw httpErr('Không phải file firmware ESP32 (.bin của PlatformIO: .pio/build/esp32dev/firmware.bin)');
+  if (buf.length > FW_MAX) throw httpErr(`File quá lớn (${Math.round(buf.length / 1024)} KB, tối đa ${FW_MAX / 1024} KB)`);
+  const m = FW_RE.exec(buf.toString('latin1'));
+  if (!m) throw httpErr('File không phải firmware DC Monitor (không thấy DCMON-FW:<phiên bản>)');
+  return { version: m[1], size: buf.length, md5: crypto.createHash('md5').update(buf).digest('hex') };
+}
+
+async function updateFirmware(dev, buf, user) {
+  requireRun(dev);
+  const c = conns.get(dev);
+  if (c.rec) throw httpErr('Đang ghi trình tự nguồn — chờ xong đã', 409);
+  if (otaPending.has(dev)) throw httpErr('Đang cập nhật firmware', 409);
+  const info = fwInfo(buf);
+  fs.mkdirSync(FW_DIR, { recursive: true });
+  const file = `fw-${info.version.replace(/[^\w.-]/g, '')}-${info.md5.slice(0, 8)}.bin`;
+  fs.writeFileSync(path.join(FW_DIR, file), buf);
+  // giữ 3 file gần nhất
+  const files = fs.readdirSync(FW_DIR).filter(f => f.endsWith('.bin'))
+    .map(f => ({ f, t: fs.statSync(path.join(FW_DIR, f)).mtimeMs })).sort((a, b) => b.t - a.t);
+  for (const x of files.slice(3)) fs.rmSync(path.join(FW_DIR, x.f), { force: true });
+  const d = q.device.get(dev);
+  const from = d ? d.fw : null;
+  const r = await command(dev, 'ota', { path: `/dcmon/fw/${file}?token=${encodeURIComponent(token())}` });
+  if (!r.ok) throw httpErr('ESP báo lỗi: ' + (r.err || 'không rõ'), 502);
+  otaPending.set(dev, { from, to: info.version, at: Date.now(), user });
+  setTimeout(() => { // quá 3 phút chưa thấy ESP quay lại
+    const o = otaPending.get(dev);
+    if (o && Date.now() - o.at >= 175000) { otaPending.delete(dev); log(dev, 'ota', `Cập nhật firmware ${o.to}: ESP không kết nối lại sau 3 phút`, user); }
+  }, 180000).unref();
+  log(dev, 'ota', `Cập nhật firmware ${from || '?'} → ${info.version} (${Math.round(info.size / 1024)} KB)`, user);
+  return { ok: true, version: info.version, from };
+}
+
+// GET /dcmon/fw/:file?token= — ESP tải firmware (không qua đăng nhập, cần token thiết bị)
+function fwHandler(req, res) {
+  if (!tokenOk(req.query.token)) return res.status(401).end();
+  const f = String(req.params.file || '');
+  if (!/^fw-[\w.-]+\.bin$/.test(f)) return res.status(404).end();
+  const p = path.join(FW_DIR, f);
+  let buf;
+  try { buf = fs.readFileSync(p); } catch { return res.status(404).end(); }
+  res.set({ 'Content-Type': 'application/octet-stream', 'Content-Length': buf.length, 'x-MD5': crypto.createHash('md5').update(buf).digest('hex'), 'Cache-Control': 'no-store' });
+  res.end(buf);
+}
+
 module.exports = {
   attach, token, rotateToken, state, liveData, history, historyCsv, logs,
   updateChannel, calibrate, forgetChannel, updateDevice, simpleCmd, startRun, stopRun, RANGES,
+  startRec, cancelRec, listRecords, getRecord, noteRecord, deleteRecord, updateFirmware, fwHandler, FW_MAX,
 };

@@ -141,14 +141,65 @@
     return out;
   }
 
+  function median(a) {
+    a = a.filter(function (x) { return x != null; }).sort(function (x, y) { return x - y; });
+    return a.length ? a[Math.floor(a.length / 2)] : null;
+  }
+  function msText(t) { return Math.abs(t) >= 1000 ? (t / 1000).toFixed(2) + ' s' : Math.round(t) + ' ms'; }
+
+  // Phân tích bản ghi trình tự nguồn: mỗi kênh lên (90% mức ổn định) lúc nào, lên mất bao lâu, có sụt / vọt / không lên
+  // mode 2 (chờ nguồn tắt): xem kênh nào xuống dưới 10% mức ban đầu lúc nào
+  var UP_MIN = 0.3; // dưới 0.3 V coi như không có nguồn
+  function analyze(rec) {
+    var t = rec.t, n = t.length;
+    var rows = rec.ch.map(function (c) {
+      var v = c.v, k, r = { addr: c.addr, name: c.name, hex: c.hex, color: c.color, notes: [] };
+      var head = median(v.slice(0, Math.max(3, Math.floor(n * 0.05))));
+      var tail = median(v.slice(Math.floor(n * 0.95)));
+      var max = -Infinity;
+      v.forEach(function (x) { if (x != null && x > max) max = x; });
+      r.initial = head; r.final = tail; r.max = max;
+      if (rec.mode === 2) {
+        if (head == null || head < UP_MIN) { r.state = 'none'; r.notes.push('không có nguồn từ đầu'); return r; }
+        for (k = 0; k < n; k++) if (v[k] != null && t[k] >= 0 && v[k] <= head * 0.1) break;
+        if (k < n) { r.state = 'event'; r.at = t[k]; } else { r.state = 'stay'; r.notes.push('vẫn còn (' + tail.toFixed(2) + ' V)'); }
+        return r;
+      }
+      if (tail == null || tail < UP_MIN) { r.state = 'none'; r.notes.push(max >= UP_MIN ? 'lên rồi mất (đỉnh ' + max.toFixed(2) + ' V)' : 'không lên'); return r; }
+      if (head != null && head >= tail * 0.9) { r.state = 'before'; r.notes.push('có sẵn trước lúc kích'); }
+      var k10 = -1, k90 = -1;
+      for (k = 0; k < n; k++) {
+        if (v[k] == null) continue;
+        if (k10 < 0 && v[k] >= tail * 0.1) k10 = k;
+        if (v[k] >= tail * 0.9) { k90 = k; break; }
+      }
+      if (k90 >= 0 && r.state !== 'before') { r.state = 'event'; r.at = t[k90]; r.rise = k10 >= 0 ? t[k90] - t[k10] : 0; }
+      if (k90 >= 0) { // sụt sau khi đã lên
+        var mn = Infinity, tm = null;
+        for (k = k90; k < n; k++) if (v[k] != null && v[k] < mn) { mn = v[k]; tm = t[k]; }
+        if (mn < tail * 0.85) r.notes.push('sụt xuống ' + mn.toFixed(2) + ' V lúc ' + msText(tm));
+      }
+      if (max > tail * 1.1 && max - tail > 0.1) r.notes.push('vọt lên ' + max.toFixed(2) + ' V');
+      return r;
+    });
+    var ev = rows.filter(function (r) { return r.state === 'event'; }).sort(function (a, b) { return a.at - b.at; });
+    ev.forEach(function (r, i) { r.order = i + 1; r.gap = i ? r.at - ev[i - 1].at : null; });
+    var rank = { before: 0, event: 1, stay: 2, none: 3 };
+    return rows.sort(function (a, b) { return rank[a.state] - rank[b.state] || (a.at || 0) - (b.at || 0); });
+  }
+
   window.dcmon = function (cfg) {
-    var store = { pts: {} }; // điểm biểu đồ để ngoài Alpine (không bọc proxy, đỡ tốn CPU)
+    var store = { pts: {}, mm: {}, rec: null }; // điểm biểu đồ, min/max, bản ghi: để ngoài Alpine (không bọc proxy, đỡ tốn CPU)
     return {
       cfg: cfg, loaded: false, err: '', busy: false,
       devices: [], devId: '', cfgVer: 0, tab: 'live',
       lv: {}, since: 0, liveWin: 5, wantRun: false, probe: PROBE, now: Date.now(), hidden: {}, hoverX: null, hoverOn: null,
       range: '6h', hist: null, logs: [],
       ed: null, edDev: null, edErr: '', calRef: '', token: '',
+      mm: {},                                   // thấp / cao nhất mỗi kênh từ lúc kết nối (hoặc bấm Đặt lại)
+      seq: { mode: 1, thr: '0.5', dur: 2000 },  // cài đặt ghi trình tự nguồn
+      recs: [], recInfo: null, recRows: [], recNote: '', seenRec: null,
+      fw: null, fwErr: '',
       get dev() { var id = this.devId; return this.devices.find(function (d) { return d.id === id; }) || null; },
       // chưa bấm Kết nối = không điều khiển gì được (server cũng chặn)
       get canCtl() { return !!(this.dev && this.dev.running); },
@@ -157,13 +208,13 @@
       init: function () {
         var self = this;
         var t = (location.hash || '').slice(1);
-        if (['live', 'history', 'log'].indexOf(t) >= 0) this.tab = t;
+        if (['live', 'seq', 'history', 'log'].indexOf(t) >= 0) this.tab = t;
         this.loadState().then(function () {
           if (self.dev && self.dev.running) self.wantRun = true; // người khác đang đo: xem chung
           self.poll();
           if (self.tab !== 'live') self.setTab(self.tab);
         });
-        window.addEventListener('resize', function () { self.drawLive(); self.drawHistory(); });
+        window.addEventListener('resize', function () { self.drawLive(); self.drawHistory(); self.drawRec(); });
         document.addEventListener('visibilitychange', function () { if (!document.hidden) self.poll(); });
       },
       loadState: function () {
@@ -193,11 +244,14 @@
           r.devices.forEach(function (d) {
             var o = self.devices.find(function (x) { return x.id === d.id; });
             if (!o) return;
-            ['online', 'running', 'run_since', 'ip', 'rssi', 'up', 'last_seen', 'fw', 'since'].forEach(function (k) { o[k] = d[k]; });
+            ['online', 'running', 'run_since', 'ip', 'rssi', 'up', 'last_seen', 'fw', 'since', 'lost_at', 'ota', 'rec', 'rec_last'].forEach(function (k) { o[k] = d[k]; });
             d.ch.forEach(function (c) { self.lv[d.id + ':' + c.addr] = c; });
           });
           var cut = r.now - 10 * 60 * 1000;
           Object.keys(r.pts).forEach(function (k) {
+            var m = store.mm[k] || (store.mm[k] = { mn: Infinity, mx: -Infinity });
+            r.pts[k].forEach(function (p) { if (p[2] < m.mn) m.mn = p[2]; if (p[3] > m.mx) m.mx = p[3]; });
+            self.mm[k] = { mn: m.mn, mx: m.mx };
             var a = (store.pts[k] || []).concat(r.pts[k]);
             while (a.length && a[0][0] < cut) a.shift();
             store.pts[k] = a;
@@ -207,6 +261,7 @@
           if (self.dev && self.dev.online && !self.dev.running && !self.busy) self.wantRun = false;
           self.lv = Object.assign({}, self.lv);
           if (self.tab === 'live') self.drawLive();
+          self.checkRecDone();
         }).catch(function (e) { self.err = 'Mất kết nối máy chủ: ' + e.message; })
           .finally(function () { self._t = setTimeout(function () { self.poll(); }, POLL_MS); });
       },
@@ -217,6 +272,7 @@
         var self = this;
         if (t === 'history') this.loadHistory();
         if (t === 'log') this.loadLog();
+        if (t === 'seq') { this.loadRecs(); this.$nextTick(function () { self.drawRec(); }); }
         if (t === 'live') this.$nextTick(function () { self.drawLive(); });
       },
 
@@ -226,7 +282,7 @@
       connect: function () {
         var self = this;
         this.post('/staff/dcmon/' + encodeURIComponent(this.dev.id) + '/start').then(function () {
-          store.pts = {}; self.since = 0; self.wantRun = true; self.poll();
+          store.pts = {}; store.mm = {}; self.mm = {}; self.since = 0; self.wantRun = true; self.poll();
         }).catch(function () {});
       },
       disconnect: function () {
@@ -236,6 +292,8 @@
         }).catch(function () {});
       },
       liveOf: function (c) { return (this.dev && this.lv[this.dev.id + ':' + c.addr]) || {}; },
+      mmOf: function (c) { var m = this.dev && this.mm[this.dev.id + ':' + c.addr]; return m && m.mn !== Infinity ? m : null; },
+      resetMinMax: function () { store.mm = {}; this.mm = {}; },
       alarmOf: function (c) { return c.enabled ? (this.liveOf(c).alarm || 'ok') : 'ok'; },
       valueText: function (c) {
         if (!c.enabled) return 'TẮT';
@@ -255,8 +313,8 @@
       ago: function (iso) { return window.timeAgo ? timeAgo(iso) : new Date(iso).toLocaleString('vi-VN'); },
       hmsOf: function (ms) { return hms(ms); },
       dt: function (iso) { return new Date(iso).toLocaleString('vi-VN'); },
-      logLabel: function (k) { return { connect: 'Kết nối', disconnect: 'Mất kết nối', config: 'Cấu hình', alarm: 'Cảnh báo', cmd: 'Lệnh', esp: 'ESP' }[k] || k; },
-      logBadge: function (k) { return { connect: 'badge-green', disconnect: 'badge-red', alarm: 'badge-amber', config: 'badge-blue', cmd: 'badge-violet' }[k] || 'badge-gray'; },
+      logLabel: function (k) { return { connect: 'Kết nối', disconnect: 'Mất kết nối', config: 'Cấu hình', alarm: 'Cảnh báo', cmd: 'Lệnh', esp: 'ESP', session: 'Phiên đo', rec: 'Trình tự', ota: 'Firmware' }[k] || k; },
+      logBadge: function (k) { return { connect: 'badge-green', disconnect: 'badge-red', alarm: 'badge-amber', config: 'badge-blue', cmd: 'badge-violet', rec: 'badge-blue', ota: 'badge-violet' }[k] || 'badge-gray'; },
 
       seriesFor: function (src) {
         var self = this, d = this.dev;
@@ -287,12 +345,112 @@
       hover: function (e, which) {
         var r = e.target.getBoundingClientRect();
         this.hoverX = e.clientX - r.left; this.hoverOn = which;
-        which === 'live' ? this.drawLive() : this.drawHistory();
+        which === 'live' ? this.drawLive() : which === 'rec' ? this.drawRec() : this.drawHistory();
       },
       loadLog: function () {
         var self = this;
         if (!this.dev) return;
         api('/staff/dcmon/' + encodeURIComponent(this.dev.id) + '/log.json?limit=200').then(function (r) { self.logs = r.items; }).catch(function (e) { self.err = e.message; });
+      },
+
+      // ---------- ghi trình tự nguồn ----------
+      msText: msText,
+      modeText: function (m) { return ['Ghi ngay', 'Nguồn lên', 'Nguồn tắt'][m] || '?'; },
+      recWaitLeft: function () { var r = this.dev && this.dev.rec; return r ? Math.max(0, Math.ceil((r.at + r.wait - this.now) / 1000)) : 0; },
+      startRec: function () {
+        var self = this;
+        this.post('/staff/dcmon/' + encodeURIComponent(this.dev.id) + '/rec', { mode: Number(this.seq.mode), thr: numOrNull(this.seq.thr), dur: this.seq.dur })
+          .then(function () { self.seenRec = null; self.poll(); }).catch(function () {});
+      },
+      cancelRec: function () { this.post('/staff/dcmon/' + encodeURIComponent(this.dev.id) + '/rec/cancel').catch(function () {}); },
+      // ESP gửi xong bản ghi -> mở luôn
+      checkRecDone: function () {
+        var l = this.dev && this.dev.rec_last;
+        if (!l || l.st !== 'done' || !l.id || l.id === this.seenRec) return;
+        if (this.seenRec === null && this.recInfo && this.recInfo.id === l.id) { this.seenRec = l.id; return; }
+        this.seenRec = l.id;
+        this.openRec(l.id);
+        if (this.tab === 'seq') this.loadRecs();
+      },
+      loadRecs: function () {
+        var self = this;
+        if (!this.dev) return;
+        api('/staff/dcmon/' + encodeURIComponent(this.dev.id) + '/records.json').then(function (r) {
+          self.recs = r.items;
+          if (!self.recInfo && r.items.length) self.openRec(r.items[0].id);
+        }).catch(function (e) { self.err = e.message; });
+      },
+      openRec: function (id) {
+        var self = this;
+        api('/staff/dcmon/record/' + id + '.json').then(function (r) {
+          store.rec = r;
+          self.recRows = analyze(r);
+          self.recNote = r.note || '';
+          self.recInfo = { id: r.id, created_at: r.created_at, user_name: r.user_name, mode: r.mode, thr: r.thr, period_ms: r.period_ms,
+            span: r.t.length ? r.t[r.t.length - 1] - r.t[0] : 0, count: r.t.length };
+          // khung biểu đồ vừa hiện (x-show) -> chờ trình duyệt dàn trang xong mới đo được kích thước canvas
+          self.$nextTick(function () { requestAnimationFrame(function () { self.drawRec(); }); });
+        }).catch(function (e) { self.err = e.message; });
+      },
+      recColor: function (c) {
+        var ch = this.dev && this.dev.channels.find(function (x) { return x.addr === c.addr; });
+        return ch ? this.color(ch) : visible(c.color || PALETTE[(c.addr - 0x40) % PALETTE.length]);
+      },
+      drawRec: function () {
+        var r = store.rec, self = this;
+        if (this.tab !== 'seq' || !r || !this.$refs.rec) return;
+        var series = r.ch.filter(function (c) { return !self.hidden[c.addr]; }).map(function (c) {
+          var pts = [];
+          c.v.forEach(function (v, k) { if (v != null) pts.push([r.t[k], v]); });
+          return { name: c.name, color: self.recColor(c), pts: pts };
+        });
+        drawChart(this.$refs.rec, series, { tMin: r.t[0], tMax: r.t[r.t.length - 1], fmt: msText, gap: r.period_ms * 20,
+          hoverX: this.hoverOn === 'rec' ? this.hoverX : null });
+      },
+      saveRecNote: function () {
+        var self = this;
+        api('/staff/dcmon/record/' + this.recInfo.id + '/note', { method: 'POST', body: { note: this.recNote } })
+          .then(function () { self.loadRecs(); }).catch(function (e) { self.err = e.message; });
+      },
+      deleteRec: function () {
+        var self = this, id = this.recInfo.id;
+        uiConfirm('Xóa bản ghi #' + id + '?', { tone: 'danger', ok: 'Xóa' }).then(function (yes) {
+          if (!yes) return;
+          api('/staff/dcmon/record/' + id + '/delete', { method: 'POST', body: {} }).then(function () {
+            store.rec = null; self.recInfo = null; self.recRows = []; self.loadRecs();
+          }).catch(function (e) { self.err = e.message; });
+        });
+      },
+
+      // ---------- cập nhật firmware ----------
+      pickFw: function (e) {
+        var self = this, f = e.target.files && e.target.files[0];
+        this.fw = null; this.fwErr = '';
+        if (!f) return;
+        f.arrayBuffer().then(function (buf) {
+          var b = new Uint8Array(buf), s = '';
+          for (var i = 0; i < b.length; i += 65536) s += String.fromCharCode.apply(null, b.subarray(i, Math.min(b.length, i + 65536)));
+          var m = /DCMON-FW:([0-9A-Za-z.\-]{1,20})/.exec(s);
+          if (b[0] !== 0xe9) self.fwErr = 'Không phải file firmware ESP32 (.bin).';
+          else if (!m) self.fwErr = 'File không phải firmware DC Monitor.';
+          else self.fw = { file: f, name: f.name, size: f.size, version: m[1] };
+        });
+      },
+      uploadFw: function () {
+        var self = this, fw = this.fw;
+        if (!fw) return;
+        uiConfirm('Cập nhật ESP từ ' + (this.dev.fw || '?') + ' lên ' + fw.version + '? ESP sẽ tải file rồi khởi động lại (khoảng 30 giây), sau đó tự đo tiếp.', { ok: 'Cập nhật' }).then(function (yes) {
+          if (!yes) return;
+          self.busy = true; self.fwErr = '';
+          fetch('/staff/dcmon/' + encodeURIComponent(self.dev.id) + '/firmware', {
+            method: 'POST', credentials: 'same-origin', body: fw.file,
+            headers: { 'Content-Type': 'application/octet-stream', Accept: 'application/json', 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content },
+          }).then(function (res) {
+            return res.json().catch(function () { return {}; }).then(function (j) { if (!res.ok) throw new Error(j.error || ('Lỗi ' + res.status)); return j; });
+          }).then(function () { self.edDev = null; self.fw = null; return self.loadState(); })
+            .catch(function (e) { self.fwErr = e.message; })
+            .finally(function () { self.busy = false; });
+        });
       },
 
       // ---------- sửa cấu hình ----------

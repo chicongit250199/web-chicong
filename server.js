@@ -88,6 +88,7 @@ app.use('/vendor/alpine.js', (req, res) => res.sendFile(require.resolve('alpinej
 if (config.isProd) app.use(require('./services/staticGzip')(path.join(__dirname, 'public'), { maxAge: 30 * 86400 }));
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: config.isProd ? '30d' : 0 }));
 app.use(require('./routes/shel')); // irm chicongcomputer.local/shel | iex — bộ công cụ PowerShell, không cần đăng nhập
+app.get('/dcmon/fw/:file', require('./services/dcmon').fwHandler); // ESP32 DC Monitor tải firmware (cần token thiết bị)
 
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 app.use(express.json({ limit: '2mb' }));

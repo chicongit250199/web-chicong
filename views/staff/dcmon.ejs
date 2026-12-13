@@ -57,8 +57,15 @@
         <button type="button" class="btn-secondary py-1 text-sm" @click="disconnect()" :disabled="busy">Bỏ theo dõi</button>
       </div>
 
+      <%# Đang cập nhật firmware %>
+      <div x-show="dev.ota" x-cloak class="flex items-center gap-3 rounded-lg bg-violet-50 px-4 py-3 text-sm text-violet-900 ring-1 ring-violet-300 dark:bg-violet-950 dark:text-violet-200 dark:ring-violet-800">
+        <%- icon('refresh', 'h-5 w-5 shrink-0 animate-spin') %>
+        <span>Đang cập nhật firmware <span class="font-mono" x-text="dev.ota ? (dev.ota.from || '?') + ' → ' + dev.ota.to : ''"></span> — ESP tải file rồi khởi động lại, khoảng 30 giây. Xong sẽ tự đo tiếp.</span>
+      </div>
+
       <nav class="tabs" aria-label="Chế độ xem">
         <button type="button" class="tab" :class="tab === 'live' && 'tab-active'" @click="setTab('live')">Trực tiếp</button>
+        <button type="button" class="tab" :class="tab === 'seq' && 'tab-active'" @click="setTab('seq')">Trình tự nguồn</button>
         <button type="button" class="tab" :class="tab === 'history' && 'tab-active'" @click="setTab('history')">Lịch sử</button>
         <button type="button" class="tab" :class="tab === 'log' && 'tab-active'" @click="setTab('log')">Nhật ký</button>
       </nav>
@@ -88,7 +95,13 @@
                 <span class="text-4xl font-bold" :class="alarmOf(c) !== 'ok' ? 'text-red-600' : ''" x-text="valueText(c)"></span>
                 <span class="text-lg text-slate-500" x-show="c.enabled && liveOf(c).v != null">V</span>
               </div>
+              <div class="font-mono text-xs tabular-nums text-slate-500" x-show="c.enabled && dev.running && mmOf(c)" title="Thấp nhất / cao nhất từ lúc Kết nối (hoặc bấm Đặt lại min/max) — bắt cả sụt áp chớp nhoáng">
+                <span>↓ <span class="text-slate-800 dark:text-slate-200" x-text="mmOf(c) ? mmOf(c).mn.toFixed(3) : ''"></span></span>
+                <span class="ml-2">↑ <span class="text-slate-800 dark:text-slate-200" x-text="mmOf(c) ? mmOf(c).mx.toFixed(3) : ''"></span></span>
+                <span class="ml-2" x-text="mmOf(c) ? 'Δ ' + ((mmOf(c).mx - mmOf(c).mn) * 1000).toFixed(0) + ' mV' : ''"></span>
+              </div>
               <div class="flex flex-wrap gap-x-3 text-xs text-slate-500">
+                <span x-show="liveOf(c).spikes > 0" class="font-semibold text-amber-600" x-text="'Sụt / vọt chớp nhoáng: ' + liveOf(c).spikes + ' lần'"></span>
                 <span x-show="c.alarm_min != null || c.alarm_max != null">Ngưỡng <span class="font-mono" x-text="(c.alarm_min ?? '–') + ' … ' + (c.alarm_max ?? '–') + ' V'"></span></span>
                 <span x-show="alarmOf(c) === 'low'" class="font-semibold text-red-600">THẤP</span>
                 <span x-show="alarmOf(c) === 'high'" class="font-semibold text-red-600">CAO</span>
@@ -102,6 +115,7 @@
         <div class="card space-y-2">
           <div class="flex flex-wrap items-center gap-2">
             <span class="font-semibold">Biểu đồ trực tiếp</span>
+            <button type="button" class="rounded-md bg-slate-100 px-2 py-0.5 text-xs hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700" @click="resetMinMax()" x-show="dev.running">Đặt lại min/max</button>
             <span class="ml-auto flex gap-1">
               <template x-for="w in [1, 2, 5, 10]" :key="w">
                 <button type="button" class="rounded-md px-2 py-0.5 text-xs" @click="liveWin = w; drawLive()"
@@ -118,7 +132,108 @@
             </template>
           </div>
           <div class="relative h-72"><canvas x-ref="live" class="absolute inset-0 h-full w-full" @mousemove="hover($event, 'live')" @mouseleave="hoverX = null; drawLive()"></canvas></div>
+          <p class="text-xs text-slate-500">Vùng mờ quanh đường = thấp…cao nhất ESP đọc được trong mỗi chu kỳ (đọc mỗi 10 ms).</p>
         </div>
+      </div>
+
+      <%# ---------- Trình tự nguồn ---------- %>
+      <div x-show="tab === 'seq'" x-cloak class="space-y-4">
+        <div class="card space-y-3">
+          <div class="flex flex-wrap items-end gap-3">
+            <label class="block"><span class="label">Kích khi</span>
+              <select x-model.number="seq.mode" class="input w-auto" :disabled="!!dev.rec">
+                <option :value="1">Nguồn lên (bấm nút nguồn main)</option>
+                <option :value="2">Nguồn tắt</option>
+                <option :value="0">Ghi ngay</option>
+              </select></label>
+            <label class="block" x-show="seq.mode !== 0"><span class="label">Ngưỡng kích (V)</span>
+              <input x-model="seq.thr" inputmode="decimal" class="input w-24 font-mono" :disabled="!!dev.rec"></label>
+            <div><span class="label">Thời lượng</span>
+              <div class="flex gap-1">
+                <template x-for="d in [1000, 2000, 5000, 10000]" :key="d">
+                  <button type="button" class="rounded-md px-2.5 py-1.5 text-sm" @click="seq.dur = d" :disabled="!!dev.rec"
+                          :class="seq.dur === d ? 'bg-brand-600 text-white' : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700'" x-text="(d / 1000) + ' s'"></button>
+                </template>
+              </div></div>
+            <span class="ml-auto flex gap-2">
+              <button type="button" x-show="!dev.rec" class="btn-primary" @click="startRec()" :disabled="busy || !canCtl" :title="canCtl ? '' : 'Bấm Kết nối trước'">Ghi</button>
+              <button type="button" x-show="dev.rec" class="btn-danger" @click="cancelRec()" :disabled="busy">Hủy</button>
+            </span>
+          </div>
+          <div x-show="dev.rec" class="flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+            <span class="h-2.5 w-2.5 animate-pulse rounded-full bg-red-500"></span>
+            <span x-show="dev.rec && dev.rec.st === 'armed' && dev.rec.mode === 1" x-text="'Đang chờ nguồn lên — bấm nút nguồn main ngay (còn ' + recWaitLeft() + ' s)'"></span>
+            <span x-show="dev.rec && dev.rec.st === 'armed' && dev.rec.mode === 2" x-text="'Đang chờ nguồn tắt — tắt main ngay (còn ' + recWaitLeft() + ' s)'"></span>
+            <span x-show="dev.rec && (dev.rec.st === 'rec' || dev.rec.mode === 0)">Đang ghi…</span>
+          </div>
+          <p x-show="!dev.rec && dev.rec_last && dev.rec_last.st === 'timeout'" class="text-sm text-amber-700 dark:text-amber-400">Lần ghi trước: hết 30 giây mà không thấy kênh nào vượt ngưỡng. Kiểm tra main đã tắt hẳn trước khi bấm Ghi, và que đo đã cắm.</p>
+          <p x-show="!dev.rec && dev.rec_last && dev.rec_last.st === 'lost'" class="text-sm text-red-600">Lần ghi trước: mất kết nối với ESP, không nhận được kết quả.</p>
+          <p class="text-xs text-slate-500">Tắt main, cắm que vào các rail, bấm <strong>Ghi</strong> rồi bấm nút nguồn main trong 30 giây. ESP đọc khoảng 1 mẫu / ms (2–10 s: 1–2 ms), ghi cả 10% trước lúc kích.
+            Kích = một kênh bất kỳ vượt ngưỡng. Chỉ ghi các kênh đang bật.</p>
+        </div>
+
+        <div class="card space-y-3" x-show="recInfo">
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+            <span class="font-semibold" x-text="recInfo ? 'Bản ghi #' + recInfo.id : ''"></span>
+            <span class="text-slate-500" x-text="recInfo ? new Date(recInfo.created_at).toLocaleString('vi-VN') + (recInfo.user_name ? ' · ' + recInfo.user_name : '') : ''"></span>
+            <span class="text-slate-500" x-text="recInfo ? modeText(recInfo.mode) + (recInfo.mode ? ' > ' + recInfo.thr + ' V' : '') + ' · ' + recInfo.count + ' mẫu, mỗi ' + recInfo.period_ms + ' ms' : ''"></span>
+            <% if (isManager) { %><button type="button" class="ml-auto text-sm text-red-600 hover:underline" @click="deleteRec()">Xóa</button><% } %>
+          </div>
+          <div class="flex flex-wrap gap-1.5 text-xs">
+            <template x-for="c in recRows" :key="c.addr">
+              <button type="button" @click="hidden[c.addr] = !hidden[c.addr]; drawRec()" class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 ring-1 ring-slate-200 dark:ring-slate-700"
+                      :class="hidden[c.addr] && 'opacity-40 line-through'">
+                <span class="h-2.5 w-2.5 rounded-full" :style="'background:' + recColor(c)"></span><span class="font-mono" x-text="c.name"></span>
+              </button>
+            </template>
+          </div>
+          <div class="relative h-80"><canvas x-ref="rec" class="absolute inset-0 h-full w-full" @mousemove="hover($event, 'rec')" @mouseleave="hoverX = null; drawRec()"></canvas></div>
+          <p class="text-xs text-slate-500">0 ms = lúc kích. Bên trái 0 là trước lúc kích.</p>
+          <div class="tbl-wrap">
+            <table class="tbl">
+              <thead><tr><th class="w-12">#</th><th>Kênh</th>
+                <th x-text="recInfo && recInfo.mode === 2 ? 'Tắt (< 10%) lúc' : 'Lên (90%) lúc'"></th>
+                <th>Sau kênh trước</th><th x-show="!recInfo || recInfo.mode !== 2">Thời gian lên</th>
+                <th x-text="recInfo && recInfo.mode === 2 ? 'Mức ban đầu' : 'Mức ổn định'"></th><th>Ghi chú</th></tr></thead>
+              <tbody>
+                <template x-for="r in recRows" :key="r.addr">
+                  <tr :class="r.state === 'none' && 'bg-red-50 dark:bg-red-950/40'">
+                    <td class="font-mono" x-text="r.order || '–'"></td>
+                    <td><span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full" :style="'background:' + recColor(r)"></span><span class="font-mono font-semibold" x-text="r.name"></span></span></td>
+                    <td class="font-mono" x-text="r.state === 'event' ? msText(r.at) : r.state === 'before' ? 'có sẵn' : '–'"></td>
+                    <td class="font-mono" x-text="r.gap != null ? '+' + msText(r.gap) : ''"></td>
+                    <td class="font-mono" x-show="!recInfo || recInfo.mode !== 2" x-text="r.rise != null ? msText(r.rise) : ''"></td>
+                    <td class="font-mono" x-text="(recInfo && recInfo.mode === 2 ? r.initial : r.final) != null ? (recInfo && recInfo.mode === 2 ? r.initial : r.final).toFixed(3) + ' V' : '–'"></td>
+                    <td class="text-sm" :class="r.state === 'none' || r.notes.some(n => n.indexOf('sụt') === 0) ? 'font-semibold text-red-600' : 'text-slate-600 dark:text-slate-300'" x-text="r.notes.join(', ')"></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+          <form class="flex gap-2" @submit.prevent="saveRecNote()">
+            <input x-model="recNote" class="input flex-1" maxlength="200" placeholder="Ghi chú: model main, tình trạng, mã phiếu sửa…">
+            <button type="submit" class="btn-secondary">Lưu ghi chú</button>
+          </form>
+        </div>
+
+        <div class="tbl-wrap" x-show="recs.length">
+          <table class="tbl">
+            <thead><tr><th class="w-16">#</th><th class="w-44">Thời gian</th><th class="w-28">Kích</th><th>Kênh</th><th>Ghi chú</th><th class="w-36">Người ghi</th></tr></thead>
+            <tbody>
+              <template x-for="r in recs" :key="r.id">
+                <tr class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50" :class="recInfo && recInfo.id === r.id && 'bg-brand-50 dark:bg-brand-950/40'" @click="openRec(r.id)">
+                  <td class="font-mono" x-text="r.id"></td>
+                  <td class="whitespace-nowrap text-xs" x-text="new Date(r.created_at).toLocaleString('vi-VN')"></td>
+                  <td class="text-sm" x-text="modeText(r.mode)"></td>
+                  <td class="font-mono text-xs" x-text="r.chans.map(c => c.name).join(', ')"></td>
+                  <td class="text-sm" x-text="r.note || ''"></td>
+                  <td class="text-sm" x-text="r.user_name || ''"></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+        <p x-show="!recs.length && !recInfo" class="card py-6 text-center text-sm text-slate-500">Chưa có bản ghi trình tự nguồn nào.</p>
       </div>
 
       <%# ---------- Lịch sử ---------- %>
@@ -223,12 +338,24 @@
         <fieldset :disabled="!canCtl" class="space-y-3 disabled:opacity-50">
         <label class="block"><span class="label">Tên thiết bị</span><input x-model="edDev.name" class="input" maxlength="40"></label>
         <label class="block"><span class="label">Chu kỳ gửi số đo (giây)</span><input x-model="edDev.interval" inputmode="decimal" class="input font-mono">
-          <span class="mt-1 block text-xs text-slate-500">0.2 – 60 giây, mặc định 0.5. Trong chu kỳ ESP đọc mỗi 0.1 giây rồi gửi trung bình.</span></label>
+          <span class="mt-1 block text-xs text-slate-500">0.2 – 60 giây, mặc định 0.5. Trong chu kỳ ESP đọc mỗi 10 ms rồi gửi trung bình + thấp / cao nhất.</span></label>
         <div class="flex flex-wrap gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
           <button type="button" class="btn-secondary py-1.5 text-sm" @click="cmd('rescan')" :disabled="busy || !canCtl"><%- icon('refresh', 'h-4 w-4') %>Quét lại module</button>
           <button type="button" class="btn-secondary py-1.5 text-sm" @click="cmd('reboot')" :disabled="busy || !canCtl">Khởi động lại ESP</button>
         </div>
         </fieldset>
+        <% if (isManager) { %>
+        <div class="space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+          <p class="text-sm font-semibold">Cập nhật firmware <span class="font-normal text-slate-500">(đang chạy <span class="font-mono" x-text="dev.fw || '?'"></span>)</span></p>
+          <input type="file" accept=".bin,application/octet-stream" @change="pickFw($event)" :disabled="!canCtl || busy"
+                 class="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-sm dark:file:bg-slate-800">
+          <p x-show="fw" class="text-sm">Phiên bản trong file: <span class="font-mono font-semibold" x-text="fw ? fw.version : ''"></span>
+            <span class="text-slate-500" x-text="fw ? '(' + Math.round(fw.size / 1024) + ' KB)' : ''"></span></p>
+          <p x-show="fwErr" class="text-sm text-red-600" x-text="fwErr"></p>
+          <button type="button" class="btn-secondary py-1.5 text-sm" @click="uploadFw()" :disabled="!fw || !canCtl || busy">Cập nhật qua WiFi</button>
+          <p class="text-xs text-slate-500">File: <code class="font-mono">.pio/build/esp32dev/firmware.bin</code> sau khi build. ESP tải về, kiểm tra MD5, ghi vào phân vùng dự phòng rồi khởi động lại; lỗi thì vẫn chạy bản cũ.</p>
+        </div>
+        <% } %>
         <div class="flex flex-wrap gap-2">
           <% if (isManager) { %><button type="button" class="btn-secondary py-1.5 text-sm" @click="showToken()"><%- icon('key', 'h-4 w-4') %>Token</button><% } %>
         </div>
