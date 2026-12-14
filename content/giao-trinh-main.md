@@ -1,4 +1,4 @@
-@version 7
+@version 8
 
 === CHƯƠNG: 1. Linh kiện trên mainboard
 
@@ -761,6 +761,42 @@ Không phải rail nào cũng là nguồn buck. Nhiều rail được tạo **đ
 2. Vệ sinh bằng **cồn IPA** (99%) hoặc máy rửa siêu âm, sấy khô.
 3. Kiểm tra ăn mòn kỹ ở **chân IC, trở nhỏ, tụ**, đặc biệt mặt dưới IC (BGA).
 4. Đo trở kháng các rail **trước khi** cấp nguồn.
+
+--- BÀI: do-vom | Đo diode, điện trở, điện áp bằng đồng hồ vạn năng | 3 thang đo dùng nhiều nhất: khi nào đo, đặt que thế nào, đọc số ra sao
+
+![Video minh họa: đo diode, điện trở, điện áp bằng đồng hồ vạn năng (1 phút 46 giây, có phụ đề, không lời)](/media/vom-do-diode-tro-volt.webm)
+
+## Chuẩn bị
+- Que **đen** cắm **COM**, que **đỏ** cắm **VΩ**.
+- **Chọn thang trước, rồi mới chạm que.** Không xoay núm khi que đang chạm main.
+
+| Thang | Main có điện không? | Dùng để |
+|---|---|---|
+| Diode | **Không**: rút sạc, tháo pin, xả tụ | Kiểm tra diode, TVS; đo rail về GND tìm chập |
+| Điện trở (Ω) | **Không** | Đo trở kháng rail, kiểm tra trở, cầu chì, cuộn cảm |
+| Điện áp DC (V⎓) | **Có** | Đo B+, nguồn chờ, rail sau khi bấm nút nguồn |
+
+## Đo diode linh kiện
+- Chiều thuận (đỏ vào anode, đen vào cathode có vạch): **0,2–0,7V**. Schottky thấp hơn.
+- Chiều ngược: **OL**.
+- Cả 2 chiều gần 0 → **chập**. Cả 2 chiều OL → **đứt**.
+- Đo trên main có thể bị linh kiện song song làm sai. Nghi thì nhấc ra đo.
+
+## Đo diode rail (tìm chập nhanh)
+- Que **đỏ vào GND**, que **đen vào chân tụ** của rail (đo diode ngược).
+- Ghi số từng rail, so với **main tốt cùng mã**.
+- Gần 0 và kêu bíp → nghi chập. VCORE, RAM đọc thấp có thể vẫn bình thường.
+
+## Đo điện trở
+- Số **tăng dần** khi đo rail là do tụ đang nạp: **chờ số đứng yên** rồi đọc.
+- Gần **0Ω cả hai chiều** → chập: tách nhánh, rồi bơm áp tìm điểm nóng.
+
+## Đo điện áp
+- Que **đen vào GND** (lỗ ốc, vỏ cổng), que **đỏ vào chân tụ hoặc đầu ra cuộn cảm**.
+- Cắm sạc: có B+, +3VALW, +5VALW. Bấm nút nguồn: mới có RAM, VCORE.
+- **Đang có điện thì không chuyển sang Ω hay diode**, và giữ que chắc, không để trượt chập 2 chân.
+
+> Số đo trong video là ví dụ minh họa. Mức điện áp và trở kháng chuẩn: tra schematic và so với main tốt cùng mã.
 
 --- BÀI: do-tro-khang | Đo trở kháng đường nguồn | Đo rail về GND khi main không có điện — so với main tốt
 
