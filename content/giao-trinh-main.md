@@ -1,4 +1,4 @@
-@version 6
+@version 7
 
 === CHƯƠNG: 1. Linh kiện trên mainboard
 
@@ -853,7 +853,9 @@ Mỗi bước ghi lại: **điện áp, trạng thái trước và sau khi bấm
 --- BÀI: do-trinh-tu-dcmon | Đo trình tự nguồn bằng DC Monitor | Đo nhiều rail cùng lúc, ghi lại thứ tự lên — thấy ngay rail nào thiếu, rail nào sụp
 Đo trình tự bằng đồng hồ phải đo **từng rail một**, rất dễ bỏ sót rail lên rồi sụp trong vài phần trăm giây. Tool **DC Monitor** của tiệm đo **tối đa 8 rail cùng lúc** (0–36 V), ghi lại khoảng **1 mẫu / ms** lúc bấm nút nguồn và tự xếp rail theo thứ tự lên.
 
-> **Video hướng dẫn:** đang quay, sẽ cập nhật tại đây. Học viên thực hành dưới sự hướng dẫn của KT (học viên không mở được trang DC Monitor).
+![Video minh họa: đo trình tự nguồn bằng DC Monitor (1 phút 40 giây, có phụ đề, không lời)](/media/dcmon-trinh-tu.webm)
+
+> Học viên thực hành dưới sự hướng dẫn của KT (học viên không mở được trang DC Monitor).
 
 ![Cách đấu que đo của DC Monitor lên main](/img/lessons/dcmon-ket-noi.svg)
 

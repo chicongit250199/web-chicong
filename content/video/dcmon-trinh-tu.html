@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8">
+<style>
+@font-face{font-family:BVP;font-weight:400;src:url(../../public/fonts/be-vietnam-pro-latin-400-normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212,U+FEFF,U+FFFD}
+@font-face{font-family:BVP;font-weight:400;src:url(../../public/fonts/be-vietnam-pro-vietnamese-400-normal.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB}
+@font-face{font-family:BVP;font-weight:600;src:url(../../public/fonts/be-vietnam-pro-latin-600-normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212,U+FEFF,U+FFFD}
+@font-face{font-family:BVP;font-weight:600;src:url(../../public/fonts/be-vietnam-pro-vietnamese-600-normal.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB}
+@font-face{font-family:BVP;font-weight:700;src:url(../../public/fonts/be-vietnam-pro-latin-700-normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212,U+FEFF,U+FFFD}
+@font-face{font-family:BVP;font-weight:700;src:url(../../public/fonts/be-vietnam-pro-vietnamese-700-normal.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB}
+html,body{margin:0;background:#000}canvas{display:block}
+</style></head><body>
+<canvas id="c" width="1280" height="720"></canvas>
+<script>
+'use strict';
+const W = 1280, H = 720, TOTAL = 100;
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+const FF = "BVP, 'DejaVu Sans', sans-serif";
+const INK = '#1e293b', MUTED = '#64748b', BG = '#fffdf7', BRAND = '#c2410c', LINE = '#e2e8f0';
+const RAILS = [
+  { name: 'B+', lvl: 19.0, c: '#dc2626', lab: '19 V' },
+  { name: '+3VALW', lvl: 3.3, c: '#2563eb', lab: '3,3 V' },
+  { name: '+5VALW', lvl: 5.0, c: '#16a34a', lab: '5 V' },
+  { name: '+1.2V RAM', lvl: 1.2, c: '#7c3aed', lab: '1,2 V' },
+  { name: 'VCORE', lvl: 0.9, c: '#ea580c', lab: '0,9 V' },
+];
+
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, p) => a + (b - a) * p;
+const ease = p => { p = clamp(p); return p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2; };
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+
+function T(s, x, y, o = {}) {
+  g.save();
+  g.font = `${o.weight || 400} ${o.size || 22}px ${FF}`;
+  g.fillStyle = o.color || INK;
+  g.textAlign = o.align || 'left';
+  g.textBaseline = o.base || 'alphabetic';
+  if (o.alpha != null) g.globalAlpha = o.alpha;
+  g.fillText(s, x, y);
+  g.restore();
+}
+function RR(x, y, w, h, r, fill, stroke, lw = 2) {
+  g.beginPath(); g.roundRect(x, y, w, h, r);
+  if (fill) { g.fillStyle = fill; g.fill(); }
+  if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw; g.stroke(); }
+}
+function dot(x, y, r, c) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = c; g.fill(); }
+function alpha(a, fn) { g.save(); g.globalAlpha *= clamp(a); fn(); g.restore(); }
+
+// ---------- khung chung ----------
+const STEPS = ['Chuẩn bị', 'Đấu que', 'Trên web', 'Ghi trình tự', 'Đọc kết quả'];
+function stepBar(active) {
+  let x = 40;
+  for (let i = 0; i < STEPS.length; i++) {
+    const s = `${i + 1}. ${STEPS[i]}`;
+    g.font = `600 17px ${FF}`;
+    const w = g.measureText(s).width + 28;
+    const on = i === active, done = i < active;
+    RR(x, 18, w, 34, 17, on ? BRAND : done ? '#fed7aa' : '#f1f5f9');
+    T(s, x + 14, 41, { size: 17, weight: 600, color: on ? '#fff' : done ? '#9a3412' : MUTED });
+    x += w + 10;
+  }
+  T('DC Monitor · minh họa', W - 40, 41, { size: 16, color: MUTED, align: 'right' });
+}
+function caption(s, a = 1) {
+  if (!s) return;
+  alpha(a, () => {
+    g.fillStyle = 'rgba(15,23,42,0.92)'; g.fillRect(0, H - 76, W, 76);
+    T(s, W / 2, H - 30, { size: 26, weight: 600, color: '#fff', align: 'center' });
+  });
+}
+
+// ---------- tool ----------
+function drawTool(x, y, s, oled) {
+  g.save(); g.translate(x, y); g.scale(s, s);
+  RR(0, 0, 240, 330, 18, '#e2e8f0', '#334155', 3);
+  T('DC Monitor', 120, 36, { size: 22, weight: 700, align: 'center' });
+  T('ESP32 + INA226', 120, 58, { size: 14, color: MUTED, align: 'center' });
+  RR(24, 74, 192, 56, 6, '#0f172a');
+  T('CHI CONG COMPUTER  82%', 32, 92, { size: 11, color: '#e2e8f0' });
+  T(oled || 'SAN SANG .1.247', 32, 118, { size: 15, weight: 600, color: '#e2e8f0' });
+  dot(60, 160, 14, '#94a3b8'); dot(60, 160, 9, '#cbd5e1');
+  T('Đo / Dừng', 82, 166, { size: 14, color: MUTED });
+  const names = ['CH1', 'CH2', 'CH3', 'CH4', 'CH5', 'GND'];
+  for (let i = 0; i < 6; i++) {
+    const yy = 200 + i * 22, c = i < 5 ? RAILS[i].c : '#111827';
+    T(names[i], 150, yy + 5, { size: 14, weight: 700, color: c, align: 'right' });
+    dot(232, yy, 8, c);
+  }
+  g.restore();
+  return i => ({ x: x + 232 * s, y: y + (200 + i * 22) * s });
+}
+
+// ---------- main ----------
+const BOARD = { x: 600, y: 96, w: 620, h: 520 };
+const PTS = [
+  { x: 720, y: 190 }, { x: 900, y: 230 }, { x: 1110, y: 330 }, { x: 800, y: 545 }, { x: 1150, y: 470 },
+];
+const SCREW = { x: 640, y: 580 };
+function drawBoard() {
+  const b = BOARD;
+  RR(b.x, b.y, b.w, b.h, 16, '#14532d', '#052e16', 3);
+  g.strokeStyle = 'rgba(134,239,172,0.18)'; g.lineWidth = 3;
+  for (let i = 0; i < 9; i++) { g.beginPath(); g.moveTo(b.x + 30, b.y + 40 + i * 55); g.lineTo(b.x + b.w - 30, b.y + 60 + i * 50); g.stroke(); }
+  RR(b.x + 210, b.y + 250, 120, 120, 6, '#1f2937', '#111827'); T('CPU', b.x + 270, b.y + 318, { size: 18, weight: 700, color: '#94a3b8', align: 'center' });
+  RR(b.x + 380, b.y + 410, 70, 70, 4, '#1f2937'); T('EC', b.x + 415, b.y + 452, { size: 15, weight: 700, color: '#94a3b8', align: 'center' });
+  PTS.forEach((p, i) => {
+    RR(p.x - 64, p.y - 24, 48, 48, 8, '#475569', '#1e293b'); T('PL', p.x - 40, p.y + 6, { size: 14, weight: 700, color: '#e2e8f0', align: 'center' });
+    RR(p.x - 8, p.y - 18, 16, 36, 3, '#d6b98c', '#a16207');
+    T(RAILS[i].name, p.x - 30, p.y - 36, { size: 15, weight: 700, color: '#dcfce7', align: 'center' });
+  });
+  dot(SCREW.x, SCREW.y, 18, '#ca8a04'); dot(SCREW.x, SCREW.y, 9, '#052e16');
+  T('Mass (lỗ ốc)', SCREW.x + 28, SCREW.y + 6, { size: 15, weight: 600, color: '#fde68a' });
+}
+function wire(a, b, c, p, lw = 4) {
+  if (p <= 0) return;
+  const c1 = { x: a.x + 160, y: a.y }, c2 = { x: b.x - 120, y: b.y + 60 };
+  g.beginPath(); g.moveTo(a.x, a.y);
+  const N = 60;
+  for (let i = 1; i <= N * p; i++) {
+    const t = i / N, u = 1 - t;
+    g.lineTo(u * u * u * a.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * b.x,
+             u * u * u * a.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * b.y);
+  }
+  g.strokeStyle = c; g.lineWidth = lw; g.lineCap = 'round'; g.stroke();
+}
+function pulse(x, y, c, t) { const k = (t % 1); alpha(1 - k, () => { g.beginPath(); g.arc(x, y, 8 + 20 * k, 0, Math.PI * 2); g.strokeStyle = c; g.lineWidth = 3; g.stroke(); }); dot(x, y, 7, c); }
+
+// ---------- trình duyệt giả lập ----------
+const BR = { x: 90, y: 74, w: 1100, h: 556 };
+function browser(title) {
+  const b = BR;
+  RR(b.x, b.y, b.w, b.h, 12, '#fff', '#cbd5e1', 2);
+  RR(b.x, b.y, b.w, 40, 12, '#f1f5f9');
+  g.fillStyle = '#f1f5f9'; g.fillRect(b.x, b.y + 20, b.w, 20);
+  [0, 1, 2].forEach(i => dot(b.x + 22 + i * 20, b.y + 20, 6, ['#f87171', '#fbbf24', '#4ade80'][i]));
+  RR(b.x + 90, b.y + 8, 520, 24, 12, '#fff'); T(title || 'web.chicong · Nhân viên · DC Monitor', b.x + 106, b.y + 26, { size: 14, color: MUTED });
+}
+function toolbar(status, btns, hi) {
+  const x = BR.x + 24, y = BR.y + 58;
+  RR(x, y, BR.w - 48, 60, 10, '#fff', LINE);
+  T('DC Monitor', x + 18, y + 37, { size: 20, weight: 700 });
+  T('IP 192.168.1.247   Pin 82%   WiFi −55 dBm   FW 2.5.1', x + 150, y + 36, { size: 15, color: MUTED });
+  const sc = { 'Sẵn sàng': '#64748b', 'Đã kết nối — dừng đo': '#2563eb', 'Đang đo': '#16a34a' }[status] || MUTED;
+  T('● ' + status, BR.x + BR.w - 40, BR.y + 30, { size: 15, weight: 600, color: sc, align: 'right' });
+  let bx = x + BR.w - 48 - 16;
+  const pos = {};
+  for (let i = btns.length - 1; i >= 0; i--) {
+    const b = btns[i]; g.font = `600 16px ${FF}`;
+    const w = g.measureText(b.t).width + 30; bx -= w;
+    RR(bx, y + 13, w, 34, 8, b.primary ? BRAND : '#fff', b.primary ? null : '#cbd5e1', 1.5);
+    if (hi === b.t) RR(bx - 3, y + 10, w + 6, 40, 10, null, '#f59e0b', 3);
+    T(b.t, bx + w / 2, y + 36, { size: 16, weight: 600, color: b.primary ? '#fff' : INK, align: 'center' });
+    pos[b.t] = { x: bx + w / 2, y: y + 30 };
+    bx -= 10;
+  }
+  return pos;
+}
+function tabs(active) {
+  const x = BR.x + 24, y = BR.y + 132;
+  ['Trực tiếp', 'Trình tự nguồn', 'Lịch sử', 'Nhật ký'].forEach((s, i) => {
+    g.font = `600 16px ${FF}`; const w = g.measureText(s).width + 28;
+    const xx = x + [0, 110, 266, 360][i];
+    if (i === active) RR(xx, y, w, 34, 8, '#fff7ed', '#fdba74', 1.5);
+    T(s, xx + 14, y + 23, { size: 16, weight: 600, color: i === active ? BRAND : MUTED });
+  });
+}
+function cards(vals, y) {
+  const x0 = BR.x + 24, w = (BR.w - 48 - 4 * 12) / 5;
+  RAILS.forEach((r, i) => {
+    const x = x0 + i * (w + 12);
+    RR(x, y, w, 84, 10, '#fff', LINE); g.fillStyle = r.c; g.fillRect(x, y + 8, 4, 68);
+    T(r.name, x + 16, y + 28, { size: 15, weight: 700, color: r.c });
+    const v = vals ? vals[i] : null;
+    T(v == null ? '—' : v.toFixed(3) + ' V', x + 16, y + 66, { size: 26, weight: 700, color: v == null ? '#94a3b8' : INK });
+  });
+}
+function cursor(x, y, click) {
+  if (click > 0) alpha(1 - click, () => { g.beginPath(); g.arc(x, y, 10 + 26 * click, 0, Math.PI * 2); g.strokeStyle = '#f59e0b'; g.lineWidth = 4; g.stroke(); });
+  g.save(); g.translate(x, y);
+  g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 26); g.lineTo(7, 20); g.lineTo(12, 31); g.lineTo(17, 29); g.lineTo(12, 18); g.lineTo(21, 18); g.closePath();
+  g.fillStyle = '#fff'; g.fill(); g.strokeStyle = '#0f172a'; g.lineWidth = 2; g.stroke(); g.restore();
+}
+function moveCursor(lt, path) { // path: [[t, x, y], ...]
+  let p = path[0];
+  for (let i = 1; i < path.length; i++) {
+    const [t1, x1, y1] = path[i], [t0, x0, y0] = path[i - 1];
+    if (lt <= t0) break;
+    const k = ease(seg(lt, t0, t1)); p = [lt, lerp(x0, x1, k), lerp(y0, y1, k)];
+  }
+  return p;
+}
+
+// ---------- biểu đồ làn (mỗi rail 1 làn) ----------
+function lanes(box, xr, fnV, upto, opt = {}) {
+  const { x, y, w, h } = box, lh = h / RAILS.length;
+  RR(x, y, w, h, 8, '#fff', LINE);
+  const X = v => x + 150 + (v - xr[0]) / (xr[1] - xr[0]) * (w - 170);
+  RAILS.forEach((r, i) => {
+    const ly = y + i * lh;
+    if (i) { g.strokeStyle = '#f1f5f9'; g.lineWidth = 1; g.beginPath(); g.moveTo(x + 8, ly); g.lineTo(x + w - 8, ly); g.stroke(); }
+    T(r.name, x + 14, ly + lh / 2 - 2, { size: 15, weight: 700, color: r.c });
+    T(r.lab, x + 14, ly + lh / 2 + 17, { size: 13, color: MUTED });
+    const base = ly + lh - 12, top = ly + 14;
+    g.beginPath();
+    const end = Math.min(upto, xr[1]);
+    for (let k = 0; k <= 300; k++) {
+      const tv = xr[0] + (end - xr[0]) * k / 300;
+      const v = clamp(fnV(i, tv) / r.lvl, -0.05, 1.15);
+      const px = X(tv), py = lerp(base, top, v);
+      k ? g.lineTo(px, py) : g.moveTo(px, py);
+    }
+    g.strokeStyle = r.c; g.lineWidth = 3; g.stroke();
+  });
+  if (opt.zero) {
+    const zx = X(0);
+    g.setLineDash([6, 6]); g.strokeStyle = '#f59e0b'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(zx, y + 4); g.lineTo(zx, y + h - 4); g.stroke(); g.setLineDash([]);
+  }
+  if (opt.ticks) opt.ticks.forEach(tv => { const px = X(tv); T(opt.tickFmt(tv), px, y + h + 22, { size: 13, color: MUTED, align: 'center' }); });
+  return X;
+}
+const GOOD = (i, t) => {
+  if (i < 3) return RAILS[i].lvl * (1 + (i === 0 ? 0.002 : 0.004) * Math.sin(t / 9 + i));
+  if (i === 3) return t < 150 ? 0 : t < 186 ? 1.2 * (t - 150) / 36 : 1.2 + 0.004 * Math.sin(t / 5);
+  return t < 420 ? 0 : t < 438 ? 0.9 * (t - 420) / 18 : 0.9 + 0.02 * Math.sin(t / 3);
+};
+const BAD = (i, t) => {
+  if (i < 3) return GOOD(i, t);
+  if (i === 3) return t < 150 ? 0 : t < 186 ? 1.2 * (t - 150) / 36 : t < 260 ? 1.2 : t < 290 ? 1.2 * (1 - (t - 260) / 30) : 0;
+  return 0;
+};
+
+// ---------- bảng ----------
+function table(x, y, rows, n, colW) {
+  const head = ['#', 'Kênh', 'Lên (90%) lúc', 'Sau kênh trước', 'Thời gian lên', 'Mức ổn định', 'Ghi chú'];
+  RR(x, y, colW.reduce((a, b) => a + b, 0), 44 + rows.length * 46, 8, '#fff', LINE);
+  let cx = x;
+  head.forEach((hd, i) => { T(hd, cx + 12, y + 28, { size: 15, weight: 700, color: MUTED }); cx += colW[i]; });
+  rows.slice(0, n).forEach((r, k) => {
+    const yy = y + 44 + k * 46;
+    if (r.bad) { g.fillStyle = '#fef2f2'; g.fillRect(x + 2, yy, colW.reduce((a, b) => a + b, 0) - 4, 46); }
+    let cx2 = x;
+    r.cells.forEach((v, i) => {
+      const col = i === 1 ? RAILS[r.rail].c : i === 6 && r.bad ? '#dc2626' : INK;
+      T(v, cx2 + 12, yy + 30, { size: 16, weight: i === 1 || (i === 6 && r.bad) ? 700 : 400, color: col });
+      cx2 += colW[i];
+    });
+  });
+}
+function note(x, y, w, lines, c = '#9a3412', bg = '#fff7ed', a = 1) {
+  alpha(a, () => {
+    lines.forEach((s, i) => { g.font = `${i ? 400 : 700} 18px ${FF}`; w = Math.max(w, g.measureText(s).width + 34); });
+    RR(x, y, w, 20 + lines.length * 30, 10, bg, c, 2);
+    lines.forEach((s, i) => T(s, x + 16, y + 36 + i * 30, { size: 18, weight: i ? 400 : 700, color: i ? INK : c }));
+  });
+}
+
+// ---------- các cảnh ----------
+const SCENES = [
+  { t0: 0, t1: 5, step: -1, draw(lt) {
+      const a = ease(seg(lt, 0, 1.2));
+      alpha(a, () => {
+        T('Đo trình tự nguồn', W / 2, 290, { size: 64, weight: 700, align: 'center' });
+        T('bằng DC Monitor', W / 2, 370, { size: 64, weight: 700, color: BRAND, align: 'center' });
+        T('Video minh họa cho kỹ thuật viên và học viên · Chí Công Computer', W / 2, 440, { size: 22, color: MUTED, align: 'center' });
+      });
+    } },
+  { t0: 5, t1: 13, step: 0, cap: 'DC Monitor: đo nhiều rail cùng lúc, số đo hiện trên web', draw(lt) {
+      drawTool(160, 130, 1.35);
+      const items = ['Đo tối đa 8 rail cùng lúc, 0–36 V DC', 'Số đo lên web theo thời gian thực', 'Ghi trình tự nguồn khoảng 1 mẫu / ms', 'Chạy pin 18650 · nút Đo / Dừng trên hộp'];
+      items.forEach((s, i) => alpha(ease(seg(lt, 0.8 + i * 1.3, 1.6 + i * 1.3)), () => {
+        RR(560, 170 + i * 96, 620, 72, 12, '#fff', LINE);
+        dot(596, 206 + i * 96, 14, BRAND); T(String(i + 1), 596, 212 + i * 96, { size: 16, weight: 700, color: '#fff', align: 'center' });
+        T(s, 628, 214 + i * 96, { size: 24, weight: 600 });
+      }));
+    } },
+  { t0: 13, t1: 29, step: 1, draw(lt) {
+      const term = drawTool(40, 150, 1);
+      drawBoard();
+      const gp = ease(seg(lt, 0.3, 2.6));
+      wire(term(5), SCREW, '#111827', gp, 5);
+      if (gp >= 1) pulse(SCREW.x, SCREW.y, '#f59e0b', lt);
+      for (let i = 0; i < 5; i++) {
+        const p = ease(seg(lt, 3.2 + i * 2, 4.8 + i * 2));
+        wire(term(i), PTS[i], RAILS[i].c, p);
+        if (p >= 1) pulse(PTS[i].x, PTS[i].y, RAILS[i].c, lt + i * 0.3);
+      }
+      if (lt > 13.2) note(930, 110, 270, ['Không chạm chân IC', 'dễ chập 2 chân kề nhau'], '#b91c1c', '#fef2f2', ease(seg(lt, 13.2, 13.8)));
+      caption(lt < 3 ? 'Bước 1: kẹp GND của tool vào mass main (lỗ ốc) TRƯỚC'
+        : lt < 13 ? 'Bước 2: que từng kênh chạm chân tụ / đầu ra cuộn cảm của rail'
+        : 'Ghi lại kênh nào cắm rail nào. Tháo: que trước, GND sau cùng');
+    } },
+  { t0: 29, t1: 37, step: 2, cap: 'Trên web: Kết nối → Bắt đầu đo (hoặc bấm nút trên hộp tool)', draw(lt) {
+      browser();
+      const s = lt < 2.4 ? 0 : lt < 4.9 ? 1 : 2;
+      const btns = [[{ t: 'Kết nối', primary: true }, { t: 'Thiết bị' }],
+                    [{ t: '▶ Bắt đầu đo', primary: true }, { t: 'Ngắt kết nối' }],
+                    [{ t: '■ Dừng đo', primary: true }, { t: 'Ngắt kết nối' }]][s];
+      const pos = toolbar(['Sẵn sàng', 'Đã kết nối — dừng đo', 'Đang đo'][s], btns);
+      tabs(0);
+      cards(s === 2 ? [0.002, 0.001, 0.003, 0, 0.001] : null, BR.y + 186);
+      RR(BR.x + 24, BR.y + 290, BR.w - 48, 230, 10, '#f8fafc', LINE);
+      T(s === 2 ? 'Đang đo — chưa cắm sạc cho main nên các rail ~0 V' : 'Bấm Bắt đầu đo (hoặc nút BOOT / nút trên hộp tool)', W / 2, BR.y + 412, { size: 20, color: MUTED, align: 'center' });
+      const p = moveCursor(lt, [[0, 640, 560], [1.8, 1062, 162], [2.4, 1062, 162], [4.2, 1000, 162], [5.4, 1000, 162], [7, 1000, 200]]);
+      const click = lt > 1.9 && lt < 2.5 ? (lt - 1.9) / 0.6 : lt > 4.3 && lt < 4.9 ? (lt - 4.3) / 0.6 : 0;
+      cursor(p[1], p[2], click);
+    } },
+  { t0: 37, t1: 47, step: 2, cap: 'Cắm sạc: B+ và nguồn chờ (+3VALW, +5VALW) phải lên TRƯỚC khi bấm nút', draw(lt) {
+      browser();
+      toolbar('Đang đo', [{ t: '■ Dừng đo', primary: true }, { t: 'Ngắt kết nối' }]);
+      tabs(0);
+      const on = [1.6, 2.3, 2.6];
+      const lv = (i, t) => i < 3 ? (t < on[i] ? 0 : RAILS[i].lvl * clamp((t - on[i]) / 0.25)) * (1 + 0.003 * Math.sin(t * 7 + i)) : 0.002 * Math.sin(t * 5 + i);
+      cards(RAILS.map((r, i) => Math.max(0, lv(i, lt))), BR.y + 186);
+      lanes({ x: BR.x + 24, y: BR.y + 288, w: BR.w - 48, h: 240 }, [lt - 8, lt], (i, t) => lv(i, t), lt);
+      if (lt > 1.2) note(BR.x + BR.w - 340, BR.y + 446, 300, ['Cắm sạc cho main', 'B+ 19 V → ALW 3,3 / 5 V'], '#9a3412', '#fff7ed', ease(seg(lt, 1.2, 1.7)));
+    } },
+  { t0: 47, t1: 67, step: 3, draw(lt) {
+      browser();
+      toolbar('Đang đo', [{ t: '■ Dừng đo', primary: true }, { t: 'Ngắt kết nối' }]);
+      tabs(1);
+      const fy = BR.y + 186;
+      RR(BR.x + 24, fy, BR.w - 48, 56, 10, '#fff', LINE);
+      T('Kích khi: Nguồn lên    Ngưỡng: 0,5 V    Thời lượng: 2 s', BR.x + 44, fy + 35, { size: 18 });
+      const gx = BR.x + BR.w - 120;
+      RR(gx, fy + 10, 76, 36, 8, lt < 2.2 ? BRAND : '#fff', lt < 2.2 ? null : '#cbd5e1', 1.5);
+      T(lt < 2.2 ? 'Ghi' : 'Hủy', gx + 38, fy + 34, { size: 17, weight: 600, color: lt < 2.2 ? '#fff' : INK, align: 'center' });
+      if (lt > 2.2 && lt < 5.6) {
+        RR(BR.x + 24, fy + 66, BR.w - 48, 44, 10, '#fef3c7', '#f59e0b', 1.5);
+        T(`Đang chờ nguồn lên — bấm nút nguồn main ngay (còn ${Math.ceil(30 - (lt - 2.2))} s)`, BR.x + 44, fy + 95, { size: 18, weight: 600, color: '#92400e' });
+      }
+      const box = { x: BR.x + 24, y: fy + 120, w: BR.w - 48, h: 220 };
+      const sweep = lt < 5.6 ? -200 : lerp(-200, 1800, ease(seg(lt, 5.6, 11.5)));
+      if (lt > 5.6) {
+        const X = lanes(box, [-200, 1800], GOOD, sweep, { zero: true, ticks: [-200, 0, 500, 1000, 1500], tickFmt: v => v + ' ms' });
+        const marks = [{ i: 3, t: 186, n: '1' }, { i: 4, t: 438, n: '2' }];
+        marks.forEach(m => { if (sweep > m.t) { const lh = box.h / 5, yy = box.y + m.i * lh + 18; dot(X(m.t), yy, 13, RAILS[m.i].c); T(m.n, X(m.t), yy + 6, { size: 15, weight: 700, color: '#fff', align: 'center' }); } });
+        if (lt > 12) {
+          T('0 ms = lúc kích', X(0) + 8, box.y - 8, { size: 16, weight: 600, color: '#b45309' });
+          note(X(700), box.y + 6, 380, ['Có sẵn trước lúc kích: B+, ALW', '① RAM lên +186 ms · ② VCORE +252 ms sau'], '#1d4ed8', '#eff6ff', ease(seg(lt, 13, 13.6)));
+        }
+      } else {
+        RR(box.x, box.y, box.w, box.h, 8, '#f8fafc', LINE);
+        T('Kết quả hiện ở đây sau khi ghi', W / 2, box.y + 118, { size: 20, color: MUTED, align: 'center' });
+      }
+      if (lt > 3.4 && lt < 7) {
+        alpha(ease(seg(lt, 3.4, 3.8)) * (1 - seg(lt, 6.5, 7)), () => {
+          RR(W - 330, 470, 270, 130, 16, '#0f172a');
+          const pr = lt > 4.6 && lt < 5.2;
+          dot(W - 260, 535, pr ? 30 : 34, pr ? '#f59e0b' : '#334155');
+          g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath(); g.arc(W - 260, 538, 14, -Math.PI * 0.35, Math.PI * 1.35); g.stroke();
+          g.beginPath(); g.moveTo(W - 260, 518); g.lineTo(W - 260, 536); g.stroke();
+          T('Bấm nút', W - 210, 528, { size: 18, weight: 700, color: '#fff' });
+          T('nguồn main', W - 210, 554, { size: 18, weight: 700, color: '#fff' });
+        });
+      }
+      const p = moveCursor(lt, [[0, 700, 500], [1.6, gx + 38, fy + 28], [3, gx + 38, fy + 28], [4, gx + 20, fy + 70]]);
+      cursor(p[1], p[2], lt > 1.7 && lt < 2.3 ? (lt - 1.7) / 0.6 : 0);
+      caption(lt < 5.6 ? 'Tab Trình tự nguồn → Ghi → bấm nút nguồn main trong 30 giây'
+        : lt < 12 ? 'Tool ghi khoảng 1 mẫu / ms, có cả đoạn trước lúc kích'
+        : 'Các rail được xếp theo thứ tự lên, kèm thời gian');
+    } },
+  { t0: 67, t1: 77, step: 4, cap: 'Bảng phân tích: thứ tự, thời gian lên, mức ổn định. Main tốt → lưu làm mẫu', draw(lt) {
+      browser();
+      T('Bản ghi #12 · Nguồn lên > 0,5 V · 2000 mẫu, mỗi 1 ms', BR.x + 30, BR.y + 82, { size: 18, weight: 600, color: MUTED });
+      const rows = [
+        { rail: 0, cells: ['–', 'B+', 'có sẵn', '', '', '19,02 V', 'có sẵn trước lúc kích'] },
+        { rail: 1, cells: ['–', '+3VALW', 'có sẵn', '', '', '3,31 V', 'có sẵn trước lúc kích'] },
+        { rail: 2, cells: ['–', '+5VALW', 'có sẵn', '', '', '5,01 V', 'có sẵn trước lúc kích'] },
+        { rail: 3, cells: ['1', '+1.2V RAM', '186 ms', '', '36 ms', '1,200 V', ''] },
+        { rail: 4, cells: ['2', 'VCORE', '438 ms', '+252 ms', '18 ms', '0,900 V', ''] },
+      ];
+      table(BR.x + 24, BR.y + 104, rows, Math.floor(clamp((lt - 0.3) / 0.8, 0, 5)), [50, 140, 150, 150, 140, 140, 282]);
+      note(BR.x + 24, BR.y + 410, 640, ['Ghi chú bản ghi: LA-K491P — main tốt', 'Lần sau gặp main lỗi cùng mã: mở 2 bản ghi để so'], '#15803d', '#f0fdf4', ease(seg(lt, 5.2, 5.8)));
+    } },
+  { t0: 77, t1: 93, step: 4, draw(lt) {
+      browser();
+      T('Main lỗi cùng mã · Bản ghi #13', BR.x + 30, BR.y + 82, { size: 20, weight: 700, color: '#b91c1c' });
+      const box = { x: BR.x + 24, y: BR.y + 100, w: BR.w - 48, h: 200 };
+      const sweep = lerp(-200, 1800, ease(seg(lt, 0.3, 4.5)));
+      const X = lanes(box, [-200, 1800], BAD, sweep, { zero: true, ticks: [-200, 0, 500, 1000, 1500], tickFmt: v => v + ' ms' });
+      const tag = (x, y, s) => { g.font = `700 15px ${FF}`; const w = g.measureText(s).width + 20; RR(x, y, w, 24, 12, '#fef2f2', '#b91c1c', 1.5); T(s, x + 10, y + 17, { size: 15, weight: 700, color: '#b91c1c' }); };
+      const lh = box.h / 5;
+      if (sweep > 290) tag(X(340), box.y + 3 * lh + 1, 'lên rồi mất');
+      if (sweep > 1200) tag(X(1000), box.y + 4 * lh + 1, 'không lên');
+      const rows = [
+        { rail: 3, bad: true, cells: ['1', '+1.2V RAM', '186 ms', '', '36 ms', '–', 'lên rồi mất (đỉnh 1,20 V)'] },
+        { rail: 4, bad: true, cells: ['–', 'VCORE', '–', '', '', '–', 'không lên'] },
+      ];
+      if (lt > 5) table(BR.x + 24, BR.y + 334, rows, Math.floor(clamp((lt - 5) / 0.8, 0, 2)), [50, 140, 150, 150, 140, 110, 312]);
+      if (lt > 8) note(BR.x + 24, BR.y + 478, BR.w - 48, ['RAM lên rồi mất → IC nguồn tự ngắt (quá dòng / chập tải) hoặc thiếu PGOOD'], '#9a3412', '#fff7ed', ease(seg(lt, 8, 8.6)));
+      caption(lt < 8 ? 'Main lỗi: so với bản ghi main tốt, thấy ngay rail sai'
+        : lt < 12 ? 'Đo tiếp: trở rail RAM về GND, bơm áp tìm linh kiện nóng'
+        : 'VCORE không lên vì rail trước đã mất → sửa rail RAM trước');
+    } },
+  { t0: 93, t1: 100, step: 4, cap: 'Mức điện áp từng rail: luôn tra schematic đúng mã main', draw(lt) {
+      T('Ghi nhớ', W / 2, 140, { size: 44, weight: 700, align: 'center' });
+      const items = ['Kẹp GND trước, tháo sau cùng', 'Que chạm chân tụ / đầu ra cuộn cảm, không chạm chân IC', 'Cắm sạc: B+ và ALW phải có trước khi bấm nút', 'Ghi trình tự → đọc bảng → so với main tốt cùng mã', 'Lưu bản ghi main tốt làm mẫu'];
+      items.forEach((s, i) => alpha(ease(seg(lt, 0.3 + i * 0.7, 0.8 + i * 0.7)), () => {
+        RR(250, 180 + i * 74, 780, 58, 12, '#fff', LINE);
+        dot(290, 209 + i * 74, 16, '#16a34a');
+        g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath(); g.moveTo(282, 209 + i * 74); g.lineTo(288, 216 + i * 74); g.lineTo(299, 202 + i * 74); g.stroke();
+        T(s, 322, 217 + i * 74, { size: 22, weight: 600 });
+      }));
+    } },
+];
+
+function frame(t) {
+  g.fillStyle = BG; g.fillRect(0, 0, W, H);
+  const sc = SCENES.find(s => t >= s.t0 && t < s.t1) || SCENES[SCENES.length - 1];
+  const lt = t - sc.t0;
+  if (sc.step >= 0) stepBar(sc.step);
+  sc.draw(lt);
+  if (sc.cap) caption(sc.cap);
+  // chuyển cảnh: mờ dần đầu / cuối cảnh
+  const f = Math.min(seg(lt, 0, 0.35), seg(sc.t1 - t, 0, 0.35));
+  if (f < 1) { g.fillStyle = `rgba(255,253,247,${1 - f})`; g.fillRect(0, 0, W, H); }
+}
+
+const q = new URLSearchParams(location.search);
+async function fontsReady() {
+  await Promise.all([400, 600, 700].map(w => document.fonts.load(`${w} 20px BVP`, 'Đo trình tự ồ ữ ặ')));
+  await document.fonts.ready;
+}
+window.__state = 'loading';
+fontsReady().then(() => {
+  if (q.has('t')) { frame(Number(q.get('t'))); window.__state = 'ready'; return; }
+  if (!q.has('rec')) { const s0 = performance.now(); const loop = () => { frame(((performance.now() - s0) / 1000) % TOTAL); requestAnimationFrame(loop); }; loop(); return; }
+  const stream = cv.captureStream(30);
+  const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(m => MediaRecorder.isTypeSupported(m));
+  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 1500000 });
+  const chunks = [];
+  rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  rec.onstop = () => {
+    const fr = new FileReader();
+    fr.onload = () => { window.__video = fr.result; window.__state = 'done'; };
+    fr.readAsDataURL(new Blob(chunks, { type: 'video/webm' }));
+  };
+  frame(0); rec.start(1000);
+  const s0 = performance.now(); window.__mime = mime; window.__state = 'recording';
+  const loop = () => {
+    const t = (performance.now() - s0) / 1000;
+    if (t >= TOTAL) { frame(TOTAL - 0.001); rec.stop(); return; }
+    frame(t); requestAnimationFrame(loop);
+  };
+  loop();
+});
+</script></body></html>
