@@ -1,0 +1,15 @@
+<%# Thanh tab của Hỗ trợ KT (dùng ở trang Hỗ trợ KT và trang Tra cứu IC /staff/training/ic). tab: tab đang mở %>
+<% const tabLink = (t) => '/staff/training?tab=' + t + (q && t !== 'calc' && t !== 'sources' && t !== 'ic' ? '&q=' + encodeURIComponent(q) : ''); %>
+<nav class="tabs" aria-label="Đào tạo">
+  <%# Thứ tự tab: nhân viên Cầu phân áp → Tra cứu → Giáo trình → HDSD web; học viên Giáo trình → Cầu phân áp → Tra cứu (không có HDSD web) %>
+  <% const tabCourse = `<a href="/staff/training?tab=course" class="tab ${tab === 'course' ? 'tab-active' : ''}">Giáo trình</a>`;
+     const tabGuide = `<a href="/staff/training?tab=guide" class="tab ${tab === 'guide' ? 'tab-active' : ''}">HDSD web</a>`;
+     const tabCalc = `<a href="${tabLink('calc')}" class="tab ${tab === 'calc' ? 'tab-active' : ''}">Cầu phân áp</a>`;
+     const tabLookup = `<a href="${tabLink('lookup')}" class="tab ${tab === 'lookup' ? 'tab-active' : ''}">Tra cứu</a>`;
+     const tabIc = `<a href="/staff/training/ic" class="tab ${tab === 'ic' ? 'tab-active' : ''}">Tra cứu IC</a>`; %>
+  <%- (isTrainee ? [tabLookup, tabCourse, tabCalc] : [tabLookup, tabIc, tabCalc, tabCourse, tabGuide]).join('\n  ') %>
+  <a href="<%= tabLink('docs') %>" class="tab <%= tab === 'docs' ? 'tab-active' : '' %>">Tài liệu học</a>
+  <a href="/staff/training?tab=rules" class="tab <%= tab === 'rules' ? 'tab-active' : '' %>">Nội quy</a>
+  <% if (isManager) { %><a href="/staff/training?tab=learners" class="tab <%= tab === 'learners' ? 'tab-active' : '' %>">Học viên</a>
+  <a href="<%= tabLink('sources') %>" class="tab <%= tab === 'sources' ? 'tab-active' : '' %>">Nguồn tra cứu</a><% } %>
+</nav>

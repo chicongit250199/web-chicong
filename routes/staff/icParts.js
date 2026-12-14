@@ -107,12 +107,19 @@ function withStock(r) {
 }
 const LOOKUP_TTL_DAYS = 90;
 
-router.get('/ic/lookup', nav, (req, res) => {
+// Cùng trang này hiện thêm trong Hỗ trợ KT (/staff/training/ic) — học viên không dùng (tốn lượt AI)
+const lookupNav = (req, res, next) => {
+  if (req.path !== '/training/ic') return nav(req, res, next);
+  if (req.user.trainee) return res.redirect('/staff/training');
+  res.locals.nav = 'training'; next();
+};
+router.get(['/ic/lookup', '/training/ic'], lookupNav, (req, res) => {
   const recent = db.prepare(`SELECT l.code, l.created_at, l.hits, json_extract(l.result, '$.function') AS function,
     json_extract(l.result, '$.input') AS input, json_extract(l.result, '$.marking') AS marking, json_extract(l.result, '$.hint') AS hint, json_extract(l.result, '$.code') AS found, u.full_name AS by_name
     FROM ic_lookups l LEFT JOIN users u ON u.id = l.created_by ORDER BY l.created_at DESC LIMIT 30`).all();
   res.render('staff/ic_lookup', { title: 'Tra cứu IC', recent, q: String(req.query.q || '').trim().slice(0, 80),
-    m: String(req.query.m || '').trim().slice(0, 80), h: String(req.query.h || '').trim().slice(0, 200), aiEnabled: ai.isEnabled() });
+    m: String(req.query.m || '').trim().slice(0, 80), h: String(req.query.h || '').trim().slice(0, 200), aiEnabled: ai.isEnabled(),
+    inTraining: req.path === '/training/ic', isManager: req.user.role === 'manager' });
 });
 
 router.post('/ic/lookup', async (req, res) => {

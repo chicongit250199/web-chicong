@@ -1,9 +1,17 @@
 <%- include('../app/_top') %>
+<%# inTraining: mở trong Hỗ trợ KT (/staff/training/ic) — cùng chức năng, khác thanh tab %>
+<% if (inTraining) { %>
+<div class="page-title">
+  <h1><%- icon('book', 'h-6 w-6 text-brand-600') %>Hỗ trợ KT</h1>
+</div>
+<%- include('_training_tabs', { tab: 'ic', q: '', isTrainee: false, isManager }) %>
+<% } else { %>
 <div class="page-title">
   <h1><%- icon('cpu', 'h-6 w-6 text-brand-600') %>Tra cứu IC</h1>
 </div>
 <%- include('_inv_tabs', { invTab: 'ic' }) %>
 <%- include('_ic_tabs', { icTab: 'lookup' }) %>
+<% } %>
 
 <div x-data="{ code: <%= JSON.stringify(q) %>, marking: <%= JSON.stringify(m) %>, hint: <%= JSON.stringify(h) %>, busy: false, err: '', r: null,
        go(refresh) {
@@ -11,7 +19,7 @@
          if (!this.code.trim() && !this.marking.trim()) { this.err = 'Nhập mã IC hoặc ký hiệu trên chip'; return; }
          this.busy = true; this.err = ''; if (!refresh) this.r = null;
          const qs = new URLSearchParams(Object.entries({ q: this.code.trim(), m: this.marking.trim(), h: this.hint.trim() }).filter(([, x]) => x)).toString();
-         history.replaceState(null, '', '/staff/ic/lookup' + (qs ? '?' + qs : ''));
+         history.replaceState(null, '', <%= JSON.stringify(inTraining ? '/staff/training/ic' : '/staff/ic/lookup') %> + (qs ? '?' + qs : ''));
          api('/staff/ic/lookup', { method: 'POST', body: { code: this.code, marking: this.marking, hint: this.hint, refresh: !!refresh } })
            .then(d => { this.r = d }).catch(e => { this.err = e.message }).finally(() => { this.busy = false });
        },
