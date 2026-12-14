@@ -1,4 +1,4 @@
-@version 5
+@version 6
 
 === CHƯƠNG: 1. Linh kiện trên mainboard
 
@@ -849,6 +849,57 @@ Mỗi bước ghi lại: **điện áp, trạng thái trước và sau khi bấm
 
 ## Bản rút gọn cho PC
 **5VSB → nút nguồn → PS_ON# xuống 0V → PSU chạy (12V/5V/3,3V) → PWR_OK → nguồn RAM, chipset → VCORE → reset → mã POST.**
+
+--- BÀI: do-trinh-tu-dcmon | Đo trình tự nguồn bằng DC Monitor | Đo nhiều rail cùng lúc, ghi lại thứ tự lên — thấy ngay rail nào thiếu, rail nào sụp
+Đo trình tự bằng đồng hồ phải đo **từng rail một**, rất dễ bỏ sót rail lên rồi sụp trong vài phần trăm giây. Tool **DC Monitor** của tiệm đo **tối đa 8 rail cùng lúc** (0–36 V), ghi lại khoảng **1 mẫu / ms** lúc bấm nút nguồn và tự xếp rail theo thứ tự lên.
+
+> **Video hướng dẫn:** đang quay, sẽ cập nhật tại đây. Học viên thực hành dưới sự hướng dẫn của KT (học viên không mở được trang DC Monitor).
+
+![Cách đấu que đo của DC Monitor lên main](/img/lessons/dcmon-ket-noi.svg)
+
+## 1. Chọn rail để đo
+Đặt kênh theo **đúng thứ tự trình tự** (bài *Đo nguồn theo trình tự khi kích*), để bảng kết quả dễ so sánh. Ví dụ main laptop:
+
+| Kênh | Rail | Mức thường gặp | Lên khi |
+|---|---|---|---|
+| CH1 | B+ (sau MOSFET đầu vào) | 19–20 V (hoặc áp pin 11–17 V) | cắm sạc |
+| CH2 | +3VALW | 3,3 V | cắm sạc (nguồn chờ) |
+| CH3 | +5VALW | 5 V | cắm sạc (nguồn chờ) |
+| CH4 | Nguồn RAM (+1.2V_VDDQ / +1.1V) | 1,2 V DDR4 · 1,1 V DDR5 | sau khi bấm nút |
+| CH5 | +3VS / +5VS | 3,3 V / 5 V | sau khi bấm nút |
+| CH6 | VCCIO / +1.05V / +1.8V | theo schematic | sau khi bấm nút |
+| CH7 | VCORE | 0,6–1,2 V (thay đổi theo tải) | cuối cùng |
+
+> Mức cụ thể **luôn tra theo schematic** của đúng mã main. Bảng trên chỉ để định hướng.
+
+## 2. Đấu que an toàn
+1. Main **chưa cấp nguồn**. Kẹp **GND của tool vào mass main trước** (lỗ ốc, vỏ cổng USB / HDMI).
+2. Que từng kênh chạm vào **chân tụ hoặc đầu ra cuộn cảm** của rail — chỗ to, dễ bám. **Không** chạm chân IC (dễ chập chân kề nhau).
+3. Đo lâu / đo nhiều lần: hàn sợi dây mảnh vào chân tụ, kẹp que vào dây.
+4. Ghi lại **kênh nào cắm rail nào** trước khi đo. Cắm nhầm rail thì tool vẫn đo bình thường (chịu tới 36 V) nhưng kết luận sẽ sai.
+5. Tháo theo thứ tự ngược lại: que các kênh trước, **GND sau cùng**.
+
+## 3. Ghi trình tự
+1. Cắm sạc / cấp nguồn cho main — nhìn trên tab **Trực tiếp**: B+ và nguồn chờ phải có trước khi bấm nút.
+2. Tab **Trình tự nguồn**: *Nguồn lên*, ngưỡng 0,5 V (mặc định), thời lượng 2 s (5 s nếu main lên chậm) → **Ghi** → bấm nút nguồn main.
+3. Rail có từ trước (B+, ALW) hiện **có sẵn**. Các rail sau bấm nút xếp theo thứ tự lên, kèm **thời gian sau rail trước** và **thời gian lên**.
+
+## 4. Đọc kết quả
+| Kết quả | Nghĩa là | Đo tiếp |
+|---|---|---|
+| Rail **không lên** | Thiếu EN, IC nguồn hỏng, hoặc rail bị chập xuống mass | Đo EN của IC nguồn đó; đo trở rail về GND khi tắt máy |
+| Rail **lên rồi mất** | IC tự ngắt vì quá dòng / chập tải, hoặc thiếu PGOOD làm EC tắt nguồn | Đo trở rail, bơm áp tìm điểm nóng; kiểm tra PGOOD |
+| Rail **sụt xuống… lúc …** | Tải kéo mạnh lúc khởi động, tụ lọc kém | So với main tốt cùng mã; kiểm tra tụ, cuộn cảm |
+| Rail **vọt lên** cao hơn mức ổn định | Mạch hồi tiếp (FB) sai, MOSFET high-side rò | Đo điện trở cầu phân áp FB (công cụ *Cầu phân áp*) |
+| Thứ tự **khác main tốt** | Sai trình tự EN / PGOOD | Lần theo tín hiệu EN và PGOOD giữa hai rail lệch thứ tự |
+| Tất cả rail sau nút nguồn **không lên** | Chưa có lệnh kích: nút nguồn, EC, RSMRST# | Quay lại bài *Trình tự kích nguồn* và *EC* |
+
+## 5. Lưu lại để so sánh
+- Ghi chú vào bản ghi: **mã main, mã phiếu, tình trạng** (VD `LA-K491P — main tốt`).
+- Mỗi mã main nên có **1 bản ghi của main tốt** làm mẫu. Lần sau gặp main lỗi cùng mã, mở hai bản ghi đối chiếu thứ tự và thời gian lên.
+- Ca hay: tải **CSV** đính kèm hồ sơ ca bệnh (bài *Lập hồ sơ ca bệnh*).
+
+> Tool đo **điện áp**, không đo dòng. Bệnh theo dòng (chập, rò) vẫn xem trên nguồn đo — bài *Đọc dòng trên nguồn đo*.
 
 --- BÀI: phan-biet-loi | Mất nguồn / không POST / không hình | Ba mức lỗi khác nhau — đừng nhầm lẫn
 

@@ -1,4 +1,4 @@
-@version 2
+@version 3
 Hướng dẫn sử dụng web cửa hàng cho nhân viên (Đào tạo - HTKT → tab HDSD web). Học viên không xem được.
 Nạp vào DB lần đầu khi khởi động (services/lessons.js, giáo trình "hdsd"); sửa / thêm ảnh, video trên web (quản lý).
 Tăng số @version để nạp lại bài chưa ai sửa trên web.
@@ -168,3 +168,47 @@ Máy đã báo **Sửa xong** nhưng test lại còn lỗi: mở task → **Sử
 - **Tra cứu**: gõ model máy / mã main (VD `LA-K491P`, `NM-C821`) → tìm trong thư viện tiệm, giáo trình, rồi bấm các nguồn (disk server, Telegram, web) để tìm tiếp.
 - **Tài liệu học**: thư viện tài liệu chung, ai cũng thêm được tài liệu mình có.
 - **Giáo trình**: giáo trình sửa main laptop / PC / VGA, đánh dấu bài đã học.
+
+--- BÀI: hdsd-dcmon | DC Monitor: đo điện áp nhiều kênh | kết nối tool đo áp, đo trực tiếp, ghi trình tự nguồn, xuất CSV
+Tool **DC Monitor** đo cùng lúc tối đa 8 điện áp DC (0–36 V) trên main và gửi số đo lên web theo thời gian thực. Mở ở menu **DC Monitor**.
+
+> **Video hướng dẫn:** đang quay, sẽ cập nhật tại đây.
+
+![Cách đấu que đo của DC Monitor lên main](/img/lessons/dcmon-ket-noi.svg)
+
+## Chuẩn bị
+1. Bật công tắc nguồn tool. Màn tool hiện **SAN SANG** là tool đã vào WiFi và nối được web.
+2. Nếu trang báo **Server DC Monitor đang tắt** → gạt công tắc **Server bật** cạnh tiêu đề trang.
+3. Kẹp **dây GND của tool vào mass main trước** (lỗ ốc, vỏ cổng USB), rồi mới cắm que các kênh vào điểm đo.
+
+## Đo trực tiếp
+1. Bấm **Kết nối**. Chưa bấm Kết nối thì không điều khiển được tool.
+2. Bấm **Bắt đầu đo** — hoặc bấm nhanh nút trên hộp tool. Bấm lần nữa = **Dừng đo** (biểu đồ đứng yên ở điểm cuối).
+3. Mỗi kênh hiện điện áp hiện tại và **min / max** trong lần đo. Bấm **Đặt lại min/max** trước khi thao tác mới (cắm sạc, bấm nút nguồn).
+4. Kênh vượt ngưỡng cảnh báo hoặc sụt áp chớp nhoáng sẽ đổi màu và báo chuông.
+5. Xong việc bấm **Ngắt kết nối**. Bỏ trang quá 45 giây không xem thì web tự ngắt.
+
+## Ghi trình tự nguồn (khi bấm nút nguồn main)
+1. Tab **Trình tự nguồn**. Tắt main hẳn, các que đã cắm sẵn.
+2. **Kích khi**: *Nguồn lên* · **Ngưỡng kích**: 0,5 V (mặc định) · **Thời lượng**: 2 s cho laptop, 5 s nếu main lên chậm.
+3. Bấm **Ghi** → trong 30 giây bấm nút nguồn main. Tool ghi khoảng 1 mẫu / ms, kể cả một đoạn trước lúc kích.
+4. Bảng phân tích xếp các rail **theo thứ tự lên**, thời gian lên, mức ổn định và ghi chú: *không lên*, *lên rồi mất*, *sụt xuống…*.
+5. Ghi chú vào bản ghi (mã phiếu, tình trạng) để tra lại sau. Cách đọc kết quả xem bài **Đo trình tự nguồn bằng DC Monitor** trong Giáo trình.
+
+## Lịch sử, nhật ký, CSV
+- Tab **Lịch sử**: điện áp theo thời gian (giữ 30 ngày), tải **CSV** để gửi kèm phiếu hoặc so sánh.
+- Tab **Nhật ký**: ai kết nối, đo, cảnh báo, mất kết nối.
+
+## Pin của tool và quyền
+- **Pin xx%** trên thanh thiết bị và góc màn tool. Dưới 15% web báo chuông — cắm sạc cổng USB của tool.
+- **Nhân viên**: kết nối, đo, ghi trình tự, ghi chú, xem / tải dữ liệu, bật tắt server.
+- **Quản lý**: thêm đặt tên / màu / bật tắt kênh, ngưỡng cảnh báo, hiệu chuẩn, quét module, cập nhật firmware. Kênh cần đặt tên rail (VD `3VALW`) thì báo quản lý.
+
+## Gặp lỗi
+| Hiện tượng | Cách xử lý |
+|---|---|
+| Trang báo **ESP tắt** | Bật nguồn tool, chờ 10–20 giây; kiểm tra pin |
+| Khung đỏ **mất kết nối khi đang đo** | Tool tắt nguồn / rớt WiFi. Bật lại khi trang còn mở thì tự đo tiếp |
+| Kênh báo **ERR** | Module đo lỗi / lỏng dây — báo quản lý |
+| Số đo nhảy lung tung khi chưa cắm que | Bình thường (que để trống). Cắm vào điểm đo là ổn định |
+| Ghi trình tự báo **hết 30 giây không thấy kênh nào vượt ngưỡng** | Main chưa tắt hẳn trước khi ghi, hoặc que chưa chạm điểm đo |
