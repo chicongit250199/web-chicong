@@ -1,4 +1,4 @@
-@version 4
+@version 5
 Hướng dẫn sử dụng web cửa hàng cho nhân viên (Đào tạo - HTKT → tab HDSD web). Học viên không xem được.
 Nạp vào DB lần đầu khi khởi động (services/lessons.js, giáo trình "hdsd"); sửa / thêm ảnh, video trên web (quản lý).
 Tăng số @version để nạp lại bài chưa ai sửa trên web.
@@ -172,7 +172,7 @@ Máy đã báo **Sửa xong** nhưng test lại còn lỗi: mở task → **Sử
 --- BÀI: hdsd-dcmon | DC Monitor: đo điện áp nhiều kênh | kết nối tool đo áp, đo trực tiếp, ghi trình tự nguồn, xuất CSV
 Tool **DC Monitor** đo cùng lúc tối đa 8 điện áp DC (0–36 V) trên main và gửi số đo lên web theo thời gian thực. Mở ở menu **DC Monitor**.
 
-![Video minh họa: đo trình tự nguồn bằng DC Monitor (1 phút 40 giây, có phụ đề, không lời)](/media/dcmon-trinh-tu.webm)
+![Video minh họa: đo trình tự nguồn bằng DC Monitor (1 phút 48 giây, có giọng đọc và phụ đề)](/media/dcmon-trinh-tu.webm)
 
 ![Cách đấu que đo của DC Monitor lên main](/img/lessons/dcmon-ket-noi.svg)
 

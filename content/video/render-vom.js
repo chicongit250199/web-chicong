@@ -1,5 +1,5 @@
 // Dựng video đo diode, trở, volt từ vom-do-diode-tro-volt.html (giống render-video.js)
-// CHROME=$(find ~/.cache/chicong-chrome -type f -name chrome-headless-shell | head -1) node content/video/render-vom.js video public/media/vom-do-diode-tro-volt.webm
+// CHROME=... VOICE=vom-do-diode-tro-volt.voice.js node content/video/render-vom.js video public/media/vom-do-diode-tro-volt.webm
 // node render.js stills t1,t2,... | node render.js video out.webm
 const path = require('path'), fs = require('fs');
 const puppeteer = require(path.join(process.env.HOME, 'web-chicong/node_modules/puppeteer-core'));
@@ -17,12 +17,12 @@ const dir = __dirname;
     }
   } else {
     p.on('console', m => console.log('page:', m.text()));
-    await p.goto(url('?rec=1')); await p.waitForFunction('window.__state==="recording"', { timeout: 20000 });
+    await p.goto(url('?rec=1' + (process.env.VOICE ? '&voice=' + process.env.VOICE : ''))); await p.waitForFunction('window.__state==="recording"', { timeout: 20000 });
     console.log('mime', await p.evaluate('window.__mime'));
-    await p.waitForFunction('window.__state==="done"', { timeout: 200000, polling: 1000 });
+    await p.waitForFunction('window.__state==="done"', { timeout: 400000, polling: 1000 });
     const data = await p.evaluate('window.__video');
     let buf = Buffer.from(data.split(',')[1], 'base64');
-    buf = fixDuration(buf, 106000);
+    buf = fixDuration(buf, await p.evaluate('window.__TOTAL_MS'));
     fs.writeFileSync(process.argv[3], buf);
     console.log('saved', buf.length);
   }

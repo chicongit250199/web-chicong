@@ -1,4 +1,4 @@
-@version 8
+@version 9
 
 === CHƯƠNG: 1. Linh kiện trên mainboard
 
@@ -764,7 +764,7 @@ Không phải rail nào cũng là nguồn buck. Nhiều rail được tạo **đ
 
 --- BÀI: do-vom | Đo diode, điện trở, điện áp bằng đồng hồ vạn năng | 3 thang đo dùng nhiều nhất: khi nào đo, đặt que thế nào, đọc số ra sao
 
-![Video minh họa: đo diode, điện trở, điện áp bằng đồng hồ vạn năng (1 phút 46 giây, có phụ đề, không lời)](/media/vom-do-diode-tro-volt.webm)
+![Video minh họa: đo diode, điện trở, điện áp bằng đồng hồ vạn năng (2 phút, có giọng đọc và phụ đề)](/media/vom-do-diode-tro-volt.webm)
 
 ## Chuẩn bị
 - Que **đen** cắm **COM**, que **đỏ** cắm **VΩ**.
@@ -889,7 +889,7 @@ Mỗi bước ghi lại: **điện áp, trạng thái trước và sau khi bấm
 --- BÀI: do-trinh-tu-dcmon | Đo trình tự nguồn bằng DC Monitor | Đo nhiều rail cùng lúc, ghi lại thứ tự lên — thấy ngay rail nào thiếu, rail nào sụp
 Đo trình tự bằng đồng hồ phải đo **từng rail một**, rất dễ bỏ sót rail lên rồi sụp trong vài phần trăm giây. Tool **DC Monitor** của tiệm đo **tối đa 8 rail cùng lúc** (0–36 V), ghi lại khoảng **1 mẫu / ms** lúc bấm nút nguồn và tự xếp rail theo thứ tự lên.
 
-![Video minh họa: đo trình tự nguồn bằng DC Monitor (1 phút 40 giây, có phụ đề, không lời)](/media/dcmon-trinh-tu.webm)
+![Video minh họa: đo trình tự nguồn bằng DC Monitor (1 phút 48 giây, có giọng đọc và phụ đề)](/media/dcmon-trinh-tu.webm)
 
 > Học viên thực hành dưới sự hướng dẫn của KT (học viên không mở được trang DC Monitor).
 

@@ -340,12 +340,30 @@ async function fontsReady() {
   await document.fonts.ready;
 }
 window.__state = 'loading';
-fontsReady().then(() => {
+// Giọng đọc (tùy chọn): ?voice=ten.voice.js nạp window.__VOICE (các câu, thời điểm thật)
+// và window.__WARP (mốc [giây thật, giây hình]) để giãn hình cho vừa lời đọc.
+function loadScript(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
+function warpFn(K) {
+  return tr => { for (let i = 0; i < K.length - 1; i++) if (tr < K[i + 1][0]) return K[i][1] + (tr - K[i][0]) * (K[i + 1][1] - K[i][1]) / (K[i + 1][0] - K[i][0]); return K[K.length - 1][1]; };
+}
+fontsReady().then(async () => {
   if (q.has('t')) { frame(Number(q.get('t'))); window.__state = 'ready'; return; }
-  if (!q.has('rec')) { const s0 = performance.now(); const loop = () => { frame(((performance.now() - s0) / 1000) % TOTAL); requestAnimationFrame(loop); }; loop(); return; }
+  let K = [[0, 0], [TOTAL, TOTAL]], voice = [];
+  if (q.has('voice')) { await loadScript(q.get('voice')); voice = window.__VOICE; K = window.__WARP; }
+  const warp = warpFn(K), REAL = K[K.length - 1][0];
+  window.__TOTAL_MS = Math.round(REAL * 1000);
+  if (!q.has('rec')) { const s0 = performance.now(); const loop = () => { frame(warp(((performance.now() - s0) / 1000) % REAL)); requestAnimationFrame(loop); }; loop(); return; }
   const stream = cv.captureStream(30);
-  const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(m => MediaRecorder.isTypeSupported(m));
-  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 1500000 });
+  let ac = null;
+  if (voice.length) {
+    ac = new AudioContext({ sampleRate: 48000 });
+    const dest = ac.createMediaStreamDestination();
+    for (const v of voice) v.buf = await ac.decodeAudioData(await (await fetch(v.src)).arrayBuffer());
+    stream.addTrack(dest.stream.getAudioTracks()[0]);
+    ac.__dest = dest;
+  }
+  const mime = (voice.length ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus'] : ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']).find(m => MediaRecorder.isTypeSupported(m));
+  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 1500000, audioBitsPerSecond: 64000 });
   const chunks = [];
   rec.ondataavailable = e => e.data.size && chunks.push(e.data);
   rec.onstop = () => {
@@ -353,12 +371,14 @@ fontsReady().then(() => {
     fr.onload = () => { window.__video = fr.result; window.__state = 'done'; };
     fr.readAsDataURL(new Blob(chunks, { type: 'video/webm' }));
   };
+  if (ac) await ac.resume();
   frame(0); rec.start(1000);
   const s0 = performance.now(); window.__mime = mime; window.__state = 'recording';
+  if (ac) { const c0 = ac.currentTime + 0.05; for (const v of voice) { const n = ac.createBufferSource(); n.buffer = v.buf; n.connect(ac.__dest); n.start(c0 + v.t); } }
   const loop = () => {
     const t = (performance.now() - s0) / 1000;
-    if (t >= TOTAL) { frame(TOTAL - 0.001); rec.stop(); return; }
-    frame(t); requestAnimationFrame(loop);
+    if (t >= REAL) { frame(TOTAL - 0.001); rec.stop(); return; }
+    frame(warp(t)); requestAnimationFrame(loop);
   };
   loop();
 });

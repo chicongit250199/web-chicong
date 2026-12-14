@@ -1,6 +1,7 @@
 // Dựng video minh họa từ dcmon-trinh-tu.html (canvas) bằng Chrome headless của web (~/.cache/chicong-chrome).
-// CHROME=$(find ~/.cache/chicong-chrome -type f -name chrome-headless-shell | head -1) node content/video/render-video.js video public/media/dcmon-trinh-tu.webm
-// Xem trước khung hình: node content/video/render-video.js stills 10,30,60  (ra still-*.png cạnh file này)
+// Có giọng đọc: tạo dcmon-trinh-tu.voice.js bằng voice.py (trên Mac), đặt cạnh file này, rồi chạy với VOICE=dcmon-trinh-tu.voice.js
+// CHROME=$(find ~/.cache/chicong-chrome -type f -name chrome-headless-shell | head -1) VOICE=dcmon-trinh-tu.voice.js node content/video/render-video.js video public/media/dcmon-trinh-tu.webm
+// Xem trước khung hình: node content/video/render-video.js stills 10,30,60
 // node render.js stills t1,t2,... | node render.js video out.webm
 const path = require('path'), fs = require('fs');
 const puppeteer = require(path.join(process.env.HOME, 'web-chicong/node_modules/puppeteer-core'));
@@ -18,12 +19,12 @@ const dir = __dirname;
     }
   } else {
     p.on('console', m => console.log('page:', m.text()));
-    await p.goto(url('?rec=1')); await p.waitForFunction('window.__state==="recording"', { timeout: 20000 });
+    await p.goto(url('?rec=1' + (process.env.VOICE ? '&voice=' + process.env.VOICE : ''))); await p.waitForFunction('window.__state==="recording"', { timeout: 20000 });
     console.log('mime', await p.evaluate('window.__mime'));
-    await p.waitForFunction('window.__state==="done"', { timeout: 200000, polling: 1000 });
+    await p.waitForFunction('window.__state==="done"', { timeout: 400000, polling: 1000 });
     const data = await p.evaluate('window.__video');
     let buf = Buffer.from(data.split(',')[1], 'base64');
-    buf = fixDuration(buf, 100000);
+    buf = fixDuration(buf, await p.evaluate('window.__TOTAL_MS'));
     fs.writeFileSync(process.argv[3], buf);
     console.log('saved', buf.length);
   }
