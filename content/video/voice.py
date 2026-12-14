@@ -44,7 +44,7 @@ os.makedirs(NAME, exist_ok=True)
 L = LINES[NAME]; out, K, R = [], [], 0.0
 for i, (t, txt) in enumerate(L):
     a, w = f'{NAME}/{i:02}.aiff', f'{NAME}/{i:02}.wav'
-    subprocess.run(['say', '-v', 'Linh', '-o', a] + (['-r', str(RATE)] if RATE else []) + [txt], check=True)
+    subprocess.run(['say', '-v', os.environ.get('VOICE_NAME', 'Linh (Enhanced)'), '-o', a] + (['-r', str(RATE)] if RATE else []) + [txt], check=True)
     subprocess.run(['afconvert', '-f', 'WAVE', '-d', 'LEI16@22050', '-c', '1', a, w], check=True)
     d = float(re.search(r'estimated duration: ([\d.]+)', subprocess.run(['afinfo', w], capture_output=True, text=True).stdout).group(1))
     b = 0 if i == 0 else t; nb = L[i + 1][0] if i + 1 < len(L) else TOTAL
