@@ -1,7 +1,9 @@
 'use strict';
 // DC Monitor — /staff/dcmon (nhân viên + quản lý). ESP32 kết nối qua WebSocket (services/dcmon.js).
-// Nhân viên: xem, Kết nối / Ngắt (bắt đầu / dừng đo), đặt tên / màu / bật tắt kênh, ngưỡng cảnh báo, chu kỳ gửi, ghi trình tự nguồn.
-// Quản lý thêm: gain/offset, hiệu chuẩn, xóa kênh, xóa bản ghi, cập nhật firmware, token.
+// Nhân viên: chỉ SỬ DỤNG — xem, Kết nối / Ngắt, Bắt đầu / Dừng đo, ghi trình tự nguồn + ghi chú bản ghi, lịch sử / nhật ký / CSV,
+//   bật / tắt server DC Monitor.
+// Quản lý: thêm mọi cài đặt thiết bị — kênh (tên, màu, bật tắt, ngưỡng, gain/offset, hiệu chuẩn, xóa), tên + chu kỳ gửi,
+//   quét lại module, khởi động lại ESP, cập nhật firmware, token, xóa bản ghi.
 // `api` (JSON, gọi mỗi giây) đặt TRƯỚC appShell để không tốn query khung trang; `page` đặt sau.
 const express = require('express');
 const dcmon = require('../../services/dcmon');
@@ -35,24 +37,19 @@ api.get('/dcmon/:dev/history.csv', (req, res) => {
   res.send('﻿' + dcmon.historyCsv(req.params.dev, range)); // BOM: Excel đọc đúng tiếng Việt
 });
 
-api.post('/dcmon/:dev/channel/:addr', h(req => {
+api.post('/dcmon/:dev/channel/:addr', managerOnly, h(req => {
   const b = req.body || {};
   const patch = {};
-  for (const k of ['name', 'enabled', 'alarm_min', 'alarm_max', 'color']) if (b[k] !== undefined) patch[k] = b[k];
-  if (b.gain !== undefined || b.offset !== undefined) {
-    if (!isManager(req)) throw Object.assign(new Error('Chỉ quản lý được sửa gain / offset'), { status: 403 });
-    if (b.gain !== undefined) patch.gain = b.gain;
-    if (b.offset !== undefined) patch.offset = b.offset;
-  }
+  for (const k of ['name', 'enabled', 'alarm_min', 'alarm_max', 'color', 'gain', 'offset']) if (b[k] !== undefined) patch[k] = b[k];
   return dcmon.updateChannel(req.params.dev, addr(req), patch, req.user.full_name);
 }));
 api.post('/dcmon/:dev/channel/:addr/calibrate', managerOnly, h(req => dcmon.calibrate(req.params.dev, addr(req), (req.body || {}).ref, req.user.full_name)));
 api.post('/dcmon/:dev/channel/:addr/forget', managerOnly, h(req => dcmon.forgetChannel(req.params.dev, addr(req), req.user.full_name)));
-api.post('/dcmon/:dev/device', h(req => dcmon.updateDevice(req.params.dev, req.body || {}, req.user.full_name)));
+api.post('/dcmon/:dev/device', managerOnly, h(req => dcmon.updateDevice(req.params.dev, req.body || {}, req.user.full_name)));
 api.post('/dcmon/:dev/start', h(req => dcmon.startRun(req.params.dev, req.user.full_name)));
 api.post('/dcmon/:dev/stop', h(req => dcmon.stopRun(req.params.dev, req.user.full_name)));
 api.post('/dcmon/:dev/measure', h(req => dcmon.measure(req.params.dev, (req.body || {}).on, req.user.full_name)));
-api.post('/dcmon/:dev/cmd/:op', h(req => dcmon.simpleCmd(req.params.dev, req.params.op, req.user.full_name)));
+api.post('/dcmon/:dev/cmd/:op', managerOnly, h(req => dcmon.simpleCmd(req.params.dev, req.params.op, req.user.full_name)));
 // ghi trình tự nguồn
 api.post('/dcmon/:dev/rec', h(req => dcmon.startRec(req.params.dev, req.body || {}, req.user.full_name)));
 api.post('/dcmon/:dev/rec/cancel', h(req => dcmon.cancelRec(req.params.dev, req.user.full_name)));
