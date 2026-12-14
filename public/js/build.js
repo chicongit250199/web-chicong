@@ -12,6 +12,17 @@
     var byId = {};
     P.parts.forEach(function (p) { byId[p.id] = p; });
     var b = P.build;
+    var typeRe = (P.types || []).map(function (t) { return [t[0], new RegExp(t[1])]; });
+    function typeOfCat(c) { c = vn(c).replace(/\s+/g, ' ').trim(); var t = typeRe.find(function (x) { return x[1].test(c); }); return t ? t[0] : 'other'; }
+    // giống pc.sortLines ở server: main - cpu - ram - ổ cứng - vga - nguồn - tản - case - màn hình - phím - chuột - phụ kiện; cùng nhóm nằm sát nhau
+    function sortLines(arr) {
+      var order = P.typeOrder || [];
+      var rank = function (l) { return l.part_id ? order.indexOf(typeOfCat(l.category)) : order.length; };
+      var first = {};
+      arr.forEach(function (l, i) { var k = rank(l) + '|' + vn(l.category); if (!(k in first)) first[k] = i; });
+      return arr.map(function (l, i) { return { l: l, i: i, r: rank(l), c: first[rank(l) + '|' + vn(l.category)] }; })
+        .sort(function (a, b) { return a.r - b.r || a.c - b.c || a.i - b.i; }).map(function (x) { return x.l; });
+    }
 
     function toLine(it, refresh) {
       var p = it.part_id ? byId[it.part_id] : null;
@@ -29,7 +40,7 @@
       depOpen: false, depAmount: '', depMethod: 'cash', depNote: '', depErr: '', depSaving: false,
       lines: (b.items || []).map(function (it) { return toLine(it, b.refreshPrices); }),
       onlyStock: false, tab: (P.cats[0] && P.cats[0].category) || 'Khác', q: '', hi: 0,
-      saving: false, msg: '', err: '', dirty: false, orders: P.orders || {}, ordering: false,
+      saving: false, msg: '', err: '', dirty: false, orders: P.orders || {}, ordering: false, editUid: null,
 
       init: function () {
         var self = this;
@@ -42,6 +53,14 @@
       // ---- danh sách chọn ----
       part: function (l) { return l.part_id ? byId[l.part_id] : null; },
       linesOf: function (cat) { return this.lines.filter(function (l) { return l.part_id && l.category === cat; }); },
+      get sortedLines() { return sortLines(this.lines); },
+      // sửa thông tin 1 dòng (tên, tình trạng, bảo hành, ghi chú) — chỉ áp cho cấu hình này, không đổi báo giá gốc
+      toggleEdit: function (l) { this.editUid = this.editUid === l.uid ? null : l.uid; },
+      setWarranty: function (l, e) { var v = String(e.target.value).replace(/\D/g, ''); l.warranty_months = v === '' ? null : Math.min(Number(v), 240); e.target.value = l.warranty_months == null ? '' : l.warranty_months; },
+      resetLine: function (l) {
+        var p = this.part(l); if (!p) return;
+        l.name = p.name; l.condition = p.condition || ''; l.warranty_months = p.warranty_months; l.note = p.note_public || ''; l.price = String(p.price || 0);
+      },
       get customLines() { return this.lines.filter(function (l) { return !l.part_id; }); },
       // src: '' = mọi kho, 'shop' = kho tiệm, tên đối tác = kho đó. Hàng có sẵn lên trước, rồi hàng tiệm, rồi hàng đối tác
       options: function (cat) {
@@ -238,7 +257,7 @@
         return {
           id: this.id, name: this.name, customer_name: this.customer_name, customer_phone: this.customer_phone, customer_addr: this.customer_addr,
           note: this.note, discount: this.discount, is_template: this.is_template ? 1 : 0,
-          items: this.lines.map(function (l) { return { part_id: l.part_id, category: l.category, name: l.name, condition: l.condition, price: l.price, qty: l.qty, warranty_months: l.warranty_months, note: l.note }; }),
+          items: sortLines(this.lines).map(function (l) { return { part_id: l.part_id, category: l.category, name: l.name, condition: l.condition, price: l.price, qty: l.qty, warranty_months: l.warranty_months, note: l.note }; }),
         };
       },
       save: function () {

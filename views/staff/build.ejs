@@ -54,7 +54,22 @@
               <input type="number" min="1" max="99" x-model.number="l.qty" class="input w-16 py-1 text-center" title="Số lượng">
               <input class="input w-32 py-1 text-right tabular-nums" inputmode="numeric" :value="formatVnd(l.price)" @change="setMoney(l, 'price', $event)" title="Đơn giá">
               <span class="w-28 text-right font-semibold tabular-nums" x-text="formatVnd(l.price * l.qty) + ' ₫'"></span>
-              <button type="button" @click="remove(l)" class="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950" title="Bỏ"><%- icon('x', 'h-4 w-4') %></button>
+              <span class="flex items-center">
+                <button type="button" @click="toggleEdit(l)" class="rounded p-1 hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-slate-800" :class="editUid === l.uid ? 'text-brand-700' : 'text-slate-400'" title="Sửa thông tin dòng này"><%- icon('edit', 'h-4 w-4') %></button>
+                <button type="button" @click="remove(l)" class="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950" title="Bỏ"><%- icon('x', 'h-4 w-4') %></button>
+              </span>
+              <%# Sửa thông tin linh kiện cho riêng cấu hình này (in ra báo giá / phiếu); báo giá gốc không đổi %>
+              <div x-show="editUid === l.uid" x-cloak class="grid w-full gap-2 border-t border-emerald-200 pt-2 sm:grid-cols-6 dark:border-emerald-900">
+                <label class="block sm:col-span-6"><span class="label">Tên linh kiện</span><input x-model="l.name" class="input py-1" maxlength="300"></label>
+                <label class="block sm:col-span-2"><span class="label">Tình trạng</span><input x-model="l.condition" class="input py-1" maxlength="40" list="build-cond" placeholder="New / 2nd…"></label>
+                <label class="block sm:col-span-1"><span class="label">BH (tháng)</span><input class="input py-1 text-center" inputmode="numeric" :value="l.warranty_months == null ? '' : l.warranty_months" @change="setWarranty(l, $event)"></label>
+                <label class="block sm:col-span-3"><span class="label">Ghi chú</span><input x-model="l.note" class="input py-1" maxlength="300"></label>
+                <div class="flex items-center justify-between gap-2 text-xs sm:col-span-6">
+                  <span class="text-slate-500">Chỉ sửa cho cấu hình này — báo giá gốc giữ nguyên.</span>
+                  <span class="flex gap-3"><button type="button" @click="resetLine(l)" class="text-slate-500 hover:underline">Lấy lại theo báo giá</button>
+                    <button type="button" @click="editUid = null" class="font-semibold text-brand-600 hover:underline">Xong</button></span>
+                </div>
+              </div>
             </div>
           </template>
           <p x-show="linesOf(c.category).length && ['cpu','main','vga','psu','case','cooler'].includes(c.type)" class="mb-2 text-xs text-slate-500">Chọn món khác bên dưới để thay.</p>
@@ -124,7 +139,7 @@
           <h2 class="mb-1 text-sm font-semibold">Cấu hình đang chọn</h2>
           <p x-show="!lines.length" class="text-sm text-slate-500">Chưa chọn linh kiện — bấm các tab bên trái để chọn.</p>
           <ul class="divide-y divide-slate-100 text-sm dark:divide-slate-800">
-            <template x-for="l in lines" :key="l.uid">
+            <template x-for="l in sortedLines" :key="l.uid">
               <li><button type="button" @click="setTab(l.part_id ? l.category : 'Khác')" class="flex w-full items-start justify-between gap-2 py-1.5 text-left hover:text-brand-600">
                 <span class="min-w-0"><span class="mr-1 text-xs text-slate-400" x-text="l.part_id ? l.category : 'Khác'"></span><span x-text="(l.qty > 1 ? l.qty + '× ' : '') + (l.name || '(chưa đặt tên)')"></span>
                   <span x-show="stockBadge(l) && !stockBadge(l).ok" class="ml-1 text-xs" :class="stockBadge(l) && stockBadge(l).waiting ? 'text-fuchsia-600' : 'text-amber-600'" x-text="stockBadge(l) && stockBadge(l).waiting ? '• chờ nhập' : '• đặt'"></span></span>
@@ -210,6 +225,7 @@
       </div>
     </aside>
   </div>
+  <datalist id="build-cond"><option value="New"><option value="2nd"><option value="Like New"><option value="Tray New"></datalist>
   <%- include('_receive_modal') %>
 </div>
 <%- include('../app/_bottom') %>

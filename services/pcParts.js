@@ -25,8 +25,16 @@ function typeOf(category) {
   const t = TYPES.find(([, re]) => re.test(c));
   return t ? t[0] : 'other';
 }
-// Thứ tự hiển thị khi build
-const TYPE_ORDER = ['cpu', 'main', 'ram', 'vga', 'storage', 'psu', 'case', 'cooler', 'monitor', 'keyboard', 'mouse', 'other'];
+// Thứ tự hiển thị khi build / trên báo giá: main - cpu - ram - ổ cứng - vga - nguồn - tản nhiệt - case - màn hình - phím - chuột - phụ kiện
+const TYPE_ORDER = ['main', 'cpu', 'ram', 'storage', 'vga', 'psu', 'cooler', 'case', 'monitor', 'keyboard', 'mouse', 'other'];
+// Sắp các dòng cấu hình theo TYPE_ORDER; cùng loại / cùng nhóm nằm sát nhau, giữ thứ tự chọn. Dòng tự thêm (không từ báo giá) xếp cuối
+function sortLines(items) {
+  const rank = l => (l.part_id ? TYPE_ORDER.indexOf(typeOf(l.category)) : TYPE_ORDER.length);
+  const catFirst = new Map();
+  items.forEach((l, i) => { const k = rank(l) + '|' + vn(l.category || ''); if (!catFirst.has(k)) catFirst.set(k, i); });
+  return items.map((l, i) => ({ l, i, r: rank(l), c: catFirst.get(rank(l) + '|' + vn(l.category || '')) }))
+    .sort((a, b) => a.r - b.r || a.c - b.c || a.i - b.i).map(x => x.l);
+}
 
 // ---- Thông số theo loại: [key, nhãn, gợi ý cho AI] ----
 const FIELDS = {
@@ -241,6 +249,6 @@ function enWords(num) {
 }
 
 module.exports = {
-  vn, typeOf, TYPE_ORDER, TYPES_SRC: TYPES.map(([t, re]) => [t, re.source]), FIELDS, fieldsOf, condKind, matchKey, invKey, displayName, modelTokens, suggest,
+  vn, typeOf, TYPE_ORDER, sortLines, TYPES_SRC: TYPES.map(([t, re]) => [t, re.source]), FIELDS, fieldsOf, condKind, matchKey, invKey, displayName, modelTokens, suggest,
   stockInfo, stockUnits, link, autoLink, parsePriceWorkbook, vnWords, enWords,
 };

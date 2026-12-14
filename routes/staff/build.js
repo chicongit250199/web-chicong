@@ -83,7 +83,7 @@ function renderBuilder(res, build) {
     .map(t => ({ id: t.id, name: t.name || t.code, total: t.total, items: parseJson(t.items, []) }));
   res.render('staff/build', {
     title: build.id ? `Cấu hình ${build.code}` : 'Build PC mới', build,
-    payload: { parts, cats: categoriesOrdered(parts), templates, build, sources, orders: orders.statusOfBuild(build.id), deposits: depositsOf(build.id) },
+    payload: { parts, cats: categoriesOrdered(parts), typeOrder: pc.TYPE_ORDER, types: pc.TYPES_SRC, templates, build, sources, orders: orders.statusOfBuild(build.id), deposits: depositsOf(build.id) },
     scripts: ['/js/pc-parts.js', '/js/build.js'],
   });
 }
@@ -139,6 +139,7 @@ function nextCode() {
 router.post('/api/build', (req, res) => {
   const { data, error } = v.parse(buildSchema, req.body);
   if (error) return res.status(422).json({ error });
+  data.items = pc.sortLines(data.items);
   const subtotal = data.items.reduce((s, l) => s + l.price * l.qty, 0);
   if (data.discount > subtotal) return res.status(422).json({ error: 'Giảm giá lớn hơn tổng tiền' });
   const row = { ...data, items: JSON.stringify(data.items), total: subtotal - data.discount, staff_name: req.user.full_name };
@@ -242,7 +243,7 @@ router.get('/build/:id/print', (req, res, next) => {
   const en = req.query.lang === 'en';
   const doc = ['receipt', 'deposit'].includes(req.query.doc) ? req.query.doc : 'quote';
   const deposits = depositsOf(b.id);
-  const items = parseJson(b.items, []).map(l => ({
+  const items = pc.sortLines(parseJson(b.items, [])).map(l => ({
     ...l,
     label: `${l.name}${l.condition ? ` (${en ? COND_EN[String(l.condition).toLowerCase()] || l.condition : l.condition})` : ''}`,
     amount: l.price * l.qty,
