@@ -314,7 +314,6 @@
           <input x-model="ed.name" class="input font-mono uppercase" maxlength="24" :placeholder="'Để trống = ' + ed.label + ' (VD: 3V3ALW)'" autofocus>
           <span class="mt-1 block text-xs text-slate-500">Chữ không dấu, số và _ . + - / — hiện trên web và màn OLED.</span></label>
         <label class="flex items-center gap-2"><input type="checkbox" x-model="ed.enabled" class="h-4 w-4"> <span>Bật kênh (đo, gửi, hiện trên OLED)</span></label>
-        <% if (isManager) { %>
         <div>
           <span class="label">Màu (theo màu que đo)</span>
           <div class="flex flex-wrap items-center gap-2">
@@ -332,6 +331,7 @@
           <label class="block"><span class="label">Cảnh báo dưới (V)</span><input x-model="ed.alarm_min" inputmode="decimal" class="input font-mono" placeholder="không đặt"></label>
           <label class="block"><span class="label">Cảnh báo trên (V)</span><input x-model="ed.alarm_max" inputmode="decimal" class="input font-mono" placeholder="không đặt"></label>
         </div>
+        <% if (isManager) { %>
         <div class="space-y-3 rounded-lg bg-slate-50 p-3 dark:bg-slate-800/60">
           <p class="text-sm font-semibold">Hiệu chuẩn <span class="font-normal text-slate-500">(quản lý)</span></p>
           <div class="grid grid-cols-2 gap-3">

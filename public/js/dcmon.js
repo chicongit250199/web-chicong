@@ -571,11 +571,8 @@
       },
       saveChannel: function () {
         var self = this, e = this.ed;
-        var body = { name: e.name, enabled: e.enabled }; // nhân viên: chỉ tên + bật / tắt
-        if (this.cfg.isManager) {
-          body.alarm_min = numOrNull(e.alarm_min); body.alarm_max = numOrNull(e.alarm_max); body.color = e.color;
-          body.gain = numOrNull(e.gain); body.offset = numOrNull(e.offset) || 0;
-        }
+        var body = { name: e.name, enabled: e.enabled, alarm_min: numOrNull(e.alarm_min), alarm_max: numOrNull(e.alarm_max), color: e.color };
+        if (this.cfg.isManager) { body.gain = numOrNull(e.gain); body.offset = numOrNull(e.offset) || 0; } // hiệu chuẩn: chỉ quản lý
         this.post(this.chUrl(e), body).then(function (r) {
           self.ed = null;
           if (r && r.queued) self.err = 'Đã lưu. Thiết bị đang offline — sẽ nhận cấu hình khi kết nối lại.';
