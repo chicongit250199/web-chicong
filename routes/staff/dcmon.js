@@ -37,7 +37,12 @@ api.get('/dcmon/:dev/history.csv', (req, res) => {
   res.send('﻿' + dcmon.historyCsv(req.params.dev, range)); // BOM: Excel đọc đúng tiếng Việt
 });
 
-api.post('/dcmon/:dev/channel/:addr', managerOnly, h(req => {
+// Nhân viên chỉ được bật / tắt kênh; đổi tên, ngưỡng, màu, gain, offset là của quản lý.
+api.post('/dcmon/:dev/channel/:addr', (req, res, next) => {
+  const keys = Object.keys(req.body || {});
+  if (isManager(req) || (keys.length === 1 && keys[0] === 'enabled')) return next();
+  return res.status(403).json({ error: 'Nhân viên chỉ được bật / tắt kênh. Cài đặt kênh do quản lý làm.' });
+}, h(req => {
   const b = req.body || {};
   const patch = {};
   for (const k of ['name', 'enabled', 'alarm_min', 'alarm_max', 'color', 'gain', 'offset']) if (b[k] !== undefined) patch[k] = b[k];

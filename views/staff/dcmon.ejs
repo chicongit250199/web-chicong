@@ -110,14 +110,12 @@
                   </div>
                 </div>
                 <div class="flex shrink-0 items-center gap-1">
-                  <% if (isManager) { %>
                   <button type="button" role="switch" :aria-checked="c.enabled" :title="!canCtl ? 'Bấm Kết nối để điều khiển' : c.enabled ? 'Tắt kênh' : 'Bật kênh'" @click="toggle(c)" :disabled="busy || !canCtl"
                           class="relative h-6 w-11 rounded-full transition disabled:cursor-not-allowed disabled:opacity-40" :class="c.enabled ? 'bg-brand-600' : 'bg-slate-300 dark:bg-slate-600'">
                     <span class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all" :class="c.enabled ? 'left-[22px]' : 'left-0.5'"></span>
                   </button>
+                  <% if (isManager) { %>
                   <button type="button" class="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-slate-800" :title="canCtl ? 'Cài đặt kênh' : 'Bấm Kết nối để điều khiển'" @click="openChannel(c)" :disabled="!canCtl"><%- icon('edit', 'h-4 w-4') %></button>
-                  <% } else { %>
-                  <span class="rounded px-1.5 py-0.5 text-xs font-medium" :class="c.enabled ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-slate-100 text-slate-500 dark:bg-slate-800'" x-text="c.enabled ? 'BẬT' : 'TẮT'" title="Chỉ quản lý được bật / tắt và cài đặt kênh"></span>
                   <% } %>
                 </div>
               </div>

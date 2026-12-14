@@ -1,4 +1,4 @@
-@version 6
+@version 7
 Hướng dẫn sử dụng web cửa hàng cho nhân viên (Đào tạo - HTKT → tab HDSD web). Học viên không xem được.
 Nạp vào DB lần đầu khi khởi động (services/lessons.js, giáo trình "hdsd"); sửa / thêm ảnh, video trên web (quản lý).
 Tăng số @version để nạp lại bài chưa ai sửa trên web.
@@ -201,8 +201,8 @@ Tool **DC Monitor** đo cùng lúc tối đa 8 điện áp DC (0–36 V) trên m
 
 ## Pin của tool và quyền
 - **Pin xx%** trên thanh thiết bị và góc màn tool. Dưới 15% web báo chuông — cắm sạc cổng USB của tool.
-- **Nhân viên**: kết nối, đo, ghi trình tự, ghi chú, xem / tải dữ liệu, bật tắt server.
-- **Quản lý**: thêm đặt tên / màu / bật tắt kênh, ngưỡng cảnh báo, hiệu chuẩn, quét module, cập nhật firmware. Kênh cần đặt tên rail (VD `3VALW`) thì báo quản lý.
+- **Nhân viên**: kết nối, đo, **bật / tắt từng kênh**, ghi trình tự, ghi chú, xem / tải dữ liệu, bật tắt server.
+- **Quản lý**: thêm đặt tên / màu kênh, ngưỡng cảnh báo, gain / hiệu chuẩn, quét module, cài đặt thiết bị, cập nhật firmware. Kênh cần đặt tên rail (VD `3VALW`) thì báo quản lý.
 
 ## Gặp lỗi
 | Hiện tượng | Cách xử lý |
